@@ -782,5 +782,125 @@ try {
 	$mysoc=$f3812OriginalMysoc;
 }
 
+// F30-01: use Core Product::fetch() and the real preview, fingerprint and booking paths.
+require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
+class F30ProductDatabase extends F3812Database
+{
+	public $product = array('rowid' => 9, 'ref' => 'SYN', 'label' => 'Synthetic service',
+		'entity' => 1, 'tosell' => 1, 'fk_product_type' => 1, 'duration' => '',
+		'localtax1_tx' => '0.0000', 'localtax2_tx' => '0.0000');
+	public $productAccessible = true;
+	public $legacyProductLookup = false;
+
+	public function query($sql)
+	{
+		if (strpos($sql, 'FROM test_product as p') !== false && strpos($sql, ' WHERE p.rowid = 9') !== false) {
+			// Supply nullable fields projected by each pinned Core version.
+			preg_match_all('/\bp\.([a-z_][a-z_0-9]*)/', strstr($sql, ' FROM ', true), $fields);
+			$row = $this->product + array_fill_keys($fields[1], null)
+				+ array('note_private' => null, 'tva_npr' => 0, 'tms' => null);
+			return (object) array('rows' => array((object) $row));
+		}
+		if (strpos($sql, 'SELECT COUNT(dbt.rowid) as nb FROM test_produit as dbt') === 0) {
+			// Older Core looks up the module name as a table. The schema has only product.
+			$this->legacyProductLookup = true;
+			return false;
+		}
+		if (strpos($sql, 'SELECT COUNT(dbt.rowid) as nb FROM test_product as dbt') === 0) {
+			return (object) array('rows' => array((object) array('nb' => (int) $this->productAccessible)));
+		}
+		if (strpos($sql, ' FROM test_extrafields ') !== false) { return (object) array('rows' => array()); }
+		return parent::query($sql);
+	}
+
+	public function num_rows($result) { return count($result->rows); }
+	public function jdate($date) { return $date === null ? null : strtotime($date); }
+	public function sanitize($value, $numericList = 0) { return $value; }
+}
+$f30Global = $conf->global; $f30Modules = $conf->modules; $f30Company = $mysoc;
+$f30Hooks = $hookmanager ?? null; $f30ExtraFields = $extrafields ?? null;
+try {
+	$hookmanager = null; $extrafields = null;
+	$conf->global = (object) array('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS' => 9, 'ADHERENT_VAT_FOR_SUBSCRIPTIONS' => '0');
+	$conf->modules = array('member' => 1, 'invoice' => 1, 'societe' => 1, 'product' => 1);
+	$mysoc = (object) array('country_id' => 1);
+	$actor = new PreviewUser();
+	$options = array('invoice' => true, 'autocreate' => false, 'sendmail' => false, 'description' => 'Synthetic fee');
+	foreach (array(
+		'unchanged' => array(),
+		'tax1 becomes nonzero' => array('localtax1_tx' => '5.0000'),
+		'tax2 becomes nonzero' => array('localtax2_tx' => '5.0000'),
+		'tax1 changes zero spelling' => array('localtax1_tx' => '0.00'),
+		'tax2 changes zero spelling' => array('localtax2_tx' => '0.00'),
+		'product no longer saleable' => array('tosell' => 0),
+		'product no longer accessible' => array(),
+		'product changes entity' => array('entity' => 2),
+		'contribution only' => array('localtax1_tx' => '5.0000'),
+	) as $case => $change) {
+		$db = new F30ProductDatabase();
+		$booking = new F3812Booking($db);
+		$booking->object = new F3812Member($db);
+		$booking->object->id = 1;
+		$booking->object->entity = 1;
+		$booking->object->typeid = 1;
+		$booking->object->socid = 4;
+		$booking->object->email = 'synthetic@example.invalid';
+		$booking->object->morphy = 'phy';
+		$booking->object->status = Adherent::STATUS_VALIDATED;
+		$booking->adapter = new InvoiceServiceDouble($db, $booking->observer(), $booking->observer());
+		$invoiceSelected = $case !== 'contribution only';
+		$options['invoice'] = $invoiceSelected;
+		$preview = new F3812Preview($db, $booking->object);
+		$confirmed = $preview->previewSubscriptionWithOptions($actor, stamp('2030-01-01'), $invoiceSelected, false, null, false, $options['description']);
+		if ($db->legacyProductLookup) {
+			verify($confirmed['errors'] === array('MSMProductUnavailable') && !$db->events && !$db->calls,
+				'F30-01 older Core product access rejection remains intact');
+			break;
+		}
+		verify(!$confirmed['errors'], 'F30-01 valid original confirmation: '.$case);
+		if ($invoiceSelected) {
+			$snapshot = $confirmed['invoice']['product_snapshot'];
+			verify($snapshot['localtax1_tx'] === '0.0000' && $snapshot['localtax2_tx'] === '0.0000'
+				&& $confirmed['invoice']['product'] === 9, 'F30-01 confirmation binds original tax strings');
+		} else {
+			verify(!isset($confirmed['invoice']), 'F30-01 contribution-only confirmation has no invoice plan');
+		}
+
+		$db->product = $change + $db->product;
+		$db->productAccessible = $case !== 'product no longer accessible';
+		$fresh = $preview->previewSubscriptionWithOptions($actor, $confirmed['start'], $invoiceSelected, false, $confirmed['end'], false, $options['description']);
+		if (strpos($case, 'becomes nonzero') !== false) {
+			verify($fresh['errors'] === array('MSMInvoiceProfileUnsupported'), 'F30-01 fresh local-tax rejection: '.$case);
+		} elseif (strpos($case, 'product ') === 0) {
+			verify($fresh['errors'] === array('MSMProductUnavailable'), 'F30-01 fresh product rejection: '.$case);
+		} elseif (strpos($case, 'changes zero spelling') !== false) {
+			verify(!$fresh['errors'] && $fresh['fingerprint'] !== $confirmed['fingerprint'],
+				'F30-01 valid zero representation change invalidates fingerprint: '.$case);
+		}
+
+		$result = $booking->book(1, $confirmed, $options, $actor, false);
+		if ($case === 'unchanged') {
+			verify($result['status'] === 'success' && $db->saved !== null && $db->link
+				&& $db->invoice->fk_statut === 1 && $db->invoiceLine->product === 9
+				&& $db->invoiceLine->qty === 1 && $db->invoiceLine->total === $confirmed['amount']
+				&& $db->calls === array('invoice-create', 'invoice-line', 'invoice-validate'),
+				'F30-01 decimal-zero product reaches normal linked invoice workflow');
+		} elseif (!$invoiceSelected) {
+			verify($result['status'] === 'success' && $db->saved !== null && !$db->calls,
+				'F30-01 contribution-only booking unaffected by product tax');
+		} else {
+			verify($result['status'] === 'skipped' && $result['message'] === 'MSMChangedConfirmation'
+				&& $result['rollback'] === 'confirmed' && !in_array('subscription', $db->events, true) && !$db->calls,
+				'F30-01 changed confirmation rejects before all business APIs: '.$case);
+		}
+	}
+} finally {
+	$conf->global = $f30Global;
+	$conf->modules = $f30Modules;
+	$mysoc = $f30Company;
+	$hookmanager = $f30Hooks;
+	$extrafields = $f30ExtraFields;
+}
+
 echo ($passed - $beforeInvoice)." invoice transaction assertions passed (synthetic Core API doubles; no database).\n";
 ob_end_flush();

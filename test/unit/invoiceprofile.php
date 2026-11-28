@@ -154,8 +154,56 @@ try {
 	@unlink($extra.'/mod_facture_custom.php'); @unlink($extra.'/doc/pdf_custom.modules.php');
 	@rmdir($extra.'/doc'); @rmdir($extra);
 }
-$conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = 1; $profile->item = (object) array('packaging' => 2, 'ref' => 'P-<1>', 'label' => 'Synthetic & service');
-fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoiceProfileUnsupported'); unset($conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS);
+// F30-01: the neutral control must pass through the production invoice resolver.
+$conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = 1;
+$profile->item = (object) array('type' => 1, 'ref' => 'SYN', 'label' => 'Synthetic service');
+$resolve = static function () use ($profile, $member, $user) { return $profile->resolve($member, $user, false, false); };
+$taxFields = array('localtax1_tx', 'localtax2_tx');
+$plan = $resolve();
+verify($plan['quantity'] === 1 && $plan['product'] === 1
+	&& $plan['product_snapshot']['localtax1_tx'] === null && $plan['product_snapshot']['localtax2_tx'] === null,
+	'F30-01 absent taxes admit otherwise valid product');
+foreach ($taxFields as $field) {
+	foreach (array(null, '', 0, 0.0, -0.0, '0', '0.0', '0.00', '0.000', '0.0000', '-0', '-0.0', '-0.00', '-0.000', '-0.0000') as $zero) {
+		$profile->item->$field = $zero;
+		verify($resolve()['product_snapshot'][$field] === $zero,
+			'F30-01 admits and preserves '.$field.' '.var_export($zero, true));
+	}
+	foreach (array(1, 1.0, 0.0001, '0.0001', '5.0000', -1, -0.0001, '-0.0001', '1e-999',
+		'0e0', '0.00x', '0 foo', ' 0', "0\n", '+0.0', '00.00', '.0', '0.', '0.00000', 'garbage',
+		INF, -INF, NAN, true, false, array(), new stdClass()) as $invalid) {
+		$profile->item->$field = $invalid;
+		fails($resolve, 'MSMInvoiceProfileUnsupported');
+	}
+	$profile->item->$field = null;
+}
+verify($resolve()['quantity'] === 1, 'F30-01 explicit NULL pair admitted');
+$profile->item->localtax1_tx = '0.00';
+$profile->item->localtax2_tx = '0.000';
+$plan = $resolve();
+verify($plan['product_snapshot']['localtax1_tx'] === '0.00'
+	&& $plan['product_snapshot']['localtax2_tx'] === '0.000', 'F30-01 decimal zero pair admitted');
+$profile->item->localtax1_tx = $profile->item->localtax2_tx = '0.0000';
+verify($resolve()['quantity'] === 1, 'F30-01 database-default zero pair admitted');
+foreach ($taxFields as $field) {
+	$profile->item->$field = '5.0000';
+	fails($resolve, 'MSMInvoiceProfileUnsupported');
+	$profile->item->$field = '0.0000';
+}
+foreach (array($mysoc, $member->thirdparty) as $party) {
+	foreach (array('localtax1_assuj', 'localtax2_assuj') as $flag) {
+		$party->$flag = 1;
+		fails($resolve, 'MSMInvoiceProfileUnsupported');
+		unset($party->$flag);
+	}
+}
+$profile->item->packaging = 2;
+fails($resolve, 'MSMInvoiceProfileUnsupported');
+unset($profile->item->packaging);
+$conf->modules['stock'] = 1;
+$conf->global->STOCK_CALCULATE_ON_BILL = 1;
+fails($resolve, 'MSMInvoiceProfileUnsupported');
+unset($conf->modules['stock'], $conf->global->STOCK_CALCULATE_ON_BILL, $conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS);
 foreach (array('processing', 'done') as $phase) {
 	$old = array('format' => 3, 'phase' => $phase, 'revision' => 7, 'options' => array('invoice' => false));
 	verify(msmUpgradePreview($old) === $old, 'consumed old state never reopened');

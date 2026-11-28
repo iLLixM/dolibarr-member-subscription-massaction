@@ -116,6 +116,13 @@ class MsmInvoiceProfile
 		foreach ($names as $name) { $result[$name] = $object->$name ?? null; }
 		return $result;
 	}
+	private static function isAbsentOrZeroLocalTax($value)
+	{
+		// Core loads nullable DOUBLE(7,4) fields as numbers or fixed-point strings.
+		// Match exact zero without coercing text or rounding nonzero values.
+		return $value === null || $value === '' || $value === 0 || $value === 0.0
+			|| (is_string($value) && preg_match('/\A-?0(?:\.0{1,4})?\z/', $value) === 1);
+	}
 	public function resolve($member, $user, $autocreate, $sendmail)
 	{
 		global $conf, $mysoc;
@@ -135,7 +142,11 @@ class MsmInvoiceProfile
 		$productid = getDolGlobalInt('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS');
 		$product = $productid ? $this->product($productid, $user) : null;
 		// Core packaging may change quantity; the supported profile is exactly one unit.
-		if ($product && (!empty($product->packaging) || !empty($product->localtax1_tx) || !empty($product->localtax2_tx))) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
+		if ($product && (!empty($product->packaging)
+			|| !self::isAbsentOrZeroLocalTax($product->localtax1_tx ?? null)
+			|| !self::isAbsentOrZeroLocalTax($product->localtax2_tx ?? null))) {
+			throw new RuntimeException('MSMInvoiceProfileUnsupported');
+		}
 		$vat = $this->vat($productid);
 		if (!is_numeric($vat) || !is_finite((float) $vat) || $vat < 0) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
 		$term = !empty($customer->cond_reglement_id) ? (int) $customer->cond_reglement_id : $this->paymentTerm();
