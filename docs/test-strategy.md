@@ -32,6 +32,8 @@ Run from the repository root. The table gives entry points by change area. Choos
 | Runbook and workflow paths | `cf03-runbook.php` parses the actual marked examples. `ci-triggers.php` checks workflow path coverage. | Standalone PHP. Neither executes operator commands. |
 | Browser loading behavior and packaging | `node test/unit/loading.js` for loading UI. `python3 test/build_release.py` for isolated builder fixtures. | Node.js or Python 3 and Git respectively |
 
+The `coreguarded-session.php` runner requires an actual unprivileged effective user and a filesystem that enforces directory permissions. It verifies that directory listing is denied while known session files remain accessible. Do not weaken the permission assertions or broaden permissions to make the test pass.
+
 For example, use `php test/unit/run.php` for standalone contracts, or `DOLIBARR_TEST_ROOT=/path/to/pinned-core php test/unit/booking.php` for booking. Use a pinned source checkout with `htdocs/`, following the [CI source pins](../.github/workflows/ci.yml). These checks load only the required source or use synthetic fixtures. Do not bootstrap a live site for them. `booking.php` already includes `preview.php`, `request.php` exercises the controller fixture, `cf05-finance.php` includes `invoice.php`, and `postcommit.php` includes `terminal.php`. Avoid repeating included checks without a reason.
 
 Lint changed PHP, run `git diff --check` and inspect applicable CI on the actual checkout SHA or integration tree. Authorized real integration uses the [operator prerequisites](cf03-operator-runbook.md) and separate case evidence.

@@ -54,9 +54,7 @@ replay refusal and STOP rules remain in force.
 The tested server used its standard session configuration. These results
 cover contribution booking, result persistence and replay refusal for the
 recorded cases. At this 24 November PR #45 checkpoint, broader Hosted D
-integration, finance, PDF and mail were still outstanding. The separately
-source-bound 25 November development cases above subsequently passed within
-the approved matrix; their evidence does not change the original PR #45 scope.
+integration, finance, PDF and mail were still outstanding. The [25 November Hosted D development cases](evidence/cf03/phase5-hosted-d-2026-11-25.md) subsequently passed within their approved matrix. The original PR #45 scope remains as recorded.
 The [completed release record](release-qualification-v0.1.0.md) documents subsequent exact-package acceptance. The real cross-entity cases remain BLOCKED / NOT EXECUTED. [Hosted D ADR-08A evidence](evidence/cf03/adr-08a-hosted-d-2026-11-26.md) is separate. The dated reference results below retain their original scope.
 
 ## Historical labels are not rewritten

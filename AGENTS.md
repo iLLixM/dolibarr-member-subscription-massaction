@@ -74,7 +74,7 @@ Never automatically retry, replay, rebook, regenerate a PDF, resend, compensate 
 
 ## CoreGuarded sessions and hosting
 
-Use the supported PHP `files` handler. Bind the original session identity and canonical path. Require a plain absolute path to an existing writable local directory. Preserve actual session reopen, read, write, close and readback for consumed-confirmation, processing and result checkpoints. Keep the standard Core file-logging and runtime prerequisites. Directory listing or readability is not required for the session directory under PR #45. Keep the separate checks for concrete files.
+Use the supported PHP `files` handler. Bind the original session identity and canonical path. Require a plain absolute path to an existing writable local directory. Preserve actual session reopen, read, write, close and readback for consumed-confirmation, processing and result checkpoints. Keep the standard Core file-logging and runtime prerequisites. Directory listing or readability is not required for the session directory under PR #45. Keep the separate checks for concrete files. Never broaden hosting filesystem permissions or database privileges merely to make a test pass or bypass a profile prerequisite.
 
 ## Validation and test selection
 

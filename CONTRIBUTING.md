@@ -27,7 +27,7 @@ Use English for code identifiers, comments and PR text. Follow Dolibarr conventi
 Use a compact release PR and the [reproducible builder](README.md#build-the-installation-zip).
 
 1. Set the release scope and applicable qualification. Prepare the exact committed candidate and deterministic installation ZIP. Record commit, tree, version, inventory and SHA-256.
-2. Qualify that candidate and obtain an independent release assessment. Obtain explicit Owner Release GO for the accepted identity **before final release integration**.
+2. Qualify that candidate. Include applicable exact-ZIP installation and installed-identity checks, module-ID collision checks, configuration and integration qualification, operational readiness and Owner operating-risk acceptance, and release-documentation verification. Reuse valid source-bound evidence where justified and document remaining limitations. Obtain an independent release assessment. Obtain explicit Owner Release GO for the accepted identity **before final release integration**.
 3. Perform the Owner-authorized integration. Verify the integrated tree and reproduced ZIP against the accepted identity. Stop publication on unexpected differences. Changed ZIP bytes require renewed exact-artifact assessment and applicable renewed Owner Release GO.
 4. Tag the accepted integrated commit and publish the exact accepted ZIP and checksum. Verify the actual download, checksum, tag and source provenance before closing the release.
 
