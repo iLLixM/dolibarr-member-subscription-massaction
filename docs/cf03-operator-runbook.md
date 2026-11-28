@@ -1,50 +1,16 @@
-# CF-03 – Operator runbook for stages 0/1 (A–D)
+# CF-03 operator safeguards and historical runbook
 
-The [M3.4 Owner decision](m34-integrated-owner-acceptance.md) governs formal development closure and preserves the qualification limits. The [M3.1 integrated assessment](m31-integrated-development-qualification.md) records the source-bound evidence. Case-specific Owner authorization and the existing operational safeguards continue to apply.
+<a id="operator-safety-and-the-2026-11-24-post-pr-38-checkpoint"></a>
 
-## Operator safety and the 2026-11-24 post-PR #38 checkpoint
+## Before an authorized real case
 
-**Historical post-PR #38 checkpoint (2026-11-24):** [PR #38](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/38) was independently reviewed and **squash-merged** into `main` as `0998fbaf58155cca04d31ab99c6bb47420e53c72`; reviewed HEAD `b15b93580f995fb05a696a125c2a5fd995dd4bb3` has **identical Git tree** `a6e7256fb1572361c4dd4d850124ca7a6afff566`. The independent verdict was **APPROVED FOR DEVELOPMENT MERGE WITH DOCUMENTED LIMITATIONS**, with exact-source Standard 9/9 + Full 21/21 + Hosted 1/1 (**31/31**) synthetic CI PASS. Phase 4 development is merged; **Phase 5 real A–D integration, CF05-07, package, hosted and Owner release acceptance are NOT complete**. All older dated DRAFT/finance-default-deny/core-source-allowlist statements below are historical and not current requirements.
+Use the [current environment matrix](dolienv-environments.md) and the [qualification prerequisites](cf03-qualification-plan.md#reusable-qualification-prerequisites). Require separate Owner authorization before any write, destructive test, external mail, recovery or configuration change. Bind the case to actual installed source or package, authenticated actor, active entity, DB account and profile, Core and Web/CLI runtime. Coordinate B/C windows, use fresh approved fixtures and verify database/Documents backups and an independent readback before executing the approved case.
 
-**Current dolienv topology:** A = local Dolibarr 24.0.3/PHP 8.2.35/MariaDB 10.11.19 `MariaDBSnapshot`; B = local Dolibarr 24.0.3/PHP 8.2.35/MySQL 8.4.13 `CoreGuarded`; C = same Dolibarr/PHP/MySQL versions `EnhancedMySQL`; D = hosted Dolibarr 22.0.5/MySQL 8.4.13/Web PHP 8.4.28 CGI/FastCGI and CLI PHP 8.3.37 `CoreGuarded`. A/B/C have separate schemas, webroots, accounts, sessions, document roots; B/C share MySQL server and local module source only. Legacy CF03 A/B labels and older shared A/C commands cannot be relabeled/reused. Earlier evidence on `46f78d8...` remains historical; accepted local qualification used the merged PR #39 baseline. D focused contribution/session/replay PASS; broader qualification remains open. [Canonical matrix](dolienv-environments.md).
+For A/B/C use the protected F32-MR-01 target-user launcher and verify its actual bound environment. The legacy calling-shell exports and sudo examples below do not satisfy that requirement. D uses a separately authorized hosting-local operator path. Keep all bindings and credentials private. The read-only witness can supply protected evidence and cannot execute or authorize the separate business action.
 
-**All historical commands below are archival templates and are NOT executable authorization**; old A=CoreGuarded/B=MariaDB mapping and A/C shared-schema assertions were superseded by new dolienv. Private paths, DB users, credentials, installed checkouts and actual target-user environment variable transfer must be resolved **outside Git**. Validate canonical env-to-source/DB/schema/profile binding with a read-only preflight using a protected least-privilege launcher (F32-MR-01). No global `sudo -E` forwarding or public test artifacts. Schedule B/C source/DB access deliberately.
+Use a canonical evidence parent outside the site/webroot and source tree, without group/other write. Verify effective permissions, ACL and HTTP alias exposure. Keep owner-bound case directories at 0700 and files at 0600, with a restrictive umask and one-shot evidence creation. Supply the operator-owned private evidence parent; follow [privacy guidance](privacy-sanitization.md).
 
-**Independent disposition:** F38-01–06 `CLOSED`; F38-07–09 `SUPERSEDED BY OWNER VARIANT B` (not technically closed); F38-10–13 `INDEPENDENTLY CLOSED`; F38-14/P2 `INDEPENDENTLY CLOSED` (server-confirmed `manualend` restored only after fresh fingerprint revalidation); F36-01 historically closed. **Separate real incident:** `DOLIENV-ACC-01` in B remains `UNKNOWN/STOP`, diagnostic subscription #3 and rollback unconfirmed; lack of a persisted record does not prove rollback ACK. No replay/compensation. The later local B finance cases are Owner-accepted positive results; the historical incident is unchanged.
-
-**Incident rule:** original B `DOLIENV-ACC-01` is UNKNOWN/STOP (subscription #3, rollback unconfirmed); independent readback no persistent delta does not prove rollback ACK. Do **not** rerun/compensate or claim final success. Any new B finance fixture must be explicitly authorized and separately reconciled. No new A–D real writes/SMTP/deployments under this documentation PR.
-
-**Historical Phase 5 snapshot (2026-11-24):** A/B/C local readiness (21 checks), bounded finance/PDF, 8/8 additional non-mail and B 3/3 mail/attachment capture cases remain accepted at `ba5c9a3121754fcbd4259bb8906ad1dd17f1ce00`. Hosted D now has a fresh independent checkout/dedicated schema, Dolibarr 22.0.5, MySQL 8.4.13, Web PHP 8.4.28 CGI/FastCGI, CLI 8.3.37. Four roles and two separate contribution-only bookings, persisted result reload, replay denial and SQL readback PASS within scope on `0adc259d4739b44f9b1fb3a49574d7e1c318132c`; no D finance/PDF/mail/ZIP PASS. Modified OD-P5-02 accepts authorized summaries within scope, not independent external reproduction. See [current baseline](current-development-baseline.md), [local register](evidence/cf03/phase5-local-qualification-2026-11-24.md) and [D environment evidence](dolienv-environments.md).
-
-**Historical operational/release snapshot (2026-11-24, current instructions in the linked M3.1 assessment):** Phase 5 PARTIAL; new cases require protected F32-MR-01 target-user preflight, actual source/profile/role binding, fresh fixtures, Owner GO, controlled backups and independent readbacks. Full CF03-NORMAL A–D, A/C mail, remaining D finance/PDF/mail/attachments, wider live safety/configuration, CF05-07/CF03-RISK, R0-03, exact hosted ZIP R0-04, R0-07 and separate Owner Release GO remain OPEN / NO-GO. R0-04 BLOCKED pending final package and its qualification. CF03-FAULT destructive tests DEFERRED. Historical B02 mail/attachment and DOLIENV-ACC-01 UNKNOWN/STOP (latter rollback unconfirmed) unchanged; no replay or compensation.
-
-
-**Historical PR #45 checkpoint:** development squash `b026f1504db27308fc7326e2e88ec2e53b2f48d9`, reviewed tree identical; #44 consolidation completed and #41–#43 closed without merge as superseded. [Current baseline](current-development-baseline.md) governs source identity, F45-01/02 independently closed by PR #51, F45-03 independently closed by PR #46 and the remaining gates. PR #45 removes only the directory-listing/readability predicate of `MsmFileBookingCheckpoint::requireSession()`. The `files` handler, nonempty session ID, plain absolute existing writable directory and canonical binding remain required, together with actual reopen/read/write/close/readback. A known file can be accessible in a non-listable directory (e.g. owner mode `0300`). Original consumed one-shot, result persistence, same active owned guard and STOP remain intact. Do not broaden provider permissions or remove the six remaining concrete-file readability checks. Use actual Web CGI/FastCGI for HTTP/session admission and separate protected hosting-local CLI reader for before/after checks. The focused D PASS grants no authority for other cases or transport changes.
-
----
-
-> **Archived date-bound content below:** previous sources/labels/admission claims reflect their original times; the post-PR38 section above governs current status.
-
-> **Current environment convention — 2026-11-24:** dolienv **A = MariaDBSnapshot**,
-> **B = CoreGuarded**, **C = EnhancedMySQL**, **D = hosted CoreGuarded**.
-> [Current topology, bounded acceptance and privacy rules](dolienv-environments.md) control
-> environment naming/readiness. Earlier CF03 labels, shared A/C bindings and dated
-> evidence below retain their historical meaning; do not relabel/replay old tools.
-> Later B and D normal finance cases have bounded PASS; the historical B
-> UNKNOWN/STOP remains unchanged. Use only current authorized case plans.
-
-
-> **Historical operator STOP before PR #38 (2026-11-21):** [PR #36](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/36) merged as `d0b15785c60b74aa7ad59a1c687db94193d159c6` after `APPROVED FOR DEVELOPMENT MERGE` on `33cb3da3b389f9df2870bc8c6223c86a959cb467`. CoreGuarded invoice/autocreate/sendmail is **production-default-denied** despite implementation. **F36-02/P2 OPEN / CF05-06 REQUIRED**: V22/V24 `Facture::validate()` conditional `PROV` directory rename before outer DB commit must be qualified before any finance unlock. This runbook authorizes **no new real invoice/auto-customer/PDF/mail or ZIP finance test**, no replay, and no circumvention via admin, CLI or test fixtures. Existing F32-MR-01 private launcher/read-only preflight and serial A/C requirements remain. Begin with [source-only CF05-06 plan](cf05-06-standard-core-qualification-plan.md), not historical commands.
-
-> **Historical example restrictions after PR #32 (2026-11-21):** F32-MR-01/P2 was **Owner-accepted as an operational limitation, NOT fixed**. The A/B/C examples below export private `CF03_*` in a calling shell but use `sudo -u www-data`; ordinary `sudoers env_reset` can strip them and cause fail-closed `CF03MissingEnvironmentParameter`. **Do not run new real A/B/C witness cases using those examples** until a separately protected launcher sets **only approved required environment variables in the actual target PHP-CLI user context** and passes an Owner-observed **read-only preflight**. Never commit the launcher/private values, put DB passwords into arguments or enable blanket environment forwarding. Source/head had to be pinned and A/C operated serially for that original topology. The old examples remain archived; the later protected local preflight and coordinated B/C topology are recorded in M3.1.
-
-> The independent review's F32-MR-02/P3 was separately **Owner-accepted as a historical documentation deviation**. Normative filesystem boundary: canonical readable/writable parent with **no group/other write**, A/B/C root from `CF03_EVIDENCE_ROOT`, case 0700 and file 0600; root/site/checkout exclusion A–D, operator review of aliases, ancestors and mounts. [PR #32](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/32) is **squash-merged**; earlier Draft/runbook approval instructions are historical. See [current plan](cf03-qualification-plan.md) and [development baseline](current-development-baseline.md). These notes do not authorize further real bookings, fault injections, rollback tests or fixture reuse.
-
-> **Development update after PR #34 (2026-11-21):** Shared active Booking→Invoice guard CF05-01/02 is **implemented / reviewed / merged** as `dc7a172bfd476467d7980cbf16a2657cfc1e729c` ([PR #34](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/34)); **no new CF03 real normal-case, invoice/customer/PDF/mail authorization, private launcher PASS or exact D ZIP integration is implied**. The F32-MR-01 A/B/C launcher/read-only-preflight STOP above stays mandatory; CF05-03..07 and full CF03-NORMAL A–D remain pending. Historical Stage-1 examples below are not instructions to replay consumed one-shot cases.
-
-**This runbook is read-only.** The original statement that no live test had run is historical: **POS02-A1/A2 in environment A later completed TECHNICAL PASS** on source/test HEAD `e7b911b707508e439f9acbfad43f5fd55d34cc44` ([documentation](evidence/cf03/CF03-POS02-A1-A2-technischer-Abschlussbericht-2026-11-21.md)). **No additional real booking or invoice is authorized by this document**, and no application database user or transaction profile is changed by the provided commands. Only an authorized operator can operate the lab. Source attestation covers the bounded deterministic module production-PHP inventory and the selected version-specific Dolibarr Core runtime dependency manifest; preserve the reported hashes alongside the config fingerprint, without claiming a complete ZIP/Core-tree audit. Stage 2/3/4 business and controlled destructive cases require separately approved case-specific procedures.
-
-Tools: `tools/cf03-lab.php` and `tools/cf03-lab.lib.php`. They do **not** reuse or modify the historical POS01-A/B/C evidence. The standard CF-02 positive witness remains unchanged.
+**On UNKNOWN or STOP**, end the affected operation, keep the evidence and prior results, and independently reconcile the database, related records, Documents and mail as applicable. A count comparison supplies no physical rollback acknowledgement. No retry, resend, rebooking, compensation, foreign rollback or account/profile switching. Authorized administrators handle any approved recovery in a separate window. See [D-M5-04](release-qualification-v0.1.0.md#d-m5-decisions-and-evidence-limits).
 
 ## M3.2 operating scope and profile safeguards
 
@@ -55,8 +21,7 @@ for authorization. Shared non-business definitions are permitted; verify
 that configured extensions introduce no inter-entity business sharing.
 MultiCompany and inter-entity business operations require separate
 qualification and Owner approval. This scope restriction adds no runtime
-entity veto. Record the [R0-04 compliance checks](release-qualification-v0.1.0.md#r0-04-cross-entity-variant-b-compliance)
-on the exact ZIP. The [M3.2 decision](m31-cross-entity-owner-decision.md)
+entity veto. Use the [recorded R0-04 compliance criteria](release-qualification-v0.1.0.md#r0-04-cross-entity-variant-b-compliance) when assessing whether a configuration is within scope. The [M3.2 decision](m31-cross-entity-owner-decision.md)
 keeps the four real cross-entity cases BLOCKED / NOT EXECUTED.
 
 A uses sampled MariaDB connection and state/depth; B/D CoreGuarded uses
@@ -68,6 +33,10 @@ readback and fresh nonterminal admission. A/C keep existing post-COMMIT
 handling. CPC-02 makes an already-decided STOP explicit in batch results.
 Preserve existing no-retry/replay/resend/compensation restrictions.
 [Profile matrix](adr/ADR-0001-risk-register.md#profile-specific-observation-and-continuation)
+
+## Historical Stage 0/1 examples
+
+> The remaining commands and witness interpretations describe the recorded Stage 0/1 source and its original topology. Some commands use reversed A/B labels or a shared A/C installation. The marked blocks are preserved for the offline CLI-contract test. These examples convey no authorization. Use the current prerequisites above and the applicable private operator instructions.
 
 ## 0. Source and operator prerequisites
 
@@ -317,4 +286,4 @@ The existing `--scenario=no-change` snapshot is **read-only selected-state evide
 - Check-only/baseline/verify do not inject 1213, 1205, foreign transactions, reconnections or CHAIN/RELEASE. They are not substitute for later dedicated fault harnesses.
 - Do not attach `conf.php`, passwords, database exports, tokens, cookies, real member data, host secrets or raw private snapshots to public PRs/issues. The test marker, exact source SHA, sanitized verdict and hash may be used in the review dossier.
 
-**Operator input needed for later test scheduling:** B DB username; C Enhanced DB username; D document root, data path, URL, DB host/port/schema/user and actual PHP version. Supplying them is not a prerequisite for the repository's offline Stage-1 CI.
+**Historical input checklist for the recorded test:** B DB username; C Enhanced DB username; D document root, data path, URL, DB host/port/schema/user and actual PHP version. Supplying them is not a prerequisite for the repository's offline Stage-1 CI.

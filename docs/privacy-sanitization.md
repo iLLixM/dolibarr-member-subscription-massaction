@@ -1,26 +1,10 @@
-# Repository privacy and historical evidence handling (2026-11-21)
+# Repository privacy and historical evidence handling
 
-## Current privacy and historical-evidence guidance (post PR #38 – 2026-11-24)
+<a id="current-privacy-and-historical-evidence-guidance-post-pr-38--2026-11-24"></a>
 
-The Phase 4 source was independently reviewed and squash-merged as `0998fbaf58155cca04d31ab99c6bb47420e53c72`; PR #45 merged as `b026f1504db27308fc7326e2e88ec2e53b2f48d9`. Use the [new dolienv mapping](dolienv-environments.md) A MariaDB, B CoreGuarded MySQL, C EnhancedMySQL MySQL, D hosted; earlier A/C shared-schema and reversed A/B commands below are historical only. Continue to pseudonymize public current-tree docs; never publish private hostnames, URLs, account/database/login identities, paths, dumps, secrets or raw operator evidence. F32-MR-01 private target-user launcher and read-only preflight remain open; the original B UNKNOWN/STOP case is not eligible for retry. Nothing in this documentation authorizes real writes, deployment or release.
+Use the [current A–D mapping](dolienv-environments.md), [operator prerequisites](cf03-operator-runbook.md) and protected target-user preflight for new cases. The old B UNKNOWN/STOP and the initial read-only D evidence refer to specific historical cases. Later [local and Hosted D evidence](test-coverage.md) remains source-bound, and the [completed release record](release-qualification-v0.1.0.md) explains final acceptance and limits. The original B incident remains ineligible for retry or compensation.
 
-
-**Historical PR #45 checkpoint:** development squash `b026f1504db27308fc7326e2e88ec2e53b2f48d9`, reviewed tree identical; #44 consolidation completed and #41–#43 closed without merge as superseded. [Current baseline](current-development-baseline.md) governs source identity, F45-01/02 independently closed by PR #51, F45-03 independently closed by PR #46 and the remaining gates.
-
----
-
-> Historical record follows. Current status is defined above.
-
-> **Current environment convention — 2026-11-24:** dolienv **A = MariaDBSnapshot**,
-> **B = CoreGuarded**, **C = EnhancedMySQL**, **D = hosted CoreGuarded**.
-> [Current topology, bounded acceptance and privacy rules](dolienv-environments.md) control
-> environment naming/readiness. Earlier CF03 labels, shared A/C bindings and dated
-> evidence below retain their historical meaning; do not relabel/replay old tools.
-> Current B finance acceptance is **BLOCKED (UNKNOWN/STOP)**; D has read-only
-> browser/hosting-CLI evidence, not business-write qualification.
-
-
-> **PR #32 final status (2026-11-21):** Current-tree pseudonymization/evidence tooling was **squash-merged** as `425980c43a51a9f27073133212f18825ac6da248`, reviewed source `cbc97843fb017135739a39ea12ef26c7fa66dfdb`. No permanent private-term blacklist is kept in source/CI. F32-MR-01/P2 target-user private environment launcher and F32-MR-02/P3 historic root-prose deviation were **expressly Owner-accepted, not technically fixed**. The latter's **actual runtime** boundary is canonical evidence parent with no group/other write, case 0700/file 0600, operator root for A/B/C and full A–D webroot/source exclusion. Current-tree anonymization **does not purge old Git commits or PR/Issue discussions**. Historic original artifact hashes do not certify the redacted bytes. See [current baseline](current-development-baseline.md).
+The [release-tree privacy record](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/0.1.0/docs/privacy-sanitization.md) preserves the earlier findings and context. F32-MR-01 still requires a protected launcher and verification for each applicable case. F32-MR-02's accepted historical prose deviation did not weaken the canonical evidence-parent, permissions or HTTP-exposure checks.
 
 ## Current working tree
 
