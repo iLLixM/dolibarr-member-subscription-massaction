@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fixed invoice preview and booking for products whose local tax rates are returned as decimal zero strings by the database driver.
+- Added specific invoice-profile guidance in German and English for rejected previews and confirmations.
 - Consolidated developer and operational documentation after the initial release. Future work uses issues and focused PRs, with one release record and source-bound qualification evidence.
 
 ## 0.1.0 — 2026-11-28

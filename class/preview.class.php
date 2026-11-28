@@ -273,8 +273,20 @@ class MsmPreviewService
 			}
 		}
 		if ($invoice && !$row['errors']) {
-			try { $row['invoice'] = $this->invoiceProfile()->resolve($this->member, $user, $row['autocreate'], $sendmail); }
-			catch (Throwable $e) { $row['errors'][] = in_array($e->getMessage(), array('NotEnoughPermissions', 'MSMProductUnavailable', 'SubscriptionBulkThirdPartyMissing', 'MSMInvoiceVatIdUnsupported', 'MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported'), true) ? $e->getMessage() : 'MSMInvoiceProfileUnsupported'; }
+			try {
+				$row['invoice'] = $this->invoiceProfile()->resolve($this->member, $user, $row['autocreate'], $sendmail);
+			} catch (Throwable $e) {
+				$key = $e->getMessage();
+				$row['errors'][] = in_array($key, array(
+					'NotEnoughPermissions', 'MSMProductUnavailable', 'SubscriptionBulkThirdPartyMissing',
+					'MSMInvoiceVatIdUnsupported', 'MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported',
+					'ErrorMassValidationNotAllowedWhenStockIncreaseOnAction', 'MSMInvoiceEntityUnsupported',
+					'MSMInvoiceCurrencyUnsupported', 'MSMInvoiceLocalTaxLiabilityUnsupported',
+					'MSMInvoiceProductLocalTaxUnsupported', 'MSMInvoicePackagingUnsupported',
+					'MSMInvoiceEffectiveVatUnsupported', 'MSMInvoicePaymentTermUnsupported',
+					'MSMInvoiceNumberModelUnsupported', 'MSMInvoicePdfModelUnsupported'
+				), true) ? $key : 'MSMInvoiceProfileUnsupported';
+			}
 		}
 		if ($sendmail && !isValidEmail((string) $this->member->email)) {
 			$row['warnings'][] = 'SubscriptionBulkEmailMissing';

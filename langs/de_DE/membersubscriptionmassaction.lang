@@ -101,6 +101,15 @@ MSMConfirmTitle=Mitgliedsbeiträge gesammelt - Buchungsbestätigung
 MSMProcessingTitle=Mitgliedsbeiträge gesammelt - Verarbeitung läuft oder ist unterbrochen
 
 MSMInvoiceProfileUnsupported=Das Rechnungsprofil wird nicht unterstützt oder ist unvollständig. Währung, Steuern, Zahlungsbedingungen, Verpackungseinheiten und Rechnungsmodelle prüfen.
+MSMInvoiceEntityUnsupported=Prüfen Sie, ob das Mitglied und der verknüpfte Kunde zur aktiven Geschäftseinheit gehören.
+MSMInvoiceCurrencyUnsupported=Prüfen Sie die Unternehmenswährung und die Währung des verknüpften Kunden. Die Rechnung erfordert die Unternehmenswährung.
+MSMInvoiceLocalTaxLiabilityUnsupported=Lokale Steuerpflicht wird nicht unterstützt. Prüfen Sie die lokalen Steuereinstellungen des Unternehmens und des verknüpften Kunden.
+MSMInvoiceProductLocalTaxUnsupported=Prüfen Sie die lokalen Steuersätze des konfigurierten Beitragsprodukts oder der Dienstleistung. Beide Sätze müssen leer oder null sein.
+MSMInvoicePackagingUnsupported=Verpackungseinheiten werden für Beitragsrechnungen nicht unterstützt. Prüfen Sie die Verpackung des konfigurierten Produkts oder der Dienstleistung.
+MSMInvoiceEffectiveVatUnsupported=Der wirksame Umsatzsteuersatz ist ungültig oder wird nicht unterstützt. Prüfen Sie die Umsatzsteuer-Einstellung für Mitgliedsbeiträge und den geltenden Satz.
+MSMInvoicePaymentTermUnsupported=Prüfen Sie die Zahlungsbedingungen des verknüpften Kunden und die Standard-Zahlungsbedingungen für Rechnungen. Die wirksame Zahlungsbedingung muss verfügbar und gültig sein.
+MSMInvoiceNumberModelUnsupported=Das Modell für die Rechnungsnummerierung ist nicht verfügbar oder ungültig. Prüfen Sie das Nummerierungsmodell in den Rechnungseinstellungen.
+MSMInvoicePdfModelUnsupported=Das Rechnungs-PDF-Modell ist nicht verfügbar oder ungültig. Prüfen Sie das PDF-Modell für Standardrechnungen in den Rechnungseinstellungen.
 MSMInvoiceFailed=Die Rechnungsverarbeitung ist fehlgeschlagen. Vor einem manuellen Wiederholungsversuch den Rollback-Status prüfen.
 MSMInvoiceUnavailable=Die Rechnungserstellung ist mit den aktuellen Modulen oder Berechtigungen nicht verfügbar.
 MSMInvoiceMailPdfRequired=Für die ausgewählte Standard-Bestätigungs-E-Mail ist die geprüfte Rechnungs-PDF zwingend erforderlich.
