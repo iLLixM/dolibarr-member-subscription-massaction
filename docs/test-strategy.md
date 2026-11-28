@@ -17,9 +17,25 @@ Select checks from the issue's acceptance criteria and the affected [requirement
 - Record exact source, profile and evidence strength. Keep synthetic, real, Owner-confirmed and independent evidence distinct. Keep unexecuted, blocked, partial and deferred cases labelled. Matching row counts alone cannot establish unchanged business state or rollback acknowledgement.
 - Retain sanitized evidence in protected storage. Follow the [privacy policy](privacy-sanitization.md). Do not expose credentials, cookies, tokens, DB identity or member data.
 
-## Commands and traceability
+## Select a runner
 
-`php test/unit/run.php` runs standalone module contracts and language parity. With a pinned Core checkout, `DOLIBARR_TEST_ROOT=/path/to/core php test/unit/preview.php` tests the Core calendar interfaces without application or database bootstrap. Lint changed PHP, run `git diff --check` and inspect applicable CI on the actual checkout SHA or integration tree. Reuse targeted runners and avoid repeating unchanged checks without a concrete reason.
+Run from the repository root. The table gives entry points by change area. Choose the smallest set that covers the changed contract.
+
+| Change area | Existing runners under `test/unit/` | Setup |
+| --- | --- | --- |
+| Module metadata, hook entry points, translations | `run.php` | Standalone PHP |
+| Preview, dates, submission and confirmation | `preview.php` for preview alone, `booking.php` for booking plus preview, `request.php` for request and instrumented controller paths | Pinned Core |
+| Profile, database admission and checkpoint | `database.php`, `coreguarded.php`, `coreguarded-session.php` for focused offline coverage. `profile.php` covers profile orchestration | First three standalone. `profile.php` loads booking and needs pinned Core. |
+| Invoice configuration, customer and finance | `invoiceprofile.php` for invoice configuration, `invoice.php` for invoice workflow, `cf05-finance.php` for synthetic cross-service orchestration, `cf05-core-parity.php` for Core parity | Pinned Core for these suites |
+| PDF, mail and batch STOP | `invoicepdf.php` for PDF verification, `maildelivery.php` for SMTP/hook and attachment outcomes, `postcommit.php` for effects and terminal STOP | `maildelivery.php` standalone. PDF and post-commit tests need pinned Core. |
+| Runbook and workflow paths | `cf03-runbook.php` parses the actual marked examples. `ci-triggers.php` checks workflow path coverage. | Standalone PHP. Neither executes operator commands. |
+| Browser loading behavior and packaging | `node test/unit/loading.js` for loading UI. `python3 test/build_release.py` for isolated builder fixtures. | Node.js or Python 3 and Git respectively |
+
+For example, use `php test/unit/run.php` for standalone contracts, or `DOLIBARR_TEST_ROOT=/path/to/pinned-core php test/unit/booking.php` for booking. Use a pinned source checkout with `htdocs/`, following the [CI source pins](../.github/workflows/ci.yml). The suites load only the required source and use synthetic data. Do not bootstrap a live site for them. `booking.php` already includes `preview.php`, `request.php` exercises the controller fixture, `cf05-finance.php` includes `invoice.php`, and `postcommit.php` includes `terminal.php`. Avoid repeating included checks without a reason.
+
+Lint changed PHP, run `git diff --check` and inspect applicable CI on the actual checkout SHA or integration tree. Authorized real integration uses the [operator prerequisites](cf03-operator-runbook.md) and separate case evidence.
+
+## Requirements and evidence
 
 The [CSV](requirements.csv) is the single requirement-to-evidence mapping. Update an affected row when its substantive requirement, mapping, coverage or evidence changes. Use the [coverage guide](test-coverage.md) for case provenance and [browser evidence](../test/integration/browser-smoke.md) for its historical artifacts and focused read-only check.
 
