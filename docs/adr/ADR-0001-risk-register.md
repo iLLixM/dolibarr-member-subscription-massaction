@@ -1,8 +1,6 @@
 # ADR-0001 — Transaction profile risk register
 
-**CPC-01 Owner decision for v0.1.0.** Variant A accepted; ADR-08B deferred. Source analysis of Dolibarr 22.0.5, 23.0.4 and 24.0.3 found no positive isolation contract after generator entry. Core document hooks, file writes and ECM/invoice metadata can take effect independently of the renderer return. F38-01 remains binding: CoreGuarded preserves acknowledged business success and stops on PDF UNKNOWN before SMTP or a following member. EnhancedMySQL and MariaDBSnapshot retain their existing handling. Reconsideration requires positive, member-bound isolation evidence and separate Owner approval.
-
-**2026-11-26 ADR-08A status:** ADR-08A technical implementation ACCEPTED on `8bc36c4d4aab423e644276999066339ec1a5fd3c` (independent review 2026-11-26); local controlled B and positive A/C evidence on `1ac1a8f2dfd7384829fa5b85235f1e4884d689db`; Hosted D delta PASS WITH DOCUMENTED LIMITATIONS on the reported integrated checkout `8bc36c4d4aab423e644276999066339ec1a5fd3c` (positive SMTP/replay and separate Owner-run natural-error observation). Formal development qualification CLOSED WITH DOCUMENTED LIMITATIONS; F49-01/P2 and F49-02/P3 independently closed before the verified #49 squash. F49-03/P3 independently closed in PR #51. No additional real tests required for this bounded acceptance. See [Hosted D delta evidence](../evidence/cf03/adr-08a-hosted-d-2026-11-26.md). The [current development baseline](../current-development-baseline.md) governs current qualification and supersedes earlier dated checkpoints.
+The profile matrix and integrated CF03-RISK assessment record the operative limits. The [Core-first ADR](ADR-0001-core-first-transaction-profiles.md#active-authority) retains the full contracts and the CPC-01 decision. [M3.4](../m34-integrated-owner-acceptance.md) accepts residual risk within scope. [D-M5-04 and the completed release record](../release-qualification-v0.1.0.md#d-m5-decisions-and-evidence-limits) govern release-specific operating-risk acceptance and recovery limits.
 
 ## Profile-specific observation and continuation
 
@@ -55,6 +53,8 @@ unsafe continuation contexts remain STOP. This is bounded application evidence
 under ADR-12. Hosted delta PASS within the bounded evidence recorded above; destructive fault qualification remains separate and deferred.
 
 ## Historical residual-risk disposition at the PR #38 checkpoint
+
+> The remaining sections retain dated assessments and original dispositions. The operative matrix and accepted decisions above govern current risk interpretation. Later closure leaves earlier pending verdicts, source attribution and unexecuted cases intact.
 
 **Historical post-PR #38 state (2026-11-24):** [PR #38](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/38) was independently reviewed and **squash-merged** into `main` as `0998fbaf58155cca04d31ab99c6bb47420e53c72`; reviewed HEAD `b15b93580f995fb05a696a125c2a5fd995dd4bb3` has **identical Git tree** `a6e7256fb1572361c4dd4d850124ca7a6afff566`. The independent verdict was **APPROVED FOR DEVELOPMENT MERGE WITH DOCUMENTED LIMITATIONS**, with exact-source Standard 9/9 + Full 21/21 + Hosted 1/1 (**31/31**) synthetic CI PASS. Phase 4 development is merged; **Phase 5 real A–D integration, CF05-07, package, hosted and Owner release acceptance are NOT complete**. All older dated DRAFT/finance-default-deny/core-source-allowlist statements below are historical and not current requirements.
 
@@ -283,6 +283,8 @@ cases as completed. Q numbers refer to the handoff's review questions.
 | R15 | Old artifact/CI or version range promoted to new profile/release proof | Unsupported operational promises or unsafe rollout | No implementation evidence yet | Exact historical MySQL8.4.13/V24/PHP8.2.35 only | Exact historical MariaDB10.11.19/V24/PHP8.2.35 plus separately recorded history | Source/synthetic coverage is not real DB/ZIP qualification; V23 real unproven | Pin code/profile/config/artifact, preserve histories; new release PR and R0-04/R0-07/Owner GO | CF-03 real restricted Core/HTTP, existing 21-job CI, non-regression, exact future ZIP | ADR-11; G. No release or blanket version approval | Q08: evidence and release-gate completeness? |
 
 ## Evidence boundaries and disposition
+
+> This section records the original CF-00/F23 assessment. See the [integrated risk assessment](#integrated-cf03-risk-review-matrix) and the [completed release record](../release-qualification-v0.1.0.md) for later dispositions.
 
 Existing source and historical tests are indexed in the ADR and
 [coverage legend](../test-coverage.md). SH-01's real restricted MySQL8.4.13 native
