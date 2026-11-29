@@ -16,6 +16,13 @@ $cf05Base = $passed;
 class Cf05FinanceDb extends InvoiceDatabaseDouble
 {
 	public $profileRaw;
+	public $loseOuterCommitAck = false;
+	public function commit()
+	{
+		$loseAck = $this->loseOuterCommitAck && $this->transaction_opened === 1;
+		$result = parent::commit();
+		return $loseAck ? false : $result;
+	}
 	public function encrypt($s) { return "'".addslashes($s)."'"; }
 	public function decrypt($s) { return $s; }
 	public function query($sql)
@@ -37,25 +44,52 @@ class Cf05FinanceGuard extends MsmCoreGuardedTransaction
 {
 	private $fixtureDb;
 	private $attempted = false;
-	private $ended = false;
+	private $phase = 'idle';
 	public function __construct($db) { parent::__construct($db); $this->fixtureDb=$db; }
-	public function beforeBegin() {
-		if (($this->attempted && !$this->ended) || $this->fixtureDb->transaction_opened !== 0) {
-			return array('state'=>MsmDatabaseState::UNKNOWN,'fresh'=>false,'owned'=>false);
+	private function unknown()
+	{
+		$this->phase = 'unknown';
+		return array('state'=>MsmDatabaseState::UNKNOWN,'fresh'=>false,'owned'=>false);
+	}
+	public function beforeBegin()
+	{
+		if (!in_array($this->phase, array('idle', 'ready', 'acknowledged'), true)
+			|| $this->fixtureDb->transaction_opened !== 0) {
+			return $this->unknown();
 		}
+		$this->attempted = false;
+		$this->phase = 'ready';
 		return array('state'=>MsmDatabaseState::IDLE,'fresh'=>true,'owned'=>false);
 	}
-	public function begin() {
-		$this->attempted=true;
-		$this->ended=false;
-		return $this->fixtureDb->begin();
+	public function begin()
+	{
+		if ($this->phase !== 'ready' || $this->fixtureDb->transaction_opened !== 0) {
+			$this->unknown();
+			throw new RuntimeException('MSMTransactionUnknown');
+		}
+		$this->phase = 'entering';
+		$this->attempted = true;
+		try {
+			$ack = $this->fixtureDb->begin();
+		} catch (Throwable $e) {
+			$this->unknown();
+			throw new RuntimeException('MSMTransactionUnknown');
+		}
+		if (($ack !== true && $ack !== 1) || $this->fixtureDb->transaction_opened !== 1 || !$this->fixtureDb->active) {
+			$this->unknown();
+			throw new RuntimeException('MSMTransactionUnknown');
+		}
+		$this->phase = 'owned';
+		return true;
 	}
 	public function beginAttempted() { return $this->attempted; }
 	public function afterBegin() { return $this->active(); }
-	public function active() {
-		$valid = !$this->ended && $this->fixtureDb->transaction_opened===1 && $this->fixtureDb->active;
-		return array('state'=>$valid?MsmDatabaseState::ACTIVE:MsmDatabaseState::UNKNOWN,
-			'fresh'=>$valid,'owned'=>$valid,'isolation'=>'REPEATABLE READ');
+	public function active()
+	{
+		if ($this->phase !== 'owned' || $this->fixtureDb->transaction_opened !== 1 || !$this->fixtureDb->active) {
+			return $this->unknown();
+		}
+		return array('state'=>MsmDatabaseState::ACTIVE,'fresh'=>true,'owned'=>true,'isolation'=>'REPEATABLE READ');
 	}
 	public function requireSupportedIsolation(array $state) {
 		if (($state['state'] ?? null)!==MsmDatabaseState::ACTIVE || !$state['fresh']) {
@@ -66,17 +100,109 @@ class Cf05FinanceGuard extends MsmCoreGuardedTransaction
 	public function beforeCompletion() {
 		$this->requireSupportedIsolation($this->active());
 	}
-	public function completed($action, $ack) {
-		$valid=$this->attempted && ($ack===true||$ack===1) && $this->fixtureDb->transaction_opened===0
-			&& in_array($action,array('COMMIT','ROLLBACK'),true);
-		$this->ended=true;
-		return array('state'=>$valid?MsmDatabaseState::IDLE:MsmDatabaseState::UNKNOWN,
-			'fresh'=>$valid,'owned'=>false);
+	public function completed($operation, $acknowledged)
+	{
+		if ($this->phase !== 'owned' || !in_array($operation, array('COMMIT','ROLLBACK'), true)
+			|| ($acknowledged !== true && $acknowledged !== 1) || $this->fixtureDb->transaction_opened !== 0) {
+			return $this->unknown();
+		}
+		$this->phase = 'acknowledged';
+		return array('state'=>MsmDatabaseState::IDLE,'fresh'=>true,'owned'=>false);
 	}
-	public function nonterminalAcknowledged() {
-		return $this->ended && $this->fixtureDb->transaction_opened===0;
+	public function nonterminalAcknowledged()
+	{
+		// Used by this fixture after completed(), with only synthetic NO_CHAIN.
+		return $this->phase === 'acknowledged' && $this->fixtureDb->transaction_opened === 0;
 	}
 }
+// F40-M5-R02: test this bounded double directly, including misleading idle depth.
+foreach (array(
+	array('COMMIT', false, 0, false),
+	array('ROLLBACK', 0, 0, false),
+	array('COMMIT', '1', 0, false),
+	array('PREPARE', true, 0, false),
+	array('COMMIT', 1, 1, false),
+	array('COMMIT', true, 0, true)
+) as [$operation, $ack, $depth, $loseActive]) {
+	$db = new Cf05FinanceDb();
+	$guard = new Cf05FinanceGuard($db);
+	$label = $operation.'/'.var_export($ack, true).'/'.$depth.'/'.(int) $loseActive;
+	verify($guard->beforeBegin()['state'] === MsmDatabaseState::IDLE && $guard->begin()
+		&& $guard->afterBegin()['owned'], 'F40-M5-R02 owned setup '.$label);
+	$guard->beforeCompletion();
+	if ($loseActive) {
+		$db->active = false;
+		verify($guard->active()['state'] === MsmDatabaseState::UNKNOWN, 'F40-M5-R02 invalid active context');
+	}
+	$db->transaction_opened = $depth;
+	$db->active = $depth !== 0;
+	$result = $guard->completed($operation, $ack);
+	verify($result['state'] === MsmDatabaseState::UNKNOWN && !$result['fresh'] && !$result['owned'],
+		'F40-M5-R02 invalid completion is unknown '.$label);
+	$db->transaction_opened = 0;
+	$db->active = false;
+	verify(!$guard->nonterminalAcknowledged(), 'F40-M5-R02 idle depth cannot acknowledge invalid completion '.$label);
+	verify($guard->completed('COMMIT', true)['state'] === MsmDatabaseState::UNKNOWN
+		&& !$guard->nonterminalAcknowledged(), 'F40-M5-R02 later completion cannot clear uncertainty '.$label);
+	verify($guard->beforeBegin()['state'] === MsmDatabaseState::UNKNOWN && $guard->beginAttempted(),
+		'F40-M5-R02 uncertainty rejects admission and retains attempt '.$label);
+	fails(array($guard, 'begin'), 'MSMTransactionUnknown');
+	verify($db->events === array('begin'), 'F40-M5-R02 rejected reentry never calls DB BEGIN '.$label);
+}
+
+$db = new Cf05FinanceDb();
+$guard = new Cf05FinanceGuard($db);
+foreach (array('COMMIT' => 1, 'ROLLBACK' => true) as $operation => $ack) {
+	verify($guard->beforeBegin()['state'] === MsmDatabaseState::IDLE && !$guard->beginAttempted(),
+		'F40-M5-R02 new admission clears the previous attempt '.$operation);
+	verify($guard->begin() && $guard->beginAttempted() && $guard->afterBegin()['owned'],
+		'F40-M5-R02 new attempt owns an acknowledged BEGIN '.$operation);
+	$guard->beforeCompletion();
+	$operation === 'COMMIT' ? $db->commit() : $db->rollback();
+	$result = $guard->completed($operation, $ack);
+	verify($result['state'] === MsmDatabaseState::IDLE && $result['fresh'] && !$result['owned']
+		&& $guard->nonterminalAcknowledged(), 'F40-M5-R02 acknowledged '.$operation);
+}
+verify($db->events === array('begin', 'commit', 'begin', 'rollback'), 'F40-M5-R02 two sequential owned attempts');
+verify($guard->completed('ROLLBACK', true)['state'] === MsmDatabaseState::UNKNOWN
+	&& !$guard->nonterminalAcknowledged() && $guard->beforeBegin()['state'] === MsmDatabaseState::UNKNOWN,
+	'F40-M5-R02 duplicate completion cannot acknowledge or reenter');
+
+$db = new Cf05FinanceDb();
+$guard = new Cf05FinanceGuard($db);
+verify($guard->completed('COMMIT', true)['state'] === MsmDatabaseState::UNKNOWN
+	&& !$guard->nonterminalAcknowledged(), 'F40-M5-R02 completion without ownership');
+$db = new Cf05FinanceDb();
+$guard = new Cf05FinanceGuard($db);
+fails(array($guard, 'begin'), 'MSMTransactionUnknown');
+verify(!$guard->beginAttempted() && !$db->events
+	&& $guard->beforeBegin()['state'] === MsmDatabaseState::UNKNOWN, 'F40-M5-R02 BEGIN requires fresh admission');
+
+foreach (array('failed acknowledgement', 'bad active depth', 'exception') as $fault) {
+	$db = new class extends Cf05FinanceDb {
+		public $beginFault;
+		public function begin()
+		{
+			parent::begin();
+			if ($this->beginFault === 'exception') { throw new RuntimeException('Synthetic BEGIN reply lost'); }
+			if ($this->beginFault === 'bad active depth') { $this->transaction_opened = 2; return 1; }
+			return false;
+		}
+	};
+	$db->beginFault = $fault;
+	$guard = new Cf05FinanceGuard($db);
+	verify($guard->beforeBegin()['state'] === MsmDatabaseState::IDLE, 'F40-M5-R02 fault setup '.$fault);
+	fails(array($guard, 'begin'), 'MSMTransactionUnknown');
+	verify($guard->beginAttempted() && !$guard->afterBegin()['owned'], 'F40-M5-R02 attempted BEGIN has no ownership '.$fault);
+	$db->transaction_opened = 0;
+	$db->active = false;
+	verify($guard->completed('ROLLBACK', true)['state'] === MsmDatabaseState::UNKNOWN
+		&& !$guard->nonterminalAcknowledged(), 'F40-M5-R02 failed BEGIN cannot authorize completion '.$fault);
+	verify($guard->beforeBegin()['state'] === MsmDatabaseState::UNKNOWN, 'F40-M5-R02 failed BEGIN rejects admission '.$fault);
+	fails(array($guard, 'begin'), 'MSMTransactionUnknown');
+	verify($db->events === array('begin'), 'F40-M5-R02 failed BEGIN prevents another DB attempt '.$fault);
+}
+
 class Cf05FinanceInvoice extends MsmInvoiceService
 {
 	protected function financeAdmissionProfile() {
@@ -466,6 +592,8 @@ try {
 		array('name'=>'invoice_create_fail','autocreate'=>true,'mode'=>'create','change'=>false,'expected'=>'unknown'),
 		array('name'=>'invoice_validate_fail','autocreate'=>true,'mode'=>'validate','change'=>false,'expected'=>'unknown'),
 		array('name'=>'invoice_depth','autocreate'=>true,'mode'=>'depth','change'=>false,'expected'=>'unknown'),
+		array('name'=>'lost_commit_ack_idle','autocreate'=>false,'mode'=>'','change'=>false,
+			'expected'=>'unknown','lose_ack'=>true),
 		array('name'=>'pdf_unknown','autocreate'=>true,'mode'=>'','change'=>false,'expected'=>'success','pdf_status'=>'unknown'),
 		array('name'=>'mail_unknown','autocreate'=>true,'mode'=>'','change'=>false,'expected'=>'success','mail_status'=>'unknown'),
 		array('name'=>'pdf_throws','autocreate'=>true,'mode'=>'','change'=>false,'expected'=>'success','pdf_throw'=>true),
@@ -487,6 +615,7 @@ try {
 			'version'=>1,'family'=>'mysql','profile'=>'CoreGuarded','nonce'=>str_repeat('b',32)));
 		$db->customerId=$case['autocreate']?0:4;
 		$db->mode=$case['mode'];
+		$db->loseOuterCommitAck = !empty($case['lose_ack']);
 		$flow=!empty($case['tampered_finance']) ? new Cf05TamperedFinanceBooking($db) : new Cf05FinanceBooking($db);
 		$flow->object=new BookingMemberDouble($db);
 		$flow->object->id=1; $flow->object->entity=1; $flow->object->typeid=1;
@@ -609,6 +738,13 @@ try {
 			if (!empty($case['tampered_finance'])) {
 				verify(!$db->calls && ($r['diagnostic']['stage'] ?? null)==='finance_precheck',
 					'F38-10 finance row altered after Booking original subscription cannot enter Invoice Core');
+			}
+			if (!empty($case['lose_ack'])) {
+				verify(($r['diagnostic']['stage'] ?? null) === 'commit'
+					&& $db->transaction_opened === 0 && !isset($r['completion'])
+					&& $db->calls === array('invoice-create', 'invoice-line', 'invoice-validate')
+					&& count(array_keys($db->events, 'subscription', true)) === 1,
+					'F40-M5-R02 missing COMMIT acknowledgement at idle depth stops before the second member');
 			}
 			verify($r['stop'] && ($r['rollback'] ?? null)==='unconfirmed'
 				&& !in_array('rollback',$db->events,true) && $pdf->calls===0 && $mail->calls===0,
