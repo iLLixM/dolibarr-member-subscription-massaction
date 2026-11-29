@@ -5,6 +5,7 @@
 
 require_once __DIR__.'/period.class.php';
 require_once __DIR__.'/corecompatibility.class.php';
+require_once __DIR__.'/invoiceprofile.class.php';
 /** Read-only preview composed over the supported Dolibarr member APIs. */
 class MsmPreviewService
 {
@@ -184,7 +185,7 @@ class MsmPreviewService
 		return false;
 	}
 
-	protected function invoiceProfile() { require_once __DIR__.'/invoiceprofile.class.php'; return new MsmInvoiceProfile($this->db); }
+	protected function invoiceProfile() { return new MsmInvoiceProfile($this->db); }
 
 	/**
 	 * Read and validate planned values without creating records or sending mail.
@@ -261,10 +262,15 @@ class MsmPreviewService
 		if ($invoice && isModEnabled('stock') && getDolGlobalInt('STOCK_CALCULATE_ON_BILL')) {
 			$row['errors'][] = 'ErrorMassValidationNotAllowedWhenStockIncreaseOnAction';
 		}
-		if ($invoice && getDolGlobalString('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS')) {
+		$productid = 0;
+		if ($invoice) {
+			try { $productid = MsmInvoiceProfile::configuredProductId(); }
+			catch (RuntimeException $e) { $row['errors'][] = $e->getMessage(); }
+		}
+		if ($productid > 0) {
 			require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
 			$product = new Product($this->db);
-			$result = $product->fetch(getDolGlobalInt('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS'));
+			$result = $product->fetch($productid);
 			if ($result < 0) { throw new RuntimeException('SubscriptionBulkDatabaseError'); }
 			if ($result === 0 || $product->status != 1 || !(isModEnabled('product') || isModEnabled('service'))
 				|| !in_array((int) $product->entity, array_map('intval', explode(',', getEntity('product'))), true)

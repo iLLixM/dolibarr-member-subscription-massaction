@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 require __DIR__.'/preview.php';
-require __DIR__.'/../../class/invoiceprofile.class.php';
+require_once __DIR__.'/../../class/invoiceprofile.class.php';
 $before = $passed;
 // F60-04: use the production label accessor and actual pinned Core PaymentTerm.
 require_once DOL_DOCUMENT_ROOT.'/core/db/mysqli.class.php';
@@ -53,10 +53,15 @@ verify(count($termDb->queries) === 7, 'F60-04 all seven cases reached the Core p
 class InvoiceProfileFixture extends MsmInvoiceProfile
 {
 	public $term = 1; public $rate = 0; public $item; public $useCoreVat = false;
+	public $vatProduct;
 	public $extraModelDir = null;
 	protected function paymentTerm() { return $this->term; }
 	protected function paymentTermLabel($id) { return 'Synthetic term'; }
-	protected function vat($product) { return $this->useCoreVat ? parent::vat($product) : $this->rate; }
+	protected function vat($product)
+	{
+		$this->vatProduct = $product;
+		return $this->useCoreVat ? parent::vat($product) : $this->rate;
+	}
 	protected function product($id, $user) { return $this->item; }
 	protected function modelDirectories()
 	{
@@ -325,6 +330,31 @@ $hookmanager = new class {
 verify($profile->resolve($member, $user, false, false)['vat'] === ($coreHasVatHook ? 19.0 : 0.0), 'foundation-country preserves Core VAT result');
 $conf->global->ADHERENT_VAT_FOR_SUBSCRIPTIONS = '0';
 verify($profile->resolve($member, $user, false, false)['vat'] === 0.0, 'zero configuration does not call Core VAT');
+// Issue #68: use the production plan and real supported VAT paths.
+foreach (array('0', 'defaultforfoundationcountry') as $vatPolicy) {
+	$conf->global->ADHERENT_VAT_FOR_SUBSCRIPTIONS = $vatPolicy;
+	unset($conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS);
+	$emptyPlan = $profile->resolve($member, $user, false, false);
+	foreach (array(null, '', '0', '-1') as $raw) {
+		if ($raw === null) { unset($conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS); }
+		else { $conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = $raw; }
+		$plan = $profile->resolve($member, $user, false, false);
+		verify($plan['product'] === 0 && $plan['type'] === 1 && $plan['quantity'] === 1 && $plan['price_base'] === 'TTC'
+			&& $plan['product_snapshot']['id'] === null && $plan['vat'] === $emptyPlan['vat'] && $profile->vatProduct === 0
+			&& $plan['settings']['ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS'] === (string) $raw
+			&& getDolGlobalString('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS') === (string) $raw,
+			'Issue #68 no-product invoice preserves the raw setting and uses effective ID zero with VAT '.$vatPolicy.' '.var_export($raw, true));
+	}
+}
+$maxProduct = (string) PHP_INT_MAX;
+foreach (array(array('9', 9), array('0009', 9), array('0'.$maxProduct, PHP_INT_MAX)) as [$raw, $expected]) {
+	$conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = $raw;
+	verify(MsmInvoiceProfile::configuredProductId() === $expected, 'Issue #68 positive decimal product ID');
+}
+foreach (array('00', '-0', '-01', '-2', '+9', '9.0', '9e0', '9x', ' 9', "9\n", $maxProduct.'0', substr($maxProduct, 0, -1).'8') as $raw) {
+	$conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = $raw;
+	fails(array('MsmInvoiceProfile', 'configuredProductId'), 'MSMProductUnavailable');
+}
 $conf->global = new stdClass();
 $expectedModel = is_readable(DOL_DOCUMENT_ROOT.'/core/modules/facture/doc/pdf_crabe.modules.php') ? 'crabe' : 'sponge';
 verify($profile->resolve($member, $user, false, false)['pdf_model'] === $expectedModel, 'empty PDF configuration pinned fallback');

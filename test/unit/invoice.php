@@ -792,10 +792,12 @@ class F30ProductDatabase extends F3812Database
 	public $productAccessible = true;
 	public $productAccess = array();
 	public $productLookupFails = false;
+	public $productQueries = array();
 
 	public function query($sql)
 	{
-		if (strpos($sql, 'FROM test_product as p') !== false && preg_match('/ WHERE p\.rowid = ([0-9]+)\b/', $sql, $id)) {
+		if (preg_match('/\btest_product\b/', $sql)) { $this->productQueries[] = $sql; }
+		if (strpos($sql, 'FROM test_product as p') !== false && preg_match('/ WHERE p\.rowid = (-?[0-9]+)\b/', $sql, $id)) {
 			if ((int) $id[1] !== $this->product['rowid']) { return (object) array('rows' => array()); }
 			// Supply nullable fields projected by each pinned Core version.
 			preg_match_all('/\bp\.([a-z_][a-z_0-9]*)/', strstr($sql, ' FROM ', true), $fields);
@@ -842,8 +844,16 @@ try {
 		'product modules disabled' => array(),
 		'invoice right revoked' => array(),
 		'contribution only' => array('localtax1_tx' => '5.0000'),
-		'invoice without product' => array(),
 	);
+	$noProductSettings = array('invoice without product' => '0', 'invoice with unset product' => null,
+		'invoice with empty product' => '', 'invoice with no-product sentinel' => '-1');
+	$staleProductSettings = array('sentinel changes to empty' => array('-1', ''), 'empty changes to product' => array('', '9'));
+	$invalidProductSettings = array('malformed product setting' => '9x', 'overflowing product setting' => (string) PHP_INT_MAX.'0',
+		'negative product setting' => '-2');
+	$cases += array_fill_keys(array_keys($noProductSettings + $staleProductSettings + $invalidProductSettings), array());
+	$initialProductSettings = $noProductSettings
+		+ array_map(static function ($change) { return $change[0]; }, $staleProductSettings)
+		+ array_fill_keys(array_keys($invalidProductSettings), '') + array('contribution only' => '9x');
 	$positive = array();
 	foreach (array('product' => 0, 'service' => 1) as $kind => $type) {
 		foreach (array(array('product'), array('service'), array('product', 'service')) as $modules) {
@@ -854,7 +864,10 @@ try {
 	foreach ($cases + array_fill_keys(array_keys($positive), array()) as $case => $change) {
 		[$type, $modules] = $positive[$case] ?? array(1, array('product'));
 		$conf->modules = $baseModules + array_fill_keys($modules, 1);
-		$conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = $case === 'invoice without product' ? 0 : 9;
+		$noProduct = array_key_exists($case, $noProductSettings);
+		$initialProduct = array_key_exists($case, $initialProductSettings) ? $initialProductSettings[$case] : '9';
+		if ($initialProduct === null) { unset($conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS); }
+		else { $conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = $initialProduct; }
 		$actor->denied = array();
 		$db = new F30ProductDatabase();
 		$db->product['fk_product_type'] = $type;
@@ -872,7 +885,7 @@ try {
 		$options['invoice'] = $invoiceSelected;
 		$preview = new F3812Preview($db, $booking->object);
 		$confirmed = $preview->previewSubscriptionWithOptions($actor, stamp('2030-01-01'), $invoiceSelected, false, null, false, $options['description']);
-		$configured = $invoiceSelected && $case !== 'invoice without product';
+		$configured = $invoiceSelected && $initialProduct === '9';
 		verify($db->productAccess === ($configured ? array_fill(0, 4, array('product', 9, '1')) : array()),
 			'F60-01 both production guards use configured-prefix product and current entity: '.$case);
 		verify(!$confirmed['errors'], 'F60-01 valid original confirmation: '.$case);
@@ -882,7 +895,9 @@ try {
 				&& $confirmed['invoice']['product'] === 9 && $confirmed['invoice']['type'] === $type,
 				'F60-01 confirmation binds product type and original tax strings');
 		} elseif ($invoiceSelected) {
-			verify($confirmed['invoice']['product'] === 0, 'F60-01 unconfigured invoice binds no product');
+			verify($confirmed['invoice']['product'] === 0
+				&& $confirmed['invoice']['settings']['ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS'] === (string) $initialProduct,
+				'Issue #68 free-line confirmation preserves raw product setting: '.$case);
 		} else {
 			verify(!isset($confirmed['invoice']), 'F60-01 contribution-only confirmation has no invoice plan');
 		}
@@ -893,18 +908,20 @@ try {
 		if ($case === 'product modules disabled') { $conf->modules = $baseModules; }
 		if ($case === 'product changes identity') { $conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = 10; }
 		if ($case === 'invoice right revoked') { $actor->denied = array('facture.creer'); }
+		if (isset($staleProductSettings[$case])) { $conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = $staleProductSettings[$case][1]; }
+		if (isset($invalidProductSettings[$case])) { $conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = $invalidProductSettings[$case]; }
 		$fresh = $preview->previewSubscriptionWithOptions($actor, $confirmed['start'], $invoiceSelected, false, $confirmed['end'], false, $options['description']);
 		if (strpos($case, 'becomes nonzero') !== false) {
 			verify($fresh['errors'] === array('MSMInvoiceProductLocalTaxUnsupported'), 'F30-01 fresh local-tax rejection: '.$case);
 		} elseif (isset($cases[$case]) && strpos($case, 'product ') === 0 && $case !== 'product changes identity') {
 			verify($fresh['errors'] === array('MSMProductUnavailable'), 'F30-01 fresh product rejection: '.$case);
-		} elseif (strpos($case, 'changes zero spelling') !== false || $case === 'product changes identity') {
+		} elseif (isset($staleProductSettings[$case]) || strpos($case, 'changes zero spelling') !== false || $case === 'product changes identity') {
 			verify(!$fresh['errors'] && $fresh['fingerprint'] !== $confirmed['fingerprint'],
 				'F60-01 changed product or tax representation invalidates fingerprint: '.$case);
 		}
 
 		$result = $booking->book(1, $confirmed, $options, $actor, false);
-		if (isset($positive[$case]) || $case === 'invoice without product') {
+		if (isset($positive[$case]) || $noProduct) {
 			verify($result['status'] === 'success' && $db->saved !== null && $db->link
 				&& $db->invoice->fk_statut === 1 && $db->invoiceLine->product === ($configured ? 9 : 0)
 				&& $db->invoiceLine->product_type === $type && (float) $db->invoiceLine->vat === 0.0
@@ -912,11 +929,18 @@ try {
 				&& $db->invoiceLine->qty === 1 && $db->invoiceLine->total === $confirmed['amount']
 				&& $db->calls === array('invoice-create', 'invoice-line', 'invoice-validate'),
 				'F30-01 decimal-zero product reaches normal linked invoice workflow');
+			if ($noProduct) {
+				verify(!$db->productQueries, 'Issue #68 no product fetch, engine check or lock: '.$case);
+			}
 			$completed[] = $case;
 		} elseif (!$invoiceSelected) {
-			verify($result['status'] === 'success' && $db->saved !== null && !$db->calls && !$db->productAccess,
-				'F30-01 contribution-only booking unaffected by product tax');
+			verify($result['status'] === 'success' && $db->saved !== null && !$db->calls && !$db->productQueries,
+				'Issue #68 contribution-only booking ignores malformed product setting');
 			$completed[] = $case;
+		} elseif (isset($invalidProductSettings[$case])) {
+			verify($fresh['errors'] === array('MSMProductUnavailable') && $result['status'] === 'failed'
+				&& $result['message'] === 'MSMProductUnavailable' && !$db->events && !$db->calls && !$db->productQueries && $db->saved === null,
+				'Issue #68 invalid product setting is rejected without transaction or business writes: '.$case);
 		} elseif ($case === 'invoice right revoked') {
 			verify($result['status'] === 'failed' && $result['message'] === 'NotEnoughPermissions'
 				&& !$db->events && !$db->calls, 'F60-01 revoked invoice right blocks booking before business APIs');
@@ -926,8 +950,8 @@ try {
 				'F30-01 changed confirmation rejects before all business APIs: '.$case);
 		}
 	}
-	verify($completed === array_merge(array('contribution only', 'invoice without product'), array_keys($positive)),
-		'F60-01 all six configured workflows and both independent controls executed');
+	verify($completed === array_merge(array('contribution only'), array_keys($noProductSettings), array_keys($positive)),
+		'F60-01 all configured workflows and no-product controls executed');
 
 	// Contract-only sharing hook, with no booking of a foreign-entity product.
 	$db->product['entity'] = 2;

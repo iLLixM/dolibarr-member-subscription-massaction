@@ -23,7 +23,7 @@ function msmRequireBookingDatabase(array $state, $observer, $service, $profiles,
 		}
 		$service->checkTables(!empty($state['options']['invoice']), !empty($state['options']['autocreate']));
 	} catch (Throwable $e) {
-		$reason = in_array($e->getMessage(), array('MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMDatabaseObservationUnavailable', 'MSMTransactionUnsupported'), true) ? $e->getMessage() : 'MSMDatabaseObservationUnavailable';
+		$reason = in_array($e->getMessage(), array('MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMDatabaseObservationUnavailable', 'MSMTransactionUnsupported', 'MSMProductUnavailable'), true) ? $e->getMessage() : 'MSMDatabaseObservationUnavailable';
 		throw new RuntimeException($reason === 'MSMDatabaseObservationUnavailable' && $profile['profile'] === 'EnhancedMySQL' ? 'MSMEnhancedUnavailable' : $reason);
 	}
 }

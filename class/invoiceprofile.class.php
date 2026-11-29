@@ -8,6 +8,19 @@ class MsmInvoiceProfile
 {
 	protected $db;
 	public function __construct($db) { $this->db = $db; }
+	public static function configuredProductId(): int
+	{
+		$raw = getDolGlobalString('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS');
+		if (in_array($raw, array('', '0', '-1'), true)) { return 0; }
+		// Compare decimal strings before converting to a native integer.
+		$digits = ltrim($raw, '0');
+		$max = (string) PHP_INT_MAX;
+		if (!preg_match('/\A[0-9]+\z/', $raw) || $digits === '' || strlen($digits) > strlen($max)
+			|| (strlen($digits) === strlen($max) && strcmp($digits, $max) > 0)) {
+			throw new RuntimeException('MSMProductUnavailable');
+		}
+		return (int) $digits;
+	}
 	protected function product($id, $user)
 	{
 		require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
@@ -148,7 +161,7 @@ class MsmInvoiceProfile
 			|| !empty($customer->localtax1_assuj) || !empty($customer->localtax2_assuj)) {
 			throw new RuntimeException('MSMInvoiceLocalTaxLiabilityUnsupported');
 		}
-		$productid = getDolGlobalInt('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS');
+		$productid = self::configuredProductId();
 		$product = $productid ? $this->product($productid, $user) : null;
 		// Core packaging may change quantity; the supported profile is exactly one unit.
 		if ($product && !empty($product->packaging)) { throw new RuntimeException('MSMInvoicePackagingUnsupported'); }

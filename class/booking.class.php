@@ -116,6 +116,7 @@ class MsmBookingService
 	/** Read-only readiness; repeat after all locks, before any business writes. */
 	public function checkTables($invoice = false, $autocreate = false)
 	{
+		$productid = $invoice ? MsmInvoiceProfile::configuredProductId() : 0;
 		$this->databaseState->requireTransactionalTables(array('adherent', 'adherent_type', 'subscription'));
 		$events = array('MEMBER_SUBSCRIPTION_CREATE');
 		if ($invoice) {
@@ -125,7 +126,7 @@ class MsmBookingService
 				$events[] = 'COMPANY_CREATE';
 				if (getDolGlobalString('THIRDPARTY_DEFAULT_CREATE_CONTACT')) { $events[] = 'CONTACT_CREATE'; }
 			}
-			if (getDolGlobalInt('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS')) { $this->databaseState->requireTransactionalTables(array('product')); }
+			if ($productid > 0) { $this->databaseState->requireTransactionalTables(array('product')); }
 		}
 		// Pinned Core ActionsAuto writes these only for enabled automatic events.
 		// No generic promise about unknown third-party triggers or extra-field hooks.
@@ -327,7 +328,7 @@ class MsmBookingService
 				if ($owned && !$committing) { try { $safe = $this->rollbackOwned(); } catch (Throwable $ignored) {} }
 				if ($committing || ($beginAttempted && !$owned) || ($owned && !$safe)
 					|| $e instanceof MsmDatabaseContextChanged) { $result['status'] = 'unknown'; $result['stop'] = true; $result['message'] = 'MSMTransactionUnknown'; }
-				else { $result['message'] = in_array($e->getMessage(), array('MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported', 'MSMChangedConfirmation', 'MSMConsistencyError', 'MSMTransactionUnsupported', 'MSMProfileChanged', 'MSMProfileInvalid', 'MSMProfileUnavailable', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMCoreGuardedPending', 'NotEnoughPermissions', 'MSMInvoiceFailed'), true) ? $e->getMessage() : 'MSMBookingFailed'; }
+				else { $result['message'] = in_array($e->getMessage(), array('MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported', 'MSMChangedConfirmation', 'MSMConsistencyError', 'MSMTransactionUnsupported', 'MSMProfileChanged', 'MSMProfileInvalid', 'MSMProfileUnavailable', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMCoreGuardedPending', 'NotEnoughPermissions', 'MSMInvoiceFailed', 'MSMProductUnavailable'), true) ? $e->getMessage() : 'MSMBookingFailed'; }
 			}
 		}
 		if ($result['status'] !== 'success') { $result['diagnostic'] = $diagnostic; $result['rollback'] = $owned && !$committing && !empty($safe) ? 'confirmed' : 'unconfirmed'; }
