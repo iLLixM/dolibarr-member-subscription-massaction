@@ -220,6 +220,7 @@ class Cf05FinanceBooking extends BookingServiceDouble
 		return new Cf05QualifiedFinanceProfile($this->profileDb,$this->databaseState,(int)$conf->entity);
 	}
 	protected function coreTransaction() {
+		if ($this->databaseState->context() !== null) { return parent::coreTransaction(); }
 		if ($this->guard === null) { $this->guard=new Cf05FinanceGuard($this->profileDb); }
 		return $this->guard;
 	}
@@ -878,6 +879,7 @@ try {
 		verify(session_write_close(), $label.' close persisted results');
 		fails(static function () use ($done, $post) { msmConsumeConfirmation($done, $post); }, 'MSMInvalidForm');
 	}
+	if (getenv('MSM_WIRE_SOCKET')) { require __DIR__.'/../fixtures/traceable-finance.php'; }
 } finally {
 	if (session_status()===PHP_SESSION_ACTIVE) { session_abort(); }
 	foreach (glob($cf05Tmp.'/sess_*') ?: array() as $file) { @unlink($file); }
@@ -888,5 +890,5 @@ try {
 	$conf=$cf05OriginalConf;
 	$hookmanager=$cf05OriginalHookManager;
 }
-echo ($passed-$cf05Base)." CF05 guarded CoreGuarded financial orchestration assertions PASS (synthetic only; no real DB/HTTP/PDF/SMTP).\n";
+echo ($passed-$cf05Base-($f64Checks ?? 0))." CF05 guarded CoreGuarded financial orchestration assertions PASS (synthetic only; no real DB/HTTP/PDF/SMTP).\n";
 ob_end_flush();

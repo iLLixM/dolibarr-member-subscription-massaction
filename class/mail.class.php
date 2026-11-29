@@ -143,6 +143,8 @@ class MsmSubscriptionMail
 				throw new RuntimeException('MSMProfileFeatureUnavailable');
 			}
 			$checkpoint->requireMailEvidence($id, $user, $invoice, $profile, $member, $row);
+		} catch (MsmDatabaseContextChanged $e) {
+			throw $e;
 		} catch (Throwable $e) {
 			// Denied/uncertain admission must never reach a hook or SMTP.
 			return array('mail' => 'denied', 'attachment' => $invoice === null ? 'not_required' : 'not_sent', 'continuation' => 'blocked');
@@ -178,17 +180,20 @@ class MsmSubscriptionMail
 		if (!$selected) { return 'not_selected'; }
 		try {
 			if (!$this->permitted($user) || ($invoice !== null && !$this->invoicePermitted($user))) { return 'denied'; }
-		} catch (Throwable $e) { return 'unknown'; }
+		} catch (MsmDatabaseContextChanged $e) { throw $e; }
+		catch (Throwable $e) { return 'unknown'; }
 		if (getDolGlobalInt('MAIN_DISABLE_ALL_MAILS')) { return 'disabled'; }
 		if (!isValidEmail((string) $member->email)) { return 'missing'; }
 		$attachment = null;
 		if ($invoice !== null) {
 			if (($invoice['pdf']['status'] ?? '') !== 'verified') { return 'attachment_missing'; }
 			try { $attachment = $this->pdf()->attachment($invoice, $invoice['pdf'], $user); }
+			catch (MsmDatabaseContextChanged $e) { throw $e; }
 			catch (Throwable $e) { return 'attachment_missing'; }
 		}
 		$previous = $hookmanager; $previousLangs = $langs;
 		try {
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			$object = clone $member; $action = 'subscription';
 			$hookmanager = $this->hooks();
 			$parameters = array('datesubscription' => $row['start'], 'amount' => $row['amount'], 'accountid' => 0, 'ccountid' => 0, 'operation' => '', 'label' => $row['description'], 'num_chq' => '', 'emetteur_nom' => '', 'emetteur_banque' => '', 'datesubend' => $row['end'], 'invoice' => $invoice);
@@ -204,10 +209,14 @@ class MsmSubscriptionMail
 			if ($invoice !== null) {
 				// A hook may have changed the file after the first mandatory verification.
 				try { $attachment = $this->pdf()->attachment($invoice, $invoice['pdf'], $user); }
+				catch (MsmDatabaseContextChanged $e) { throw $e; }
 				catch (Throwable $e) { return 'attachment_missing'; }
 			}
 			if ($attachment !== null) { $row['_attachment'] = $attachment; }
 			return $this->deliver($object, $row, $user, $isolatedSmtpFailure);
+		} catch (MsmDatabaseContextChanged $e) {
+			if ($afterEffect) { $e->markEffectStarted(); }
+			throw $e;
 		} catch (Throwable $e) { return 'unknown'; }
 		finally { $hookmanager = $previous; $langs = $previousLangs; }
 	}

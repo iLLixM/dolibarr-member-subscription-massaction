@@ -140,8 +140,10 @@ class MsmInvoicePdfService
 			$result = $this->verifyFile($identity, $invoice);
 			unset($result['_path']);
 			return $result;
-		} catch (MsmDatabaseContextChanged $e) { throw $e; }
-		catch (Throwable $e) {
+		} catch (MsmDatabaseContextChanged $e) {
+			if ($generationStarted) { $e->markEffectStarted(); }
+			throw $e;
+		} catch (Throwable $e) {
 			$key = in_array($e->getMessage(), array('NotEnoughPermissions', 'MSMPdfStale', 'MSMPdfUnsafePath', 'MSMPdfInvalid', 'MSMPdfMetadataMismatch', 'MSMPdfIdentityMismatch', 'MSMPdfGenerationFailed'), true) ? $e->getMessage() : 'MSMPdfUnknown';
 			// A post-generation failure is never a deterministic "failed" file
 			// outcome, even if the diagnostic code is otherwise recognizable.

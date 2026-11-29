@@ -132,6 +132,7 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 		if ($this->connection !== null && $this->connection !== $key) { throw new RuntimeException('MSMTransactionUnknown'); }
 		$this->connection = $key;
 		$r = $this->one('SELECT THREAD_ID, EVENT_ID, STATE, END_EVENT_ID, NUMBER_OF_SAVEPOINTS, NUMBER_OF_RELEASE_SAVEPOINT, ISOLATION_LEVEL FROM performance_schema.events_transactions_current WHERE THREAD_ID = PS_CURRENT_THREAD_ID()');
+		$this->requireContext(); // A context change during the final event read cannot authorize another effect.
 		$s = array('event' => null, 'raw' => 'missing', 'autocommit' => self::decimal($m->ac ?? null));
 		if (!$r) { return $s; }
 		foreach (array('THREAD_ID', 'EVENT_ID', 'STATE', 'END_EVENT_ID', 'NUMBER_OF_SAVEPOINTS', 'NUMBER_OF_RELEASE_SAVEPOINT', 'ISOLATION_LEVEL') as $field) {

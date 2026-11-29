@@ -116,11 +116,13 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 					try { $save->requirePostCommitEffect((int) $id, 'pdf'); }
 					catch (Throwable $e) { $state['checkpoint_failed'] = true; msmStopUnprocessed($state, $id); return $state; }
 				}
+				$pdfReturned = false;
 				try {
 					if ($context !== null) { $context->requireCurrent(); }
 					$document = $pdf !== null
 						? $pdf->generate($state['results'][$id]['invoice'], $user)
 						: array('status' => 'failed', 'message' => 'MSMPdfGenerationFailed');
+					$pdfReturned = $pdf !== null;
 					if ($context !== null) { $context->requireCurrent(); }
 					$state['results'][$id]['invoice']['pdf'] = $document;
 					if (!is_array($state['results'][$id]['invoice']['pdf'])
@@ -128,6 +130,9 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 						throw new RuntimeException('MSMPdfUnknown');
 					}
 				} catch (MsmDatabaseContextChanged $e) {
+					if (!$pdfReturned && !$e->effectStarted()) {
+						$state['results'][$id]['invoice']['pdf'] = array('status' => 'not_processed', 'message' => 'MSMPdfNotProcessed');
+					}
 					return msmStopForDatabaseContext($state, $id, $save, $coreGuarded);
 				} catch (Throwable $e) {
 					if (!$coreGuarded) { throw $e; }
@@ -167,12 +172,14 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 					if (!msmSaveBookingCheckpoint($state, $save, true)) { msmStopUnprocessed($state, $id); return $state; }
 					try { $save->requirePostCommitEffect((int) $id, 'mail'); }
 					catch (Throwable $e) { $state['checkpoint_failed'] = true; msmStopUnprocessed($state, $id); return $state; }
+					$mailReturned = false;
 					try {
 						// Only the production adapter exposes separately derived
 						// evidence. Fail closed instead of pretending a legacy spy
 						// is an authoritative real-file/transport verifier.
 						if ($context !== null) { $context->requireCurrent(); }
 						$delivery = $mailer->sendWithEvidence($member, $row, $user, true, $invoice, $save, (int) $id);
+						$mailReturned = true;
 						if ($context !== null) { $context->requireCurrent(); }
 						if (!is_array($delivery)
 							|| !in_array($delivery['mail'] ?? '', array('transport', 'hook', 'failed', 'missing', 'disabled', 'denied', 'attachment_missing', 'unknown'), true)
@@ -182,7 +189,7 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 							throw new RuntimeException('MSMMailUnknown');
 						}
 					} catch (MsmDatabaseContextChanged $e) {
-						return msmStopForDatabaseContext($state, $id, $save, $coreGuarded, true);
+						return msmStopForDatabaseContext($state, $id, $save, $coreGuarded, $mailReturned || $e->effectStarted());
 					} catch (Throwable $e) {
 						// F38-06: contribution-only mails have no invoice attachment.
 						$delivery = array('mail' => 'unknown',
@@ -194,13 +201,15 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 					$state['results'][$id]['attachment_status'] = $delivery['attachment'];
 				}
 			} else {
+				$mailReturned = false;
 				try {
 					if ($context !== null) { $context->requireCurrent(); }
 					$mail = $mailer->send($member, $row, $user, $state['options']['sendmail'], $invoice);
+					$mailReturned = !empty($state['options']['sendmail']);
 					if ($context !== null) { $context->requireCurrent(); }
 					$state['results'][$id]['mail'] = $mail;
 				} catch (MsmDatabaseContextChanged $e) {
-					return msmStopForDatabaseContext($state, $id, $save, $coreGuarded, !empty($state['options']['sendmail']));
+					return msmStopForDatabaseContext($state, $id, $save, $coreGuarded, $mailReturned || $e->effectStarted());
 				}
 			}
 			if ($coreGuarded && ($mailAdmissionBlocked || ($state['results'][$id]['mail'] === 'unknown' && !$isolatedSmtpFailure))) {
@@ -269,7 +278,9 @@ function msmStopForDatabaseContext(array $state, $id, callable $save, $coreGuard
 	$result['stop'] = true;
 	$result['mail'] = $mailUncertain ? 'unknown' : (empty($state['options']['sendmail']) ? 'not_selected' : 'not_processed');
 	if (!empty($result['invoice'])) {
-		$result['invoice']['pdf'] = $result['invoice']['pdf'] ?? array('status' => 'not_processed', 'message' => 'MSMPdfNotProcessed');
+		if (!is_array($result['invoice']['pdf'] ?? null)) {
+			$result['invoice']['pdf'] = array('status' => 'not_processed', 'message' => 'MSMPdfNotProcessed');
+		}
 		$result['attachment_status'] = $mailUncertain ? 'unknown' : 'not_processed';
 	}
 	msmStopUnprocessed($state, $id);

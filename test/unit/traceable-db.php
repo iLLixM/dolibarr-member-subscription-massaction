@@ -14,10 +14,17 @@ spl_autoload_register(static function ($class) {
 require_once DOL_DOCUMENT_ROOT.'/debugbar/class/DataCollector/DolQueryCollector.php';
 require_once __DIR__.'/../../class/coreguardedtransaction.class.php';
 require_once __DIR__.'/../../lib/booking.lib.php';
+require_once __DIR__.'/../../lib/membersubscriptionmassaction.lib.php';
 
 function dol_syslog(...$unused) {}
-function msmValidCsrf($token, array $session) { return $token === ($session['token'] ?? null); }
-function dol_include_once($file) { require_once DOL_DOCUMENT_ROOT.$file; }
+function dol_include_once($file)
+{
+	$prefix = '/membersubscriptionmassaction/';
+	require_once strpos($file, $prefix) === 0
+		? dirname(__DIR__, 2).'/'.substr($file, strlen($prefix))
+		: DOL_DOCUMENT_ROOT.$file;
+	return 1;
+}
 function getDolGlobalInt(...$unused) { return LOG_DEBUG; }
 mysqli_report(MYSQLI_REPORT_OFF);
 $checks = 0;
@@ -59,6 +66,26 @@ function wireQueries($thread)
 {
 	return array_map(static function ($line) { return explode(' ', $line, 2)[1]; },
 		preg_grep('/^'.$thread.' /D', file(getenv('MSM_WIRE_LOG'), FILE_IGNORE_NEW_LINES) ?: array()));
+}
+
+if (($argv[1] ?? '') === '--hook') {
+	require __DIR__.'/../fixtures/traceable-member-list.php';
+	exit(2); // Only the production hook may redirect by exiting.
+}
+
+foreach (array('direct', 'prebound', 'wrapped', 'same-handle', 'other-connection',
+	'nested', 'unsupported', 'replace-wrapper', 'replace-driver') as $topology) {
+	$cmd = escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' --hook '.escapeshellarg($topology);
+	$output = array();
+	exec($cmd, $output, $exit);
+	$observed = json_decode(implode("\n", $output), true);
+	$positive = in_array($topology, array('direct', 'prebound', 'wrapped'), true);
+	check($exit === 0 && is_array($observed), $topology.' production hook process');
+	check($observed['code'] === ($positive ? 303 : 200) && $observed['correct_run'] === $positive
+		&& $observed['refused'] === !$positive, $topology.' selection/redirect/refusal '.json_encode($observed));
+	check($observed['binding_retained'] && !$observed['sql'], $topology.' original Core objects retained and no business/transaction SQL');
+	$reads = $positive || in_array($topology, array('replace-wrapper', 'replace-driver'), true);
+	check($observed['checked_members'] === ($reads ? array(2, 1) : array()), $topology.' reads only through original driver');
 }
 
 list($driver, $wrapper, $context, $collector) = wrappedFixture();

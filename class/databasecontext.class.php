@@ -3,7 +3,12 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-class MsmDatabaseContextChanged extends RuntimeException {}
+class MsmDatabaseContextChanged extends RuntimeException
+{
+	private $effectStarted = false;
+	public function markEffectStarted() { $this->effectStarted = true; }
+	public function effectStarted() { return $this->effectStarted; }
+}
 
 /** Request-local binding. No SQL, reconnection, property synchronization or global replacement. */
 final class MsmDatabaseContext

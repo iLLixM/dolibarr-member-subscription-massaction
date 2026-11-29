@@ -40,6 +40,8 @@ on:
       - 'test/unit/database.php'
       - 'test/unit/traceable-db.php'
       - 'test/fixtures/mysql-wire.py'
+      - 'test/fixtures/traceable-member-list.php'
+      - 'test/fixtures/traceable-finance.php'
       - 'class/invoice.class.php'
       - 'class/coreguardedtransaction.class.php'
       - 'class/transactionprofile.class.php'
@@ -123,7 +125,7 @@ jobs:
           php test/unit/invoiceprofile.php
           php test/unit/cf05-core-parity.php
           php test/unit/invoice.php
-          php test/unit/cf05-finance.php
+          python3 test/fixtures/mysql-wire.py php test/unit/cf05-finance.php
           php test/unit/ci-triggers.php
           php test/unit/maildelivery.php
           php test/unit/invoicepdf.php

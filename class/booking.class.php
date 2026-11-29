@@ -295,7 +295,13 @@ class MsmBookingService
 			if ($invoice !== null) { $result['invoice'] = $invoice; }
 		} catch (Throwable $e) {
 			$safe = false;
-			if ($coreGuarded) {
+			if ($e instanceof MsmDatabaseContextChanged && !$beginAttempted
+				&& (!$coreGuarded || !$this->activeTransaction->beginAttempted())) {
+				// A bound context rejected before our BEGIN cannot have started this member.
+				$result['status'] = 'not_processed';
+				$result['stop'] = true;
+				$result['message'] = 'MSMTransactionUnknown';
+			} elseif ($coreGuarded) {
 				$beginAttempted = $beginAttempted || $this->activeTransaction->beginAttempted();
 				$qualifiedBusinessError = $this->coreGuardedBusinessRollbackAllowed($e, $diagnostic['stage']);
 				// No S error mappings have been qualified yet. Unknown SQL, 1213/1205,

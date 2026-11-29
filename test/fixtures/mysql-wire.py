@@ -146,9 +146,9 @@ class Peer(socketserver.StreamRequestHandler):
             return ("THREAD_ID", "EVENT_ID", "STATE", "END_EVENT_ID", "NUMBER_OF_SAVEPOINTS", "NUMBER_OF_RELEASE_SAVEPOINT",
                     "ISOLATION_LEVEL"), (81, self.event, self.state, None if self.active else self.event + 1,
                                          self.save, self.release, "REPEATABLE READ") if self.state else None
-        elif sql == "SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'llx_adherent'":
+        elif re.fullmatch(r"SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE\(\) AND TABLE_NAME = '(llx_adherent|test_[a-z_]+)'", sql):
             return ("engine",), ("InnoDB",)
-        elif sql == "SELECT rowid FROM llx_adherent ORDER BY rowid LIMIT 1":
+        elif sql in ("SELECT rowid FROM llx_adherent ORDER BY rowid LIMIT 1", "SELECT rowid FROM test_adherent ORDER BY rowid LIMIT 1"):
             self.event += 1
             self.state = "COMMITTED"
             return ("rowid",), (1,)

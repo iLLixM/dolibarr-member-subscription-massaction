@@ -78,7 +78,12 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 				header('Location: '.dol_buildpath('/membersubscriptionmassaction/subscription.php', 1).'?batchlimit='.$notice, true, 303);
 				exit;
 			}
-			$databaseContext = new MsmDatabaseContext($this->db);
+			// Core may construct HookManager before DebugBar wraps the global driver.
+			$handler = $GLOBALS['db'] ?? null;
+			$databaseContext = new MsmDatabaseContext($handler);
+			if ($this->db !== $handler && !$databaseContext->isFor($this->db)) {
+				throw new RuntimeException('MSMSelectionUnavailable');
+			}
 			$databaseContext->requireCurrent();
 			msmCheckMembers($databaseContext->driver(), $user, $ids);
 			$databaseContext->requireCurrent();
