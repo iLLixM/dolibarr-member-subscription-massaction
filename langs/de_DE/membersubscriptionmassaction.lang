@@ -179,3 +179,4 @@ MSMCompletion_terminal_acknowledged=Bestätigter terminaler Core-Abschluss; kein
 MSMCompletion_unknown=Transaktionsabschluss ungeklärt; STOP ohne Folgeschritte.
 
 MSMCoreFinanceUnqualified=CoreGuarded-Finanzfunktion ist für diese Dolibarr-Version, Trigger-Konfiguration oder den vorgefundenen Rechnungsdateipfad nicht sicher qualifiziert. Vorgang gestoppt; Konfiguration prüfen.
+MSMDebugBarDatabaseUnsupported=Die Massenaktion kann diese DebugBar-Datenbankverbindung nicht sicher verwenden. Deaktivieren Sie DebugBar und öffnen Sie die Seite erneut.

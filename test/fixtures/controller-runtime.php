@@ -56,7 +56,7 @@ class F28Languages extends Translate
 if (!function_exists('restrictedArea')) { function restrictedArea(...$args) { return 1; } }
 if (!function_exists('getEntity')) { function getEntity(...$args) { return '1'; } }
 function f28Header($value,$replace=true,$code=0) { $GLOBALS['events'][] = strpos($value,'Location:')===0 ? 'redirect:'.$code : 'header'; }
-function f28Accessforbidden(...$args) { $GLOBALS['events'][] = 'forbidden'; exit; }
+function f28Accessforbidden(...$args) { $GLOBALS['events'][] = 'forbidden'; $GLOBALS['denial'] = $args[0] ?? ''; exit; }
 function f28LlxHeader(...$args) {}
 function f28LlxFooter(...$args) {}
 function f28Title(...$args) { return ''; }
@@ -67,7 +67,11 @@ function f28Close() {
 }
 $GLOBALS['f28profiles'] = new F28Profiles(); $GLOBALS['f28profiles']->name = $spec['profile'];
 $GLOBALS['f28observer'] = new F28Observer(); $GLOBALS['f28service'] = new F28Service();
-$user = new PreviewUser(); $db = new F28Database(); $conf->file = (object) array('dol_document_root'=>array('main'=>DOL_DOCUMENT_ROOT)); $langs = new F28Languages($repo);
+$user = new PreviewUser(); $db = new F28Database();
+if (in_array($spec['case'], array('debugbar','debugbar-result'), true)) {
+	require_once DOL_DOCUMENT_ROOT.'/debugbar/class/TraceableDB.php';
+	$db = new TraceableDB($db); // Recognized Core wrapper with a nonnative driver.
+} $conf->file = (object) array('dol_document_root'=>array('main'=>DOL_DOCUMENT_ROOT)); $langs = new F28Languages($repo);
 $conf->modules['membersubscriptionmassaction'] = 1; $conf->modules['syslog'] = 1;
 $conf->global->SYSLOG_FILE = $spec['directory'].'/synthetic.log';
 require_once DOL_DOCUMENT_ROOT.'/core/modules/syslog/mod_syslog_file.php';
@@ -78,6 +82,10 @@ if (!isset($_SESSION['msm_previews'])) {
 		'rows'=>array(1=>array('member'=>'Synthetic','type'=>'Synthetic','amount'=>12,'description'=>'Synthetic','start'=>1,'end'=>2,'errors'=>array(),'notices'=>array(),'overlaps'=>array(),'quantity'=>1,'unit'=>'y')));
 	$initial['profile']=$GLOBALS['f28profiles']->binding($GLOBALS['f28profiles']->current(),$user,5);
 	$_SESSION=array('token'=>'synthetic-token','msm_previews'=>array($key=>$initial));
+}
+if ($spec['case'] === 'debugbar-result') {
+	$_SESSION['msm_previews'][$key]['phase'] = 'done';
+	$_SESSION['msm_previews'][$key]['results'] = array(1 => array('status'=>'success','message'=>'MSMBooked','id'=>7,'amount'=>12,'mail'=>'not_selected'));
 }
 $initialPhase=$_SESSION['msm_previews'][$key]['phase'];
 $_SERVER['REQUEST_METHOD']=$spec['method']; $_SERVER['CONTEXT_DOCUMENT_ROOT']=$spec['directory'];
@@ -91,9 +99,15 @@ file_put_contents($spec['directory'].'/main.inc.php','<?php /* synthetic authent
 $source=getenv('F28_CONTROLLER_REF')?shell_exec('git -C '.escapeshellarg($repo).' show '.escapeshellarg(getenv('F28_CONTROLLER_REF').':subscription.php')):file_get_contents($repo.'/subscription.php');
 $sourceSha=hash('sha256',$source);
 $replacements=array(
- 'new MsmDatabaseState($db)'=>"\$GLOBALS['f28observer']",
- 'new MsmBookingService($db, $databaseState)'=>"\$GLOBALS['f28service']",
- 'new MsmTransactionProfile($db, $databaseState, (int) $conf->entity)'=>"\$GLOBALS['f28profiles']");
+ 'new MsmDatabaseState($moduleDb, $databaseContext)'=>"\$GLOBALS['f28observer']",
+ 'new MsmBookingService($moduleDb, $databaseState)'=>"\$GLOBALS['f28service']",
+ 'new MsmTransactionProfile($moduleDb, $databaseState, (int) $conf->entity)'=>"\$GLOBALS['f28profiles']");
+// Existing runtime cases use a synthetic, non-mysqli driver. Wrapper refusal
+// separately exercises context resolution without substituting the constructor.
+if (!in_array($spec['case'], array('debugbar','debugbar-result'), true)) {
+	$replacements['new MsmDatabaseContext($db)'] = 'null';
+	$replacements['$databaseContext->driver()'] = '$db';
+}
 foreach ($replacements as $from=>$to) { $source=str_replace($from,$to,$source,$n); if($n!==1)throw new LogicException('Controller construction instrumentation drift'); }
 $source=str_replace('__DIR__',var_export($repo,true),$source);
 foreach (array('header'=>'f28Header','accessforbidden'=>'f28Accessforbidden','llxHeader'=>'f28LlxHeader','llxFooter'=>'f28LlxFooter','load_fiche_titre'=>'f28Title','session_write_close'=>'f28Close') as $from=>$to) {
@@ -108,6 +122,8 @@ register_shutdown_function(static function () use ($spec,$key,$originalId,$sourc
 	echo json_encode(array('case'=>$spec['case'],'method'=>$spec['method'],'profile'=>$spec['profile'],'source_sha256'=>$sourceSha,
 		'phase'=>$stored['phase']??null,'revision'=>$stored['revision']??null,'initial_phase'=>$initialPhase,'flash'=>$stored['flash']??null,
 		'result_status'=>$stored['results'][1]['status']??null,'book_calls'=>$GLOBALS['bookCalls'],'events'=>$GLOBALS['events'],
+		'debugbar_denied'=>($GLOBALS['denial'] ?? '') === $GLOBALS['langs']->labels['MSMDebugBarDatabaseUnsupported'],
+		'result_rendered'=>strpos($html, dol_escape_htmltag($GLOBALS['langs']->labels['MSMBooked']))!==false,
 		'visible_specific_error'=>strpos($html,dol_escape_htmltag($label))!==false,'has_confirmation_form'=>strpos($html,'msm-confirm-form')!==false));
 });
 file_put_contents($spec['directory'].'/controller.php',$source);

@@ -21,6 +21,13 @@ require_once __DIR__.'/../../lib/membersubscriptionmassaction.lib.php';
 require_once __DIR__.'/../../class/actions_membersubscriptionmassaction.class.php';
 require_once __DIR__.'/../../core/modules/modMemberSubscriptionMassaction.class.php';
 
+// Minimal standalone DoliDB shape. The dedicated wrapper suite uses Core's actual class.
+class DoliDB
+{
+	public $type = 'mysqli';
+	public $db;
+}
+
 class TestUser
 {
 	public $id = 11;
@@ -50,7 +57,12 @@ function dol_buildpath($path, $url = 0) { return '/erp/custom'.$path; }
 $disabled = array(); $entities = '1'; $denied = 0; $limit = 1000;
 $user = new TestUser(); $langs = new TestLanguages(); $conf = (object) array('entity' => 1);
 $object = null; $action = '';
-$hook = new ActionsMemberSubscriptionMassaction(null);
+$db = null;
+if (($argv[1] ?? '') === 'entry') {
+	$db = new DoliDB();
+	$db->db = new mysqli('localhost', 'fixture', '', '', 0, getenv('MSM_WIRE_SOCKET'));
+}
+$hook = new ActionsMemberSubscriptionMassaction($db);
 
 // Exercise the successful hook path in its own process because it must exit after redirect.
 if (($argv[1] ?? '') === 'entry') {
@@ -153,7 +165,7 @@ check($descriptor->need_dolibarr_version === array(21, 0, 0), 'primary version')
 check($descriptor->depends === array('modAdherent'), 'member dependency');
 check($descriptor->rights_class === 'membersubscriptionmassaction', 'rights namespace');
 check($descriptor->init() === 1 && $descriptor->remove() === 1, 'no custom lifecycle SQL');
-$cmd = escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' entry';
+$cmd = 'python3 '.escapeshellarg(__DIR__.'/../fixtures/mysql-wire.py').' '.escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' entry';
 exec($cmd, $output, $exit);
 check($exit === 0, 'successful hook exits');
 $runs = json_decode(implode("\n", $output), true);

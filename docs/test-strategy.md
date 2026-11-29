@@ -23,9 +23,10 @@ Run from the repository root. The table gives entry points by change area. Choos
 
 | Change area | Existing runners under `test/unit/` | Setup |
 | --- | --- | --- |
-| Module metadata, hook entry points, translations | `run.php` | Standalone PHP |
+| Module metadata, hook entry points, translations | `run.php` | Standalone PHP with mysqli and Python 3 for the private member-list test peer |
 | Preview, dates, submission and confirmation | `preview.php` for preview alone, `booking.php` for booking plus preview, `request.php` for request and instrumented controller paths | Pinned Core |
 | Profile, database admission and checkpoint | `database.php`, `coreguarded.php`, `coreguarded-session.php` for focused offline coverage. `profile.php` covers profile orchestration | First three standalone. `profile.php` loads booking and needs pinned Core. |
+| Standard DebugBar database wrapper | `traceable-db.php` through `python3 test/fixtures/mysql-wire.py php test/unit/traceable-db.php` | Pinned Core, native mysqli and a private Unix socket with a scripted SQL peer. Run `cf05-finance.php` through the same peer for the combined context-loss cases. |
 | Invoice configuration, customer and finance | `invoiceprofile.php` for invoice configuration, `invoice.php` for invoice workflow, `cf05-finance.php` for synthetic cross-service orchestration | Pinned Core |
 | Core-parity source checks | `cf05-core-parity.php` | Standalone module checks. Set both `DOLIBARR_TEST_ROOT` and `DOLIBARR_TEST_VERSION` to include the pinned Core API checks. |
 | PDF, mail and batch STOP | `invoicepdf.php` for PDF verification, `maildelivery.php` for SMTP/hook and attachment outcomes, `postcommit.php` for effects and terminal STOP | `maildelivery.php` standalone. PDF and post-commit tests need pinned Core. |

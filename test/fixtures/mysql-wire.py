@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Private scripted MySQL peer for the native mysqli and Core wrapper tests.
+
+It never executes SQL. Only the fixed synthetic commands below are accepted.
+"""
+import json
+import os
+import re
+from pathlib import Path
+import socketserver
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+
+
+def field(value):
+    if value is None:
+        return b"\xfb"
+    data = str(value).encode("ascii")
+    return bytes([len(data)]) + data
+
+
+class Peer(socketserver.StreamRequestHandler):
+    def packet(self, payload, sequence):
+        self.wfile.write(struct.pack("<I", len(payload))[:3] + bytes([sequence]) + payload)
+
+    def receive(self):
+        header = self.rfile.read(4)
+        return self.rfile.read(int.from_bytes(header[:3], "little")) if header else b""
+
+    def rows(self, columns, row):
+        eof = b"\xfe\0\0\x02\0"
+        self.packet(bytes([len(columns)]), 1)
+        for seq, name in enumerate(columns, 2):
+            self.packet(b"".join(map(field, ("def", "", "", "", name, "")))
+                        + b"\x0c\x21\0\xff\0\0\0\xfd\0\0\0\0\0", seq)
+        seq = len(columns) + 2
+        self.packet(eof, seq)
+        if row is not None:
+            seq += 1
+            self.packet(b"".join(map(field, row)), seq)
+        self.packet(eof, seq + 1)
+
+    def handle(self):
+        with self.server.lock:
+            self.server.counter += 1
+            self.thread = self.server.counter
+        caps = 0x0008a20d  # protocol 4.1, secure connection, plugin auth
+        hello = (b"\x0a8.4.13\0" + struct.pack("<I", self.thread) + b"abcdefgh\0"
+                 + struct.pack("<HBHH", caps & 0xffff, 33, 2, caps >> 16)
+                 + b"\x15" + b"\0" * 10 + b"ijklmnopqrst\0mysql_native_password\0")
+        ok = b"\0\0\0\x02\0\0\0"
+        self.packet(hello, 0)
+        if not self.receive():
+            return
+        self.packet(ok, 2)
+        self.mode = "mysql"
+        self.schema = "fixture"
+        self.completion = 0
+        self.active = False
+        self.event = 100
+        self.state = None
+        self.profile = None
+        self.save = self.release = 0
+        while True:
+            command = self.receive()
+            if not command or command[0] == 1:
+                return
+            if command[0] != 3:
+                raise AssertionError("Unexpected synthetic protocol command")
+            sql = command[1:].decode("ascii")
+            if sql.startswith("SAVEPOINT msm_"):
+                sql = "SAVEPOINT"
+            if sql.startswith("RELEASE SAVEPOINT msm_"):
+                sql = "RELEASE SAVEPOINT"
+            with self.server.lock, self.server.log.open("a") as log:
+                log.write(f"{self.thread} {sql}\n")
+            schema_column = ", DATABASE() AS msm_schema"
+            response = self.query(sql.removesuffix(schema_column))
+            if sql.endswith(schema_column):
+                columns, row = response
+                response = (*columns, "msm_schema"), (*row, self.schema)
+            if response is None:
+                self.packet(b"\0\x01" + ok[2:] if sql.startswith("INSERT INTO llx_const") else ok, 1)
+                if self.completion == 2 and sql in ("COMMIT", "ROLLBACK"):
+                    return  # Acknowledge before terminating the native connection.
+            elif isinstance(response, int):
+                self.packet(b"\xff" + struct.pack("<H", response) + b"#HY000Synthetic refusal", 1)
+            else:
+                self.rows(*response)
+
+    def query(self, sql):
+        if sql == "TEST SCHEMA MISMATCH":
+            self.schema = "other"
+        elif sql in ("TEST MARIA", "TEST CHAIN", "TEST RELEASE", "TEST FOREIGN", "TEST LOSE ACK"):
+            self.mode = "mariadb" if sql == "TEST MARIA" else self.mode
+            self.completion = {"TEST CHAIN": 1, "TEST RELEASE": 2}.get(sql, self.completion)
+            self.active = sql == "TEST FOREIGN"
+            self.lose_ack = sql == "TEST LOSE ACK"
+        elif sql == "SELECT VERSION() AS version, @@version_comment AS version_comment, CONNECTION_ID() AS connection_id":
+            mysql = self.mode == "mysql"
+            return ("version", "version_comment", "connection_id"), (
+                "8.4.13" if mysql else "10.11.19-MariaDB",
+                "MySQL Community Server - GPL" if mysql else "Debian", self.thread)
+        elif sql == "SELECT CONNECTION_ID() AS cid, @@SESSION.autocommit AS ac, @@SESSION.completion_type AS completion":
+            return ("cid", "ac", "completion"), (self.thread, 1, self.completion)
+        elif sql == "SELECT @@SESSION.completion_type AS completion":
+            return ("completion",), (self.completion,)
+        elif sql in ("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ", "SELECT test_delegate"):
+            if sql.startswith("SET") and self.active:
+                return 1568
+        elif sql == "BEGIN":
+            self.active = True
+            self.event += 1
+            self.state = "ACTIVE"
+            self.save = self.release = 0
+        elif sql in ("COMMIT", "ROLLBACK"):
+            self.active = False
+            self.state = "COMMITTED" if sql == "COMMIT" else "ROLLED BACK"
+            if getattr(self, "lose_ack", False):
+                return 2006
+        elif sql == "SELECT @@autocommit AS enabled":
+            return ("enabled",), (1,)
+        elif sql == "SELECT value AS value FROM llx_const WHERE name = 'MEMBERSUBSCRIPTIONMASSACTION_TRANSACTION_PROFILE' AND entity = 1":
+            return ("value",), (self.profile,) if self.profile is not None else None
+        elif sql.startswith("INSERT INTO llx_const"):
+            match = re.fullmatch(
+                r"INSERT INTO llx_const\(name,value,type,visible,note,entity\) VALUES "
+                r"\('MEMBERSUBSCRIPTIONMASSACTION_TRANSACTION_PROFILE','([^']+)', 'chaine', 0, "
+                r"'Transaction profile and revision', 1\)", sql)
+            assert match and self.profile is None
+            raw_profile = match.group(1).replace(chr(92) + '"', '"')
+            profile = json.loads(raw_profile)
+            assert profile["family"] == self.mode and profile["version"] == 1
+            assert profile["profile"] in {"CoreGuarded", "EnhancedMySQL", "MariaDBSnapshot"}
+            assert re.fullmatch("[0-9a-f]{32}", profile["nonce"])
+            self.profile = raw_profile
+        elif sql == "SELECT @@in_transaction AS active":
+            return ("active",), (int(self.active),)
+        elif sql == "SELECT CONNECTION_ID() AS cid, PS_CURRENT_THREAD_ID() AS tid, @@server_uuid AS uuid, @@autocommit AS ac, @@performance_schema AS ps":
+            return ("cid", "tid", "uuid", "ac", "ps"), (self.thread, 81, "synthetic", 1, 1)
+        elif sql == ("SELECT THREAD_ID, EVENT_ID, STATE, END_EVENT_ID, NUMBER_OF_SAVEPOINTS, NUMBER_OF_RELEASE_SAVEPOINT, "
+                     "ISOLATION_LEVEL FROM performance_schema.events_transactions_current WHERE THREAD_ID = PS_CURRENT_THREAD_ID()"):
+            return ("THREAD_ID", "EVENT_ID", "STATE", "END_EVENT_ID", "NUMBER_OF_SAVEPOINTS", "NUMBER_OF_RELEASE_SAVEPOINT",
+                    "ISOLATION_LEVEL"), (81, self.event, self.state, None if self.active else self.event + 1,
+                                         self.save, self.release, "REPEATABLE READ") if self.state else None
+        elif re.fullmatch(r"SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE\(\) AND TABLE_NAME = '(llx_adherent|test_[a-z_]+)'", sql):
+            return ("engine",), ("InnoDB",)
+        elif sql in ("SELECT rowid FROM llx_adherent ORDER BY rowid LIMIT 1", "SELECT rowid FROM test_adherent ORDER BY rowid LIMIT 1"):
+            self.event += 1
+            self.state = "COMMITTED"
+            return ("rowid",), (1,)
+        elif sql == "SAVEPOINT":
+            self.save += 1
+        elif sql == "RELEASE SAVEPOINT":
+            self.release += 1
+        else:
+            raise AssertionError("Unexpected synthetic SQL: " + sql)
+        return None
+
+
+class Server(socketserver.ThreadingUnixStreamServer):
+    daemon_threads = True
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory(prefix="msm-wire-") as tmp:
+        socket = str(Path(tmp) / "fixture.sock")
+        with Server(socket, Peer) as server:
+            server.counter = 50
+            server.lock = threading.Lock()
+            server.log = Path(tmp) / "queries.log"
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            sys.exit(subprocess.run(sys.argv[1:], timeout=60, env={
+                **os.environ, "MSM_WIRE_SOCKET": socket, "MSM_WIRE_LOG": str(server.log)
+            }).returncode)

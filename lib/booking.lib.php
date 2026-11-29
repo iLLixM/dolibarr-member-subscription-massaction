@@ -58,7 +58,7 @@ function msmConsumeConfirmation(array $state, array $post)
 	return $state;
 }
 /** Pure batch orchestration with a persistence checkpoint before/after each side effect. */
-function msmProcessBooking(array $state, $service, $mailer, $user, callable $save, $pdf = null)
+function msmProcessBooking(array $state, $service, $mailer, $user, callable $save, $pdf = null, MsmDatabaseContext $context = null)
 {
 	msmRequireBatchSize($state['ids']);
 	$coreGuarded = ($state['profile']['profile'] ?? '') === 'CoreGuarded';
@@ -104,6 +104,11 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 		$state['results'][$id] = $result;
 		if (!msmSaveBookingCheckpoint($state, $save, $coreGuarded)) { msmStopUnprocessed($state, $id); return $state; } // No automatic rebook/resend.
 		if ($result['status'] === 'success') {
+			try {
+				if ($context !== null) { $context->requireCurrent(); }
+			} catch (MsmDatabaseContextChanged $e) {
+				return msmStopForDatabaseContext($state, $id, $save, $coreGuarded);
+			}
 			if (!empty($state['options']['invoice'])) {
 				$state['results'][$id]['invoice']['pdf'] = array('status' => 'unknown', 'message' => 'MSMPdfInterrupted');
 				if (!msmSaveBookingCheckpoint($state, $save, $coreGuarded)) { msmStopUnprocessed($state, $id); return $state; }
@@ -112,13 +117,21 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 					catch (Throwable $e) { $state['checkpoint_failed'] = true; msmStopUnprocessed($state, $id); return $state; }
 				}
 				try {
-					$state['results'][$id]['invoice']['pdf'] = $pdf !== null
+					if ($context !== null) { $context->requireCurrent(); }
+					$document = $pdf !== null
 						? $pdf->generate($state['results'][$id]['invoice'], $user)
 						: array('status' => 'failed', 'message' => 'MSMPdfGenerationFailed');
+					if ($context !== null) { $context->requireCurrent(); }
+					$state['results'][$id]['invoice']['pdf'] = $document;
 					if (!is_array($state['results'][$id]['invoice']['pdf'])
 						|| !in_array($state['results'][$id]['invoice']['pdf']['status'] ?? '', array('verified', 'failed', 'unknown'), true)) {
 						throw new RuntimeException('MSMPdfUnknown');
 					}
+				} catch (MsmDatabaseContextChanged $e) {
+					if (!$e->effectStarted()) {
+						$state['results'][$id]['invoice']['pdf'] = array('status' => 'not_processed', 'message' => 'MSMPdfNotProcessed');
+					}
+					return msmStopForDatabaseContext($state, $id, $save, $coreGuarded);
 				} catch (Throwable $e) {
 					if (!$coreGuarded) { throw $e; }
 					$state['results'][$id]['invoice']['pdf'] = array('status' => 'unknown', 'message' => 'MSMPdfUnknown');
@@ -161,7 +174,9 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 						// Only the production adapter exposes separately derived
 						// evidence. Fail closed instead of pretending a legacy spy
 						// is an authoritative real-file/transport verifier.
+						if ($context !== null) { $context->requireCurrent(); }
 						$delivery = $mailer->sendWithEvidence($member, $row, $user, true, $invoice, $save, (int) $id);
+						if ($context !== null) { $context->requireCurrent(); }
 						if (!is_array($delivery)
 							|| !in_array($delivery['mail'] ?? '', array('transport', 'hook', 'failed', 'missing', 'disabled', 'denied', 'attachment_missing', 'unknown'), true)
 							|| !in_array($delivery['attachment'] ?? '', array('verified_for_transport', 'verified_before_hook', 'missing', 'not_sent', 'unknown', 'not_required'), true)
@@ -169,6 +184,8 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 							|| !msmValidMailContinuationEvidence($delivery)) {
 							throw new RuntimeException('MSMMailUnknown');
 						}
+					} catch (MsmDatabaseContextChanged $e) {
+						return msmStopForDatabaseContext($state, $id, $save, $coreGuarded, $e->effectStarted());
 					} catch (Throwable $e) {
 						// F38-06: contribution-only mails have no invoice attachment.
 						$delivery = array('mail' => 'unknown',
@@ -180,7 +197,14 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 					$state['results'][$id]['attachment_status'] = $delivery['attachment'];
 				}
 			} else {
-				$state['results'][$id]['mail'] = $mailer->send($member, $row, $user, $state['options']['sendmail'], $invoice);
+				try {
+					if ($context !== null) { $context->requireCurrent(); }
+					$mail = $mailer->send($member, $row, $user, $state['options']['sendmail'], $invoice);
+					if ($context !== null) { $context->requireCurrent(); }
+					$state['results'][$id]['mail'] = $mail;
+				} catch (MsmDatabaseContextChanged $e) {
+					return msmStopForDatabaseContext($state, $id, $save, $coreGuarded, $e->effectStarted());
+				}
 			}
 			if ($coreGuarded && ($mailAdmissionBlocked || ($state['results'][$id]['mail'] === 'unknown' && !$isolatedSmtpFailure))) {
 				// Stop on unqualified effects or failed admission; preserve evidence.
@@ -241,6 +265,26 @@ function msmValidMailContinuationEvidence(array $delivery)
 	return ($delivery['continuation'] === 'isolated_smtp_failure' && $delivery['mail'] === 'unknown')
 		|| ($delivery['continuation'] === 'blocked' && $delivery['mail'] === 'denied');
 }
+/** Preserve acknowledged business results and any already verified document. */
+function msmStopForDatabaseContext(array $state, $id, callable $save, $coreGuarded, $mailUncertain = false)
+{
+	$result = &$state['results'][$id];
+	$result['stop'] = true;
+	$mailSelected = !empty($state['options']['sendmail']);
+	$result['mail'] = $mailSelected ? ($mailUncertain ? 'unknown' : 'not_processed') : 'not_selected';
+	$result['attachment_status'] = 'not_required';
+	if (!empty($result['invoice'])) {
+		if (!is_array($result['invoice']['pdf'] ?? null)) {
+			$result['invoice']['pdf'] = array('status' => 'not_processed', 'message' => 'MSMPdfNotProcessed');
+		}
+		if ($mailSelected) { $result['attachment_status'] = $mailUncertain ? 'unknown' : 'not_processed'; }
+	}
+	msmStopUnprocessed($state, $id);
+	$state['phase'] = 'done';
+	msmSaveBookingCheckpoint($state, $save, $coreGuarded);
+	return $state;
+}
+
 /** Mark only following selected slots, preserving the acknowledged current result. */
 function msmStopUnprocessed(array &$state, $current)
 {
@@ -267,7 +311,7 @@ function msmSaveBookingCheckpoint(array &$state, callable $save, $coreGuarded, $
 }
 
 /** Recheck object access for result links without changing the completed operation. */
-function msmResultAccess($db, $user, array $state)
+function msmResultAccess($db, $user, array $state, MsmDatabaseContext $context = null)
 {
 	$access = array();
 	foreach ($state['results'] ?? array() as $id => $result) {
@@ -276,6 +320,7 @@ function msmResultAccess($db, $user, array $state)
 		try {
 			if (!empty($user->socid) || !isModEnabled('invoice') || !isModEnabled('societe')
 				|| !$user->hasRight('facture', 'lire') || !$user->hasRight('societe', 'lire')) { continue; }
+			if ($context !== null) { $context->requireCurrent(); }
 			require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/facture.class.php';
 			$invoice = new Facture($db);
 			if ($invoice->fetch((int) $result['invoice']['id']) > 0
@@ -284,12 +329,14 @@ function msmResultAccess($db, $user, array $state)
 				&& in_array((int) $invoice->entity, array_map('intval', explode(',', getEntity('invoice'))), true)
 				&& checkUserAccessToObject($user, array('facture'), $invoice)) { $access[$id]['invoice'] = true; }
 			if (!empty($result['invoice']['customer_created']) && $user->hasRight('societe', 'lire')) {
+				if ($context !== null) { $context->requireCurrent(); }
 				require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 				$customer = new Societe($db);
 				if ($customer->fetch((int) $result['invoice']['customer_id']) > 0
 					&& in_array((int) $customer->entity, array_map('intval', explode(',', getEntity('societe'))), true)
 					&& checkUserAccessToObject($user, array('societe'), $customer)) { $access[$id]['customer'] = true; }
 			}
+			if ($context !== null) { $context->requireCurrent(); }
 		} catch (Throwable $ignored) { $access[$id] = array('invoice' => false, 'customer' => false); }
 	}
 	return $access;

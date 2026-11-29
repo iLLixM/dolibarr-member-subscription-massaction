@@ -43,6 +43,7 @@ RELEASE_FILES = (
     "class/corecompatibility.class.php",
     "class/coreguardedrightsdb.class.php",
     "class/coreguardedtransaction.class.php",
+    "class/databasecontext.class.php",
     "class/databasestate.class.php",
     "class/filebookingcheckpoint.class.php",
     "class/invoice.class.php",

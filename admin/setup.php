@@ -17,11 +17,13 @@ require_once __DIR__.'/../lib/profile.lib.php';
 require_once __DIR__.'/../lib/preview_renderer.lib.php';
 $langs->load('membersubscriptionmassaction@membersubscriptionmassaction');
 if (empty($user->admin) || !empty($user->socid) || !isModEnabled('membersubscriptionmassaction')) { accessforbidden(); }
-$profiles = new MsmTransactionProfile($db, new MsmDatabaseState($db), (int) $conf->entity);
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, array('GET', 'POST'), true)) { http_response_code(405); header('Allow: GET, POST'); exit; }
 $error = ''; $saved = false; $current = null;
 try {
+	$databaseContext = new MsmDatabaseContext($db);
+	$moduleDb = $databaseContext->driver();
+	$profiles = new MsmTransactionProfile($moduleDb, new MsmDatabaseState($moduleDb, $databaseContext), (int) $conf->entity);
 	if ($method === 'POST') { $profiles->configure($_POST, $_SESSION, $user, $method); $saved = true; }
 	$current = $profiles->current();
 } catch (Throwable $e) {
@@ -43,4 +45,7 @@ if ($current !== null) {
 	}
 	print '</select></label> <button class="button" name="action" value="save">'.msmText('Save').'</button></form>';
 }
-llxFooter(); $db->close();
+llxFooter(); if (isset($databaseContext)) {
+	try { $databaseContext->requireCurrent(); $db->close(); }
+	catch (MsmDatabaseContextChanged $ignored) {} // Never close a replacement handler.
+}

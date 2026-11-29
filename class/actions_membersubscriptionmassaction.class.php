@@ -4,6 +4,7 @@
  */
 
 require_once __DIR__.'/corecompatibility.class.php';
+require_once __DIR__.'/databasecontext.class.php';
 $msmHookCompatible = true;
 try {
 	MsmCoreCompatibility::load('core/class/commonhookactions.class.php', 'CommonHookActions', array());
@@ -77,10 +78,18 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 				header('Location: '.dol_buildpath('/membersubscriptionmassaction/subscription.php', 1).'?batchlimit='.$notice, true, 303);
 				exit;
 			}
-			msmCheckMembers($this->db, $user, $ids);
+			// Core may construct HookManager before DebugBar wraps the global driver.
+			$handler = $GLOBALS['db'] ?? null;
+			$databaseContext = new MsmDatabaseContext($handler);
+			if ($this->db !== $handler && !$databaseContext->isFor($this->db)) {
+				throw new RuntimeException('MSMSelectionUnavailable');
+			}
+			$databaseContext->requireCurrent();
+			msmCheckMembers($databaseContext->driver(), $user, $ids);
+			$databaseContext->requireCurrent();
 			$token = msmCreateRun($_SESSION, $ids, (int) $user->id, (int) $conf->entity, dol_now());
 		} catch (Exception $e) {
-			$this->error = $langs->trans('MSMSelectionUnavailable');
+			$this->error = $langs->trans($e->getMessage() === 'MSMDebugBarDatabaseUnsupported' ? $e->getMessage() : 'MSMSelectionUnavailable');
 			return -1;
 		}
 		header('Location: '.dol_buildpath('/membersubscriptionmassaction/subscription.php', 1).'?run='.$token, true, 303);

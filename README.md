@@ -37,6 +37,8 @@ Choose the transaction profile that matches your database system and hosting cap
 
 Compatibility and qualification details for individual releases are available in the corresponding release and project documentation.
 
+The development version supports the standard Dolibarr DebugBar database wrapper with all three transaction profiles when it uses the original mysqli driver and the site's database and table prefix. This configuration has synthetic coverage. If Massaction rejects the DebugBar connection, disable DebugBar before opening the workflow again. Restrict DebugBar access to trusted operators. Its captures may contain sensitive SQL, request or session data, and full tracing can increase memory use and processing time. Some Massaction SQL bypasses the collector, so its output is incomplete.
+
 ## Transaction safety
 
 Each member's financial operations run in a separate guarded database transaction. Each profile checks the database state using the capabilities of its platform. Uncertain database completion stops further bookings.

@@ -6,7 +6,12 @@
 class MsmSubscriptionMail
 {
 	protected $db;
-	public function __construct($db) { $this->db = $db; }
+	private $context;
+	public function __construct($db, MsmDatabaseContext $context = null)
+	{
+		if ($context !== null && !$context->isFor($db)) { throw new InvalidArgumentException('MSMDatabaseUnsupported'); }
+		$this->db = $db; $this->context = $context;
+	}
 	protected function permitted($user)
 	{
 		$current = new User($this->db);
@@ -21,7 +26,7 @@ class MsmSubscriptionMail
 		$current->loadRights('', 1);
 		return MsmPreviewService::canCreateSubscriptionWithOptions($current, true, true);
 	}
-	protected function pdf() { require_once __DIR__.'/invoicepdf.class.php'; return new MsmInvoicePdfService($this->db); }
+	protected function pdf() { require_once __DIR__.'/invoicepdf.class.php'; return new MsmInvoicePdfService($this->db, $this->context); }
 	protected function hooks()
 	{
 		require_once DOL_DOCUMENT_ROOT.'/core/class/hookmanager.class.php';
@@ -72,8 +77,10 @@ class MsmSubscriptionMail
 			$mail = new CMailFile($subject, (string) $member->email, $from,
 				$ishtml ? dol_htmlentitiesbr($text) : $text, $paths, $mimes, $names,
 				'', '', 0, $ishtml, '', '', 'mem'.$member->id, $header);
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			return $this->sendObservedSmtp($mail, $isolatedSmtpFailure);
 		}
+		if ($this->context !== null) { $this->context->requireCurrent(); }
 		$result = $member->sendEmail($message, $subject, $paths, $mimes, $names, '', '', 0, $ishtml, '', $header);
 		return $result > 0 ? 'transport' : 'failed';
 	}
@@ -114,7 +121,7 @@ class MsmSubscriptionMail
 	{
 		global $conf;
 		require_once __DIR__.'/transactionprofile.class.php';
-		return new MsmTransactionProfile($this->db, new MsmDatabaseState($this->db), (int) $conf->entity);
+		return new MsmTransactionProfile($this->db, new MsmDatabaseState($this->db, $this->context), (int) $conf->entity);
 	}
 	/** Legacy B/C send() deliberately does NOT acquire a new admission gate.
 	 * Direct evidence callers must provide the original post-COMMIT capability,
@@ -136,15 +143,19 @@ class MsmSubscriptionMail
 				throw new RuntimeException('MSMProfileFeatureUnavailable');
 			}
 			$checkpoint->requireMailEvidence($id, $user, $invoice, $profile, $member, $row);
+		} catch (MsmDatabaseContextChanged $e) {
+			throw $e;
 		} catch (Throwable $e) {
 			// Denied/uncertain admission must never reach a hook or SMTP.
 			return array('mail' => 'denied', 'attachment' => $invoice === null ? 'not_required' : 'not_sent', 'continuation' => 'blocked');
+		} finally {
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 		}
 		// Preserve legacy send() return values while treating negative results
 		// after entering any hook or SMTP call as potentially effected.
 		$afterEffect = false;
 		$isolatedSmtpFailure = false;
-		$status = $this->sendInternal($member, $row, $user, $selected, $invoice, $afterEffect, $isolatedSmtpFailure);
+		$status = $this->dispatch($member, $row, $user, $selected, $invoice, $afterEffect, $isolatedSmtpFailure);
 		if ($afterEffect && !in_array($status, array('transport', 'hook'), true)) {
 			$status = 'unknown';
 		}
@@ -163,7 +174,15 @@ class MsmSubscriptionMail
 	public function send($member, array $row, $user, $selected, array $invoice = null)
 	{
 		$afterEffect = false;
-		return $this->sendInternal($member, $row, $user, $selected, $invoice, $afterEffect);
+		return $this->dispatch($member, $row, $user, $selected, $invoice, $afterEffect);
+	}
+	private function dispatch($member, array $row, $user, $selected, $invoice, &$afterEffect, &$isolatedSmtpFailure = null)
+	{
+		try {
+			return $this->sendInternal($member, $row, $user, $selected, $invoice, $afterEffect, $isolatedSmtpFailure);
+		} finally {
+			if ($this->context !== null) { $this->context->requireCurrentAfterEffect($afterEffect); }
+		}
 	}
 	protected function sendInternal($member, array $row, $user, $selected, $invoice, &$afterEffect, &$isolatedSmtpFailure = null)
 	{
@@ -171,22 +190,27 @@ class MsmSubscriptionMail
 		if (!$selected) { return 'not_selected'; }
 		try {
 			if (!$this->permitted($user) || ($invoice !== null && !$this->invoicePermitted($user))) { return 'denied'; }
-		} catch (Throwable $e) { return 'unknown'; }
+		} catch (MsmDatabaseContextChanged $e) { throw $e; }
+		catch (Throwable $e) { return 'unknown'; }
 		if (getDolGlobalInt('MAIN_DISABLE_ALL_MAILS')) { return 'disabled'; }
 		if (!isValidEmail((string) $member->email)) { return 'missing'; }
 		$attachment = null;
 		if ($invoice !== null) {
 			if (($invoice['pdf']['status'] ?? '') !== 'verified') { return 'attachment_missing'; }
 			try { $attachment = $this->pdf()->attachment($invoice, $invoice['pdf'], $user); }
+			catch (MsmDatabaseContextChanged $e) { throw $e; }
 			catch (Throwable $e) { return 'attachment_missing'; }
 		}
 		$previous = $hookmanager; $previousLangs = $langs;
 		try {
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			$object = clone $member; $action = 'subscription';
 			$hookmanager = $this->hooks();
 			$parameters = array('datesubscription' => $row['start'], 'amount' => $row['amount'], 'accountid' => 0, 'ccountid' => 0, 'operation' => '', 'label' => $row['description'], 'num_chq' => '', 'emetteur_nom' => '', 'emetteur_banque' => '', 'datesubend' => $row['end'], 'invoice' => $invoice);
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			$afterEffect = true; // A hook can do external work before returning < 0.
 			$result = $hookmanager->executeHooks('sendMail', $parameters, $object, $action);
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			if ($result < 0) { return 'failed'; }
 			if ($result > 0) { return 'hook'; }
 			// Respect a valid replacement, never silently change the confirmed recipient.
@@ -195,10 +219,14 @@ class MsmSubscriptionMail
 			if ($invoice !== null) {
 				// A hook may have changed the file after the first mandatory verification.
 				try { $attachment = $this->pdf()->attachment($invoice, $invoice['pdf'], $user); }
+				catch (MsmDatabaseContextChanged $e) { throw $e; }
 				catch (Throwable $e) { return 'attachment_missing'; }
 			}
 			if ($attachment !== null) { $row['_attachment'] = $attachment; }
 			return $this->deliver($object, $row, $user, $isolatedSmtpFailure);
+		} catch (MsmDatabaseContextChanged $e) {
+			if ($afterEffect) { $e->markEffectStarted(); }
+			throw $e;
 		} catch (Throwable $e) { return 'unknown'; }
 		finally { $hookmanager = $previous; $langs = $previousLangs; }
 	}

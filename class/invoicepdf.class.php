@@ -7,7 +7,12 @@
 class MsmInvoicePdfService
 {
 	protected $db;
-	public function __construct($db) { $this->db = $db; }
+	private $context;
+	public function __construct($db, MsmDatabaseContext $context = null)
+	{
+		if ($context !== null && !$context->isFor($db)) { throw new InvalidArgumentException('MSMDatabaseUnsupported'); }
+		$this->db = $db; $this->context = $context;
+	}
 
 	protected function invoice()
 	{
@@ -125,26 +130,34 @@ class MsmInvoicePdfService
 			if (!preg_match('/^[a-zA-Z][a-zA-Z0-9_]*$/D', $model)) {
 				throw new RuntimeException('MSMPdfGenerationFailed');
 			}
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			$generationStarted = true; // Point of no proved filesystem non-effect.
 			if ($this->generateCore($invoice, $model, $outputlangs) <= 0) {
 				throw new RuntimeException('MSMPdfGenerationFailed');
 			}
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			$invoice = $this->load($identity, $user);
 			$result = $this->verifyFile($identity, $invoice);
 			unset($result['_path']);
 			return $result;
+		} catch (MsmDatabaseContextChanged $e) {
+			if ($generationStarted) { $e->markEffectStarted(); }
+			throw $e;
 		} catch (Throwable $e) {
 			$key = in_array($e->getMessage(), array('NotEnoughPermissions', 'MSMPdfStale', 'MSMPdfUnsafePath', 'MSMPdfInvalid', 'MSMPdfMetadataMismatch', 'MSMPdfIdentityMismatch', 'MSMPdfGenerationFailed'), true) ? $e->getMessage() : 'MSMPdfUnknown';
 			// A post-generation failure is never a deterministic "failed" file
 			// outcome, even if the diagnostic code is otherwise recognizable.
 			if ($generationStarted) { return array('status' => 'unknown', 'message' => 'MSMPdfUnknown'); }
 			return array('status' => $key === 'MSMPdfUnknown' ? 'unknown' : 'failed', 'message' => $key);
+		} finally {
+			if ($this->context !== null) { $this->context->requireCurrentAfterEffect($generationStarted); }
 		}
 	}
 
 	/** Re-resolve and re-hash just before transport; the returned path is never persisted. */
 	public function attachment(array $identity, array $descriptor, $user)
 	{
+		if ($this->context !== null) { $this->context->requireCurrent(); }
 		$user = $this->currentUser($user);
 		if (!MsmPreviewService::canCreateSubscriptionWithOptions($user, true, true)) { throw new RuntimeException('NotEnoughPermissions'); }
 		$invoice = $this->load($identity, $user);
