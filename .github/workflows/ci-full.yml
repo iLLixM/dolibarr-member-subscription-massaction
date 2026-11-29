@@ -49,6 +49,8 @@ on:
       - 'test/unit/f29-book-flow.php'
       - 'test/unit/userreload.php'
       - 'test/unit/database.php'
+      - 'test/unit/traceable-db.php'
+      - 'test/fixtures/mysql-wire.py'
       - 'class/invoice.class.php'
       - 'class/coreguardedtransaction.class.php'
       - 'class/transactionprofile.class.php'
@@ -146,6 +148,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
+          extensions: mysqli
           coverage: none
       - name: PHP syntax
         run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
@@ -182,6 +185,7 @@ jobs:
           DOLIBARR_TEST_ROOT: ${{ github.workspace }}/.test-core
           DOLIBARR_TEST_VERSION: ${{ matrix.core }}
         run: |
+          python3 test/fixtures/mysql-wire.py php test/unit/traceable-db.php
           php test/unit/booking.php
           php test/unit/f29-book-flow.php
           php test/unit/maildelivery.php

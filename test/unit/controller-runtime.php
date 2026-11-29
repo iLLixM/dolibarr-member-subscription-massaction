@@ -4,7 +4,7 @@
  */
 // Included by request.php; isolated workers execute the instrumented real controller.
 $controllerBaseline=$passed;$controllerEvidence=array();
-foreach (array(array('session','CoreGuarded'),array('logger','CoreGuarded'),array('binding','CoreGuarded'),array('after_dml','CoreGuarded'),array('logger','MariaDBSnapshot'),array('logger','EnhancedMySQL'),array('csrf','CoreGuarded'),array('entity','CoreGuarded')) as $case) {
+foreach (array(array('session','CoreGuarded'),array('logger','CoreGuarded'),array('binding','CoreGuarded'),array('after_dml','CoreGuarded'),array('logger','MariaDBSnapshot'),array('logger','EnhancedMySQL'),array('csrf','CoreGuarded'),array('entity','CoreGuarded'),array('debugbar','CoreGuarded'),array('debugbar-result','CoreGuarded')) as $case) {
 	$directory=sys_get_temp_dir().'/f28'.bin2hex(random_bytes(8));mkdir($directory,0700);
 	$spec=array('case'=>$case[0],'profile'=>$case[1],'method'=>'POST','directory'=>$directory);
 	try {
@@ -14,8 +14,13 @@ foreach (array(array('session','CoreGuarded'),array('logger','CoreGuarded'),arra
 			$lines=array();exec($cmd,$lines,$exit);$result=json_decode(implode("\n",$lines),true);
 			verify($exit===0&&is_array($result),'F28 actual controller fixture completion');return $result;
 		};
-		$postResult=$execute('POST');
-		if ($case[1]==='CoreGuarded'&&in_array($case[0],array('session','logger'),true)) {
+		$postResult=$execute($case[0]==='debugbar-result'?'GET':'POST');
+		if ($case[0]==='debugbar') {
+			verify($postResult['phase']==='confirm'&&$postResult['revision']===5&&$postResult['book_calls']===0
+				&&!in_array('session_closed',$postResult['events'],true)&&$postResult['debugbar_denied'],'unsupported original wrapper refused before consumption');
+		} elseif ($case[0]==='debugbar-result') {
+			verify($postResult['phase']==='done'&&$postResult['result_rendered']&&$postResult['book_calls']===0,'authorized result rendered without wrapper database admission');
+		} elseif ($case[1]==='CoreGuarded'&&in_array($case[0],array('session','logger'),true)) {
 			verify($postResult['phase']==='confirm'&&$postResult['revision']===5&&$postResult['result_status']===null,'F28 known denial leaves confirmation without UNKNOWN');
 			verify($postResult['book_calls']===0&&!in_array('session_closed',$postResult['events'],true),'F28 refusal precedes close/member invocation');
 			verify($postResult['flash']===($case[0]==='session'?'MSMCoreGuardedSessionUnsupported':'MSMCoreGuardedLoggerUnsupported'),'F28 precise active-session flash');

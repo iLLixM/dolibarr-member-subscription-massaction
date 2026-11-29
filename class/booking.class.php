@@ -33,7 +33,7 @@ class MsmBookingService
 	/** A fresh bounded coordinator may be reused for several acknowledged NO_CHAIN members. */
 	protected function coreTransaction()
 	{
-		if ($this->coreTransaction === null) { $this->coreTransaction = new MsmCoreGuardedTransaction($this->db); }
+		if ($this->coreTransaction === null) { $this->coreTransaction = new MsmCoreGuardedTransaction($this->db, $this->databaseState->context()); }
 		return $this->coreTransaction;
 	}
 	/** Controller readiness must never probe Performance Schema for Core-Guarded. */
@@ -206,6 +206,7 @@ class MsmBookingService
 		$this->activeTransaction = $this->databaseState;
 		$diagnostic = array('stage' => 'preflight', 'subscription_id' => 0, 'invoice_id' => 0, 'customer_id' => 0);
 		try {
+			$this->databaseState->requireContext();
 			MsmCoreCompatibility::booking($this->db); // Capability failures precede transactions/writes.
 			$profile = $this->profiles()->admit($expected['_profile'] ?? null, $user, $options);
 			$coreGuarded = ($profile['profile'] === 'CoreGuarded');
@@ -230,6 +231,7 @@ class MsmBookingService
 				$this->activeTransaction->begin(); // Performs final SET RR immediately before Core BEGIN.
 				$beginAttempted = true; $owned = true;
 			} else {
+				$this->databaseState->requireContext();
 				$beginAttempted = true;
 				if (!$this->db->begin()) { throw new RuntimeException('SubscriptionBulkDatabaseError'); }
 				$owned = true;
@@ -271,6 +273,7 @@ class MsmBookingService
 				}
 				$invoice = $this->invoicing()->create($member, $subscription, $row, $user, $diagnostic);
 			}
+			$this->databaseState->requireContext();
 			$this->verifyStored($id, $subscription, $member, $row);
 			$this->requireOwned();
 			$diagnostic['stage'] = 'commit';
@@ -316,7 +319,8 @@ class MsmBookingService
 			} else {
 				if (!$owned) { $result['stop'] = true; }
 				if ($owned && !$committing) { try { $safe = $this->rollbackOwned(); } catch (Throwable $ignored) {} }
-				if ($committing || ($beginAttempted && !$owned) || ($owned && !$safe)) { $result['status'] = 'unknown'; $result['stop'] = true; $result['message'] = 'MSMTransactionUnknown'; }
+				if ($committing || ($beginAttempted && !$owned) || ($owned && !$safe)
+					|| $e instanceof MsmDatabaseContextChanged) { $result['status'] = 'unknown'; $result['stop'] = true; $result['message'] = 'MSMTransactionUnknown'; }
 				else { $result['message'] = in_array($e->getMessage(), array('MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported', 'MSMChangedConfirmation', 'MSMConsistencyError', 'MSMTransactionUnsupported', 'MSMProfileChanged', 'MSMProfileInvalid', 'MSMProfileUnavailable', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMCoreGuardedPending', 'NotEnoughPermissions', 'MSMInvoiceFailed'), true) ? $e->getMessage() : 'MSMBookingFailed'; }
 			}
 		}

@@ -16,6 +16,7 @@ class MsmCoreGuardedEntryRejected extends RuntimeException {}
 class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 {
 	private $db;
+	private $context;
 	private $handle;
 	private $thread;
 	private $ready = false;
@@ -24,7 +25,11 @@ class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 	private $attempted = false;
 	private $completion = 'UNKNOWN';
 
-	public function __construct($db) { $this->db = $db; }
+	public function __construct($db, MsmDatabaseContext $context = null)
+	{
+		if ($context !== null && !$context->isFor($db)) { throw new InvalidArgumentException('MSMDatabaseUnsupported'); }
+		$this->db = $db; $this->context = $context;
+	}
 	public function isFor($db) { return $this->db === $db; }
 	protected function nativeHandle()
 	{
@@ -42,6 +47,7 @@ class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 	private function sameConnection()
 	{
 		try {
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			$handle = $this->nativeHandle();
 			$thread = $this->nativeThread($handle);
 			return $this->handle === $handle && $thread !== '' && $thread !== '0' && $this->thread === $thread;
@@ -80,11 +86,13 @@ class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 		if ($this->owning || $this->uncertain || !$this->depth(0)) { return $this->unknown(); }
 		$this->ready = false; $this->attempted = false;
 		try {
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			$handle = $this->nativeHandle(); $thread = $this->nativeThread($handle);
 			if ($thread === '' || $thread === '0' || ($this->handle !== null && ($this->handle !== $handle || $this->thread !== $thread))) {
 				return $this->unknown();
 			}
-			$row = $this->row('SELECT CONNECTION_ID() AS cid, @@SESSION.autocommit AS ac, @@SESSION.completion_type AS completion');
+			$row = $this->row('SELECT CONNECTION_ID() AS cid, @@SESSION.autocommit AS ac, @@SESSION.completion_type AS completion'.($this->context ? $this->context->databaseColumn() : ''));
+			if ($this->context !== null) { $this->context->requireDatabase($row); }
 			if (!$row || (string) ($row->cid ?? '') !== $thread || (string) ($row->ac ?? '') !== '1') {
 				return $this->unknown('MSMTransactionUnsupported');
 			}
@@ -142,7 +150,8 @@ class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 	{
 		if ($this->active()['state'] !== MsmDatabaseState::ACTIVE) { throw new RuntimeException('MSMTransactionUnknown'); }
 		try {
-			$row = $this->row('SELECT @@SESSION.completion_type AS completion');
+			$row = $this->row('SELECT @@SESSION.completion_type AS completion'.($this->context ? $this->context->databaseColumn() : ''));
+			if ($this->context !== null) { $this->context->requireDatabase($row); }
 			if (!$row || self::mode($row->completion ?? null) !== $this->completion || !$this->sameConnection() || !$this->depth(1)) {
 				$this->unknown(); throw new RuntimeException('MSMTransactionUnknown');
 			}
@@ -155,6 +164,10 @@ class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 			|| ($acknowledged !== 1 && $acknowledged !== true) || !$this->depth(0)) { return $this->unknown(); }
 		// RELEASE may already have closed the native connection after a valid ack.
 		if ($this->completion !== 'RELEASE' && !$this->sameConnection()) { return $this->unknown(); }
+		if ($this->completion === 'RELEASE' && $this->context !== null) {
+			try { $this->context->requireCurrent(true); }
+			catch (Throwable $e) { return $this->unknown(); }
+		}
 		$this->owning = false;
 		return $this->result(MsmDatabaseState::IDLE, true);
 	}

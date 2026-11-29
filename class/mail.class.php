@@ -6,7 +6,12 @@
 class MsmSubscriptionMail
 {
 	protected $db;
-	public function __construct($db) { $this->db = $db; }
+	private $context;
+	public function __construct($db, MsmDatabaseContext $context = null)
+	{
+		if ($context !== null && !$context->isFor($db)) { throw new InvalidArgumentException('MSMDatabaseUnsupported'); }
+		$this->db = $db; $this->context = $context;
+	}
 	protected function permitted($user)
 	{
 		$current = new User($this->db);
@@ -21,7 +26,7 @@ class MsmSubscriptionMail
 		$current->loadRights('', 1);
 		return MsmPreviewService::canCreateSubscriptionWithOptions($current, true, true);
 	}
-	protected function pdf() { require_once __DIR__.'/invoicepdf.class.php'; return new MsmInvoicePdfService($this->db); }
+	protected function pdf() { require_once __DIR__.'/invoicepdf.class.php'; return new MsmInvoicePdfService($this->db, $this->context); }
 	protected function hooks()
 	{
 		require_once DOL_DOCUMENT_ROOT.'/core/class/hookmanager.class.php';
@@ -72,8 +77,10 @@ class MsmSubscriptionMail
 			$mail = new CMailFile($subject, (string) $member->email, $from,
 				$ishtml ? dol_htmlentitiesbr($text) : $text, $paths, $mimes, $names,
 				'', '', 0, $ishtml, '', '', 'mem'.$member->id, $header);
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			return $this->sendObservedSmtp($mail, $isolatedSmtpFailure);
 		}
+		if ($this->context !== null) { $this->context->requireCurrent(); }
 		$result = $member->sendEmail($message, $subject, $paths, $mimes, $names, '', '', 0, $ishtml, '', $header);
 		return $result > 0 ? 'transport' : 'failed';
 	}
@@ -114,7 +121,7 @@ class MsmSubscriptionMail
 	{
 		global $conf;
 		require_once __DIR__.'/transactionprofile.class.php';
-		return new MsmTransactionProfile($this->db, new MsmDatabaseState($this->db), (int) $conf->entity);
+		return new MsmTransactionProfile($this->db, new MsmDatabaseState($this->db, $this->context), (int) $conf->entity);
 	}
 	/** Legacy B/C send() deliberately does NOT acquire a new admission gate.
 	 * Direct evidence callers must provide the original post-COMMIT capability,
@@ -185,8 +192,10 @@ class MsmSubscriptionMail
 			$object = clone $member; $action = 'subscription';
 			$hookmanager = $this->hooks();
 			$parameters = array('datesubscription' => $row['start'], 'amount' => $row['amount'], 'accountid' => 0, 'ccountid' => 0, 'operation' => '', 'label' => $row['description'], 'num_chq' => '', 'emetteur_nom' => '', 'emetteur_banque' => '', 'datesubend' => $row['end'], 'invoice' => $invoice);
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			$afterEffect = true; // A hook can do external work before returning < 0.
 			$result = $hookmanager->executeHooks('sendMail', $parameters, $object, $action);
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 			if ($result < 0) { return 'failed'; }
 			if ($result > 0) { return 'hook'; }
 			// Respect a valid replacement, never silently change the confirmed recipient.

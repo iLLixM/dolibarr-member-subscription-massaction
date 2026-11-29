@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support the standard Dolibarr DebugBar database wrapper across all three transaction profiles when it agrees with the original mysqli driver and site's database context.
+
 - Restored configured contribution products and services in invoice workflows on older Dolibarr Core versions.
 
 - Fixed invoice preview and booking for products whose local tax rates are returned as decimal zero strings by the database driver.

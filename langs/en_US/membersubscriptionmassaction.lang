@@ -179,3 +179,4 @@ MSMCompletion_terminal_acknowledged=Acknowledged terminal Core completion; no fu
 MSMCompletion_unknown=Transaction completion uncertain; STOP without further effects.
 
 MSMCoreFinanceUnqualified=CoreGuarded finance is not qualified for this Dolibarr version, enabled trigger configuration or provisional invoice file path. Processing stopped; review the configuration.
+MSMDebugBarDatabaseUnsupported=Massaction cannot safely use this DebugBar database connection. Disable DebugBar and open the page again.

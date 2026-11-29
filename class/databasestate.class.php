@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 require_once __DIR__.'/activetransactionguard.class.php';
+require_once __DIR__.'/databasecontext.class.php';
 /** Physical observation only. The caller owns DoliDB begin/commit/rollback.
  * MariaDB offers a status snapshot, NOT MySQL's event/checkpoint continuity.
  * Checkpoints are endpoint evidence, not continuous tracking or crash recovery.
@@ -17,6 +18,7 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 	const FAILED = 'FAILED';
 	const BUSY = 'BUSY';
 	protected $db;
+	private $context;
 	private $handle;
 	private $connectionId;
 	private $family;
@@ -28,7 +30,16 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 	private $owning = false;
 	private $uncertain = false;
 
-	public function __construct($db) { $this->db = $db; }
+	public function __construct($db, MsmDatabaseContext $context = null)
+	{
+		if ($context !== null && !$context->isFor($db)) { throw new InvalidArgumentException('MSMDatabaseUnsupported'); }
+		$this->db = $db; $this->context = $context;
+	}
+	public function context() { return $this->context; }
+	public function requireContext()
+	{
+		if ($this->context !== null) { $this->context->requireCurrent(); }
+	}
 	/** Injection must never attach another DoliDB object's observer to business writes. */
 	public function isFor($db) { return $this->db === $db; }
 	/** Narrow native seam for synthetic fixtures; production requires the actual mysqli. */
@@ -68,12 +79,14 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 	private function depth($n) { return isset($this->db->transaction_opened) && self::decimal($this->db->transaction_opened) === (string) $n; }
 	private function identify()
 	{
+		$this->requireContext();
 		$handle = $this->nativeHandle();
 		if ($this->handle !== null && $handle !== $this->handle) { throw new RuntimeException('MSMTransactionUnknown'); }
 		$id = self::decimal($handle->thread_id);
 		if ($this->connectionId !== null && $id !== $this->connectionId) { throw new RuntimeException('MSMTransactionUnknown'); }
 		if ($this->family !== null) { return; }
-		$r = $this->one('SELECT VERSION() AS version, @@version_comment AS version_comment, CONNECTION_ID() AS connection_id');
+		$r = $this->one('SELECT VERSION() AS version, @@version_comment AS version_comment, CONNECTION_ID() AS connection_id'.($this->context ? $this->context->databaseColumn() : ''));
+		if ($this->context !== null) { $this->context->requireDatabase($r); }
 		if (!$r || self::decimal($r->connection_id ?? null) !== $id) { throw new RuntimeException('MSMDatabaseUnsupported'); }
 		$version = (string) ($r->version ?? ''); $comment = (string) ($r->version_comment ?? '');
 		if (stripos($version, 'MariaDB') !== false && stripos($comment, 'MySQL') === false) { $family = 'mariadb'; }
@@ -112,7 +125,8 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 	private function snapshot()
 	{
 		$this->identify();
-		$m = $this->one('SELECT CONNECTION_ID() AS cid, PS_CURRENT_THREAD_ID() AS tid, @@server_uuid AS uuid, @@autocommit AS ac, @@performance_schema AS ps');
+		$m = $this->one('SELECT CONNECTION_ID() AS cid, PS_CURRENT_THREAD_ID() AS tid, @@server_uuid AS uuid, @@autocommit AS ac, @@performance_schema AS ps'.($this->context ? $this->context->databaseColumn() : ''));
+		if ($this->context !== null) { $this->context->requireDatabase($m); }
 		if (!$m || self::decimal($m->cid ?? null) !== $this->connectionId || self::decimal($m->ps ?? null) !== '1' || empty($m->uuid)) { throw new RuntimeException('MSMDatabaseObservationUnavailable'); }
 		$key = array((string) $m->uuid, self::decimal($m->cid), self::decimal($m->tid ?? null));
 		if ($this->connection !== null && $this->connection !== $key) { throw new RuntimeException('MSMTransactionUnknown'); }
@@ -134,7 +148,8 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 	}
 	private function mariaActive()
 	{
-		$this->identify(); $r = $this->one('SELECT @@in_transaction AS active');
+		$this->identify(); $r = $this->one('SELECT @@in_transaction AS active'.($this->context ? $this->context->databaseColumn() : ''));
+		if ($this->context !== null) { $this->context->requireDatabase($r); }
 		if (!$r || !in_array(self::decimal($r->active ?? null), array('0', '1'), true)) { throw new RuntimeException('MSMDatabaseObservationUnavailable'); }
 		return self::decimal($r->active) === '1';
 	}

@@ -91,8 +91,8 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual(report["version"], self.version)
         self.assertEqual(package.parent, self.repo / "build-output" / self.version / self.source)
         with ZipFile(package) as archive:
-            self.assertEqual(report["files"], 32)
-            self.assertEqual(len(archive.namelist()), 32)
+            self.assertEqual(report["files"], 33)
+            self.assertEqual(len(archive.namelist()), 33)
             self.assertEqual(archive.read(f"{MODULE}/README.md"), readme)
         for file in (package, package.parent / "SHA256SUMS"):
             relative = file.relative_to(self.repo).as_posix()

@@ -35,6 +35,8 @@ $required = array(
 	'test/unit/f29-book-flow.php',
 	'test/unit/userreload.php',
 	'test/unit/database.php',
+	'test/unit/traceable-db.php',
+	'test/fixtures/mysql-wire.py',
 	'class/invoice.class.php',
 	'class/coreguardedtransaction.class.php',
 	'class/transactionprofile.class.php',

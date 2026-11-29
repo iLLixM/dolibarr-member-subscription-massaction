@@ -203,12 +203,13 @@ function msmUpdatePreview(array $state, array $post)
 }
 
 /** Read current business data on every refresh; no user-supplied amounts/types. */
-function msmEvaluatePreview($db, $user, array $state)
+function msmEvaluatePreview($db, $user, array $state, MsmDatabaseContext $context = null)
 {
 	msmRequireBatchSize($state['ids']);
 	require_once DOL_DOCUMENT_ROOT.'/adherents/class/adherent.class.php';
 	require_once __DIR__.'/../class/preview.class.php';
 	foreach ($state['ids'] as $id) {
+		if ($context !== null) { $context->requireCurrent(); }
 		$member = new Adherent($db);
 		$member->id = $id;
 		$service = new MsmPreviewService($db, $member);
@@ -216,6 +217,7 @@ function msmEvaluatePreview($db, $user, array $state)
 		$options = $state['options'];
 		if (!$input['manualend']) { $input['end'] = null; }
 		$row = $service->previewSubscriptionWithOptions($user, $input['start'], $options['invoice'], $options['sendmail'], $input['end'], $options['autocreate'], $options['description']);
+		if ($context !== null) { $context->requireCurrent(); }
 		$row['manualend'] = $input['manualend'];
 		$state['rows'][$id] = $row;
 	}

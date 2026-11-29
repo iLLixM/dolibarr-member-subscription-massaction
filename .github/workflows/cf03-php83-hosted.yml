@@ -38,6 +38,8 @@ on:
       - 'test/unit/f29-book-flow.php'
       - 'test/unit/userreload.php'
       - 'test/unit/database.php'
+      - 'test/unit/traceable-db.php'
+      - 'test/fixtures/mysql-wire.py'
       - 'class/invoice.class.php'
       - 'class/coreguardedtransaction.class.php'
       - 'class/transactionprofile.class.php'
@@ -115,6 +117,7 @@ jobs:
         run: |
           php test/unit/coreguarded.php
           php test/unit/f29-rights.php
+          python3 test/fixtures/mysql-wire.py php test/unit/traceable-db.php
           php test/unit/booking.php
           php test/unit/f29-book-flow.php
           php test/unit/invoiceprofile.php

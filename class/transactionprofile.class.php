@@ -48,6 +48,7 @@ class MsmTransactionProfile
 	public function current()
 	{
 		$family = $this->observer->family(); $raw = $this->read();
+		$this->observer->requireContext();
 		$profile = ''; $reason = 'MSMProfileSelectionRequired';
 		if ($raw === null && $family === 'mariadb') { $profile = 'MariaDBSnapshot'; $reason = ''; }
 		elseif ($raw !== null) {
@@ -107,6 +108,7 @@ class MsmTransactionProfile
 		if (empty($user->admin) || empty($user->id) || !empty($user->socid)) { throw new RuntimeException('NotEnoughPermissions'); }
 		if ($method !== 'POST' || !msmValidCsrf($post['token'] ?? null, $session)
 			|| array_diff(array_keys($post), array('token', 'action', 'profile', 'revision')) || ($post['action'] ?? null) !== 'save') { throw new RuntimeException('MSMInvalidForm'); }
+		$this->observer->requireContext();
 		if ((int) $this->db->transaction_opened !== 0) { throw new RuntimeException('MSMProfileUnavailable'); }
 		// CAS persistence assumes the ordinary admin path, without a foreign explicit tx.
 		// Core depth 0 and autocommit=1 alone do not prove physical transaction absence.
@@ -120,6 +122,7 @@ class MsmTransactionProfile
 		$raw = $this->read();
 		if (!is_string($post['revision'] ?? null) || !hash_equals(self::revision($raw), $post['revision'])) { throw new RuntimeException('MSMProfileSaveConflict'); }
 		$next = json_encode(array('version' => 1, 'family' => $family, 'profile' => $post['profile'], 'nonce' => bin2hex(random_bytes(16))));
+		$this->observer->requireContext();
 		$this->compareAndSet($raw, $next);
 	}
 }

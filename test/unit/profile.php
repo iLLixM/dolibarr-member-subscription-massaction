@@ -237,13 +237,20 @@ $end=strpos($controller,"\n".'if (in_array($state[\'phase\']',$start===false?0:$
 verify($start!==false&&$end!==false&&$end>$start,'F24 controller admission block located');
 $admission=substr($controller,$start,$end-$start);
 $admission=str_replace('accessforbidden(', '$deny(', $admission);
+// Only the live driver and profile adapters are substituted. The controller
+// still owns every condition, stale-binding transition and session assignment.
+foreach (array('new MsmDatabaseContext($db)' => 'null', '$databaseContext->driver()' => '$pd',
+	'new MsmTransactionProfile($moduleDb, $databaseState, (int) $conf->entity)' => '$ps') as $original => $fixture) {
+	$admission = str_replace($original, $fixture, $admission, $count);
+	verify($count === 1, 'F24 exact adapter instrumentation');
+}
 verify(substr_count($controller,'msmValidCsrf(')===1,'F24 one controller CSRF check');
 list($pd,$ps)=profileStore('mysql',profileRaw('mysql','EnhancedMySQL'));
 $stale=profileState();$stale['revision']=3;$stale['phase']='confirm';
 $stale['profile']=$ps->binding($ps->current(),$user,3);
 $pd->profileRaw=profileRaw('mysql','EnhancedMySQL','e');
 $previewKey=str_repeat('f',32);
-$invoke=static function($method,$token,$session)use($admission,$previewKey,$ps,$user){
+$invoke=static function($method,$token,$session)use($admission,$previewKey,$pd,$ps,$user){
 	global $conf,$langs;
 	$_POST=array('preview'=>$previewKey,'token'=>$token);$_GET=array('preview'=>$previewKey);$_SESSION=$session;
 	$profiles=$ps;
