@@ -6,6 +6,10 @@ This repository is the standalone Member Subscription Massaction module for Doli
 
 The issue defines the objective and acceptance criteria. The latest explicit Owner decision governs its stated scope. Preserve binding decisions and source-specific evidence. Earlier task instructions, plans and test outcomes retain their original context.
 
+## Product scope and proportionality
+
+Prioritize the module's core business purpose, practical usability and necessary financial and transaction safety. Additional compatibility, diagnostics and architectural refinements must demonstrate concrete user value proportionate to their total implementation, qualification and maintenance cost. Prefer simple supported configurations and documented limitations over unnecessary technical expansion. Escalate material scope growth to the Owner before continuing.
+
 ## Working method and required reading
 
 1. Check the target branch, working tree and authorized scope. Preserve unrelated changes. Read the issue, applicable decisions and acceptance criteria before editing.
