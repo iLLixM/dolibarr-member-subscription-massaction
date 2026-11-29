@@ -80,6 +80,16 @@ final class MsmDatabaseContext
 		$this->requireCurrent();
 	}
 
+	/** Recheck at adapter exit while its actual effect-entry evidence is still available. */
+	public function requireCurrentAfterEffect($effectStarted)
+	{
+		try { $this->requireCurrent(); }
+		catch (MsmDatabaseContextChanged $e) {
+			if ($effectStarted) { $e->markEffectStarted(); }
+			throw $e;
+		}
+	}
+
 	/** RELEASE can close the retained mysqli handle after the driver's positive acknowledgement. */
 	public function requireCurrent($released = false)
 	{

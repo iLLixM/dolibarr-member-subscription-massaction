@@ -260,8 +260,8 @@ class Cf05MixedFinanceDb extends Cf05FinanceDb
 		if ($outer && $ack === 1) {
 			$this->committed[] = array(
 				'member' => $this->saved->fk_adherent,
-				'customer' => $this->invoice->fk_soc,
-				'validated' => $this->invoice->fk_statut === 1,
+				'customer' => $this->invoice->fk_soc ?? null,
+				'validated' => ($this->invoice->fk_statut ?? null) === 1,
 				'linked' => $this->link,
 			);
 		}

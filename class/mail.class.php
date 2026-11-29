@@ -148,12 +148,14 @@ class MsmSubscriptionMail
 		} catch (Throwable $e) {
 			// Denied/uncertain admission must never reach a hook or SMTP.
 			return array('mail' => 'denied', 'attachment' => $invoice === null ? 'not_required' : 'not_sent', 'continuation' => 'blocked');
+		} finally {
+			if ($this->context !== null) { $this->context->requireCurrent(); }
 		}
 		// Preserve legacy send() return values while treating negative results
 		// after entering any hook or SMTP call as potentially effected.
 		$afterEffect = false;
 		$isolatedSmtpFailure = false;
-		$status = $this->sendInternal($member, $row, $user, $selected, $invoice, $afterEffect, $isolatedSmtpFailure);
+		$status = $this->dispatch($member, $row, $user, $selected, $invoice, $afterEffect, $isolatedSmtpFailure);
 		if ($afterEffect && !in_array($status, array('transport', 'hook'), true)) {
 			$status = 'unknown';
 		}
@@ -172,7 +174,15 @@ class MsmSubscriptionMail
 	public function send($member, array $row, $user, $selected, array $invoice = null)
 	{
 		$afterEffect = false;
-		return $this->sendInternal($member, $row, $user, $selected, $invoice, $afterEffect);
+		return $this->dispatch($member, $row, $user, $selected, $invoice, $afterEffect);
+	}
+	private function dispatch($member, array $row, $user, $selected, $invoice, &$afterEffect, &$isolatedSmtpFailure = null)
+	{
+		try {
+			return $this->sendInternal($member, $row, $user, $selected, $invoice, $afterEffect, $isolatedSmtpFailure);
+		} finally {
+			if ($this->context !== null) { $this->context->requireCurrentAfterEffect($afterEffect); }
+		}
 	}
 	protected function sendInternal($member, array $row, $user, $selected, $invoice, &$afterEffect, &$isolatedSmtpFailure = null)
 	{

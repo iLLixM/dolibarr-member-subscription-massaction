@@ -119,7 +119,10 @@ class F64FinancePdf extends MsmInvoicePdfService
 	protected function load(array $identity, $user)
 	{
 		$ref = $identity['ref'];
-		if ($this->fault === 'before-pdf') { $GLOBALS['db']->prefix_db = 'mismatch_'; }
+		if (in_array($this->fault, array('before-pdf', 'invoice-only', 'early-pdf-denial'), true)) {
+			$GLOBALS['db']->prefix_db = 'mismatch_';
+			if ($this->fault === 'early-pdf-denial') { throw new RuntimeException('NotEnoughPermissions'); }
+		}
 		return (object) array('ref' => $ref, 'last_main_doc' => $ref.'/'.$ref.'.pdf');
 	}
 	protected function generateCore($invoice, $model, $langs)
@@ -138,7 +141,14 @@ class F64FinanceMail extends MsmSubscriptionMail
 	public $fault;
 	public $hookCalls = 0;
 	public $transportCalls = 0;
-	protected function permitted($user) { return true; }
+	protected function permitted($user)
+	{
+		if (in_array($this->fault, array('early-mail-denial', 'no-attachment-denial'), true)) {
+			$GLOBALS['db']->prefix_db = 'mismatch_';
+			return false;
+		}
+		return true;
+	}
 	protected function invoicePermitted($user) { return true; }
 	protected function pdf() { return $this->pdfFixture; }
 	protected function hooks()
@@ -150,7 +160,7 @@ class F64FinanceMail extends MsmSubscriptionMail
 			public function executeHooks($name, $parameters, &$object, &$action)
 			{
 				$this->fixture->hookCalls++;
-				if ($this->fixture->fault === 'in-hook') { $GLOBALS['db']->prefix_db = 'mismatch_'; }
+				if (in_array($this->fixture->fault, array('in-hook', 'no-attachment-unknown'), true)) { $GLOBALS['db']->prefix_db = 'mismatch_'; }
 				return 0;
 			}
 		};
@@ -191,7 +201,8 @@ function f64FinanceCase($profile, $fault, array $order, $root)
 	$flow->autoBindProfile = false;
 	$flow->model = $model;
 	$flow->fault = $fault;
-	$options = array('invoice'=>true,'autocreate'=>true,'sendmail'=>true,'description'=>'Synthetic fee');
+	$invoiceSelected = strpos($fault, 'no-attachment-') !== 0;
+	$options = array('invoice'=>$invoiceSelected,'autocreate'=>$invoiceSelected,'sendmail'=>$fault !== 'invoice-only','description'=>'Synthetic fee');
 	$actor = new PreviewUser();
 	$profileStore = new MsmTransactionProfile($driver, $observer, 1);
 	$binding = $profileStore->binding($profileStore->current(), $actor, 5);
@@ -210,10 +221,10 @@ function f64FinanceCase($profile, $fault, array $order, $root)
 		$flow->members[$id] = $member;
 		$rows[$id] = array('start'=>stamp('2026-10-10'),'end'=>stamp('2027-10-09'),
 			'amount'=>24.5,'description'=>'Synthetic fee','fingerprint'=>'f64-'.$id,
-			'errors'=>array(),'overlaps'=>array(),'autocreate'=>$id===2,
-			'invoice'=>array('customer_id'=>$member->socid,'create_customer'=>$id===2,'entity'=>1,
+			'errors'=>array(),'overlaps'=>array(),'autocreate'=>$invoiceSelected && $id===2,
+			'invoice'=>$invoiceSelected ? array('customer_id'=>$member->socid,'create_customer'=>$id===2,'entity'=>1,
 				'date'=>'2026-11-10','term'=>1,'payment_mode'=>0,'bank'=>0,'currency'=>'EUR',
-				'pdf_model'=>'crabe','product'=>0,'vat'=>0,'quantity'=>1,'price_base'=>'TTC','type'=>1), 'manualend'=>false);
+				'pdf_model'=>'crabe','product'=>0,'vat'=>0,'quantity'=>1,'price_base'=>'TTC','type'=>1) : null, 'manualend'=>false);
 	}
 	$flow->reader = new class($rows, $model) extends BookingPreviewDouble {
 		private $rows;
@@ -291,6 +302,11 @@ function f64FinanceCase($profile, $fault, array $order, $root)
 			'before-hook' => array('success','not_processed','verified','not_processed',1,0,0,1,1,1),
 			'in-hook' => array('success','not_processed','verified','unknown',1,1,0,1,1,1),
 			'in-smtp' => array('success','not_processed','verified','unknown',1,1,1,1,1,1),
+			'invoice-only' => array('success','not_processed','not_processed','not_selected',0,0,0,1,1,1),
+			'early-pdf-denial' => array('success','not_processed','not_processed','not_processed',0,0,0,1,1,1),
+			'early-mail-denial' => array('success','not_processed','verified','not_processed',1,0,0,1,1,1),
+			'no-attachment-denial' => array('success','not_processed',null,'not_processed',0,0,0,1,1,1),
+			'no-attachment-unknown' => array('success','not_processed',null,'unknown',0,1,0,1,1,1),
 			'next-member' => array('success','not_processed','verified','transport',1,1,1,1,1,1),
 		);
 		verify($summary === $expected[$fault], 'F64 '.$profile.' '.$fault.' observed '.json_encode(array($summary,$first,$model->calls)));
@@ -302,7 +318,8 @@ function f64FinanceCase($profile, $fault, array $order, $root)
 			verify($first['rollback'] === 'unconfirmed' && !isset($first['completion']), 'F64 no unproven database completion '.$fault);
 		}
 		if ($first['status'] === 'success' && $fault !== 'control' && $fault !== 'next-member') {
-			$attachment = $first['mail'] === 'unknown' ? 'unknown' : 'not_processed';
+			$attachment = !$options['invoice'] || !$options['sendmail'] ? 'not_required'
+				: ($first['mail'] === 'unknown' ? 'unknown' : 'not_processed');
 			verify(($first['attachment_status'] ?? null) === $attachment, 'F64 truthful attachment outcome '.$fault);
 		}
 		if ($fault === 'control') {
@@ -317,7 +334,8 @@ function f64FinanceCase($profile, $fault, array $order, $root)
 		}
 		if ($commits) {
 			$expectedMember = $order[0];
-			verify($model->committed[0] === array('member'=>$expectedMember,'customer'=>$expectedMember === 1 ? 4 : 5,'validated'=>true,'linked'=>true)
+			$customer = $invoiceSelected ? ($expectedMember === 1 ? 4 : 5) : null;
+			verify($model->committed[0] === array('member'=>$expectedMember,'customer'=>$customer,'validated'=>$invoiceSelected,'linked'=>$invoiceSelected)
 				&& (!$core || $first['completion'] === 'nonterminal_acknowledged'), 'F64 durable business success and invoice relations '.$fault);
 		}
 		foreach ($sql as $index => $statement) {
@@ -357,6 +375,12 @@ $cases = array(
 	array('CoreGuarded','in-hook',array(1,2)),
 	array('CoreGuarded','in-smtp',array(1,2)),
 	array('EnhancedMySQL','next-member',array(1,2)),
+	array('CoreGuarded','invoice-only',array(1,2)),
+	array('CoreGuarded','early-pdf-denial',array(1,2)),
+	array('CoreGuarded','early-mail-denial',array(1,2)),
+	array('EnhancedMySQL','early-mail-denial',array(1,2)),
+	array('MariaDBSnapshot','no-attachment-denial',array(1,2)),
+	array('CoreGuarded','no-attachment-unknown',array(1,2)),
 );
 $f64Checks = 0;
 foreach ($cases as $scenario) { $f64Checks += f64FinanceCase($scenario[0], $scenario[1], $scenario[2], $cf05Tmp); }

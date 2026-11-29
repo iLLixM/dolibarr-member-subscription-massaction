@@ -149,6 +149,8 @@ class MsmInvoicePdfService
 			// outcome, even if the diagnostic code is otherwise recognizable.
 			if ($generationStarted) { return array('status' => 'unknown', 'message' => 'MSMPdfUnknown'); }
 			return array('status' => $key === 'MSMPdfUnknown' ? 'unknown' : 'failed', 'message' => $key);
+		} finally {
+			if ($this->context !== null) { $this->context->requireCurrentAfterEffect($generationStarted); }
 		}
 	}
 

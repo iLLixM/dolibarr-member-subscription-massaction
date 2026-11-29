@@ -226,12 +226,15 @@ foreach (array('before-pdf', 'after-pdf') as $fault) {
 			return array('status' => 'success', 'stop' => false, 'invoice' => array('id' => 42));
 		}
 	};
-	$document = new class {
+	$document = new class($context) {
+		private $context;
+		public function __construct($context) { $this->context = $context; }
 		public $calls = 0;
 		public function generate(...$unused)
 		{
 			$this->calls++;
 			$GLOBALS['db'] = new TraceableDB($GLOBALS['db']->db);
+			$this->context->requireCurrentAfterEffect(true);
 			return array('status' => 'verified');
 		}
 	};
