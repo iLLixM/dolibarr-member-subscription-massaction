@@ -5,6 +5,51 @@
 require __DIR__.'/preview.php';
 require __DIR__.'/../../class/invoiceprofile.class.php';
 $before = $passed;
+// F60-04: use the production label accessor and actual pinned Core PaymentTerm.
+require_once DOL_DOCUMENT_ROOT.'/core/db/mysqli.class.php';
+$termDb = new class extends DoliDBMysqli {
+	public $result;
+	public $queries = array();
+	public function __construct() {}
+	public function query($query, $usesavepoint = 0, $type = 'auto', $result_mode = 0)
+	{
+		verify(strpos($query, ' FROM test_c_payment_term as t WHERE t.rowid = 7') !== false,
+			'F60-04 Core fetch queries the requested term');
+		$this->queries[] = $query;
+		return $this->result;
+	}
+	public function num_rows($resultset) { return count($resultset->rows); }
+	public function fetch_object($resultset) { return array_shift($resultset->rows); }
+	public function free($resultset = null) {}
+	public function lasterror() { return 'Synthetic payment-term read failure'; }
+};
+$termProfile = new class($termDb) extends MsmInvoiceProfile {
+	public function label() { return $this->paymentTermLabel(7); }
+};
+foreach (array(
+	'query failure' => array(false, null),
+	'no row' => array(null, null),
+	'wrong ID' => array(array(8, 'RECEP', 'On receipt'), null),
+	'empty code and label' => array(array(7, '', ''), null),
+	'whitespace code without label' => array(array(7, " \t ", ''), null),
+	'code with label' => array(array(7, 'RECEP', 'On receipt'), 'RECEP - On receipt'),
+	'code without label' => array(array(7, 'RECEP', ''), 'RECEP'),
+) as $case => [$fixture, $expected]) {
+	$rows = array();
+	if (is_array($fixture)) {
+		[$id, $code, $label] = $fixture;
+		$rows[] = (object) array('rowid' => $id, 'entity' => 1, 'code' => $code, 'libelle' => $label,
+			'sortorder' => 1, 'active' => 1, 'libelle_facture' => '', 'type_cdr' => 0, 'nbjour' => 0, 'decalage' => 0);
+	}
+	$termDb->result = $fixture === false ? false : (object) array('rows' => $rows);
+	if ($expected === null) {
+		fails(array($termProfile, 'label'), 'MSMInvoicePaymentTermUnsupported');
+	} else {
+		verify($termProfile->label() === $expected, 'F60-04 effective payment-term label: '.$case);
+	}
+}
+verify(count($termDb->queries) === 7, 'F60-04 all seven cases reached the Core payment-term query');
+
 class InvoiceProfileFixture extends MsmInvoiceProfile
 {
 	public $term = 1; public $rate = 0; public $item; public $useCoreVat = false;
