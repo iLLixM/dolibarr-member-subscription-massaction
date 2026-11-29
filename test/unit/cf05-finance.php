@@ -644,7 +644,7 @@ try {
 		verify(session_start(),'CF05 local session start '.$case['name']);
 		$expectStop=isset($case['pdf_status'])||isset($case['mail_status'])
 			|| !empty($case['pdf_throw']) || !empty($case['mail_throw']) || !empty($case['pdf_invalid_written'])
-			|| !empty($case['pdf_checkpoint_lost']) || !empty($case['mail_checkpoint_lost']);
+			|| !empty($case['pdf_checkpoint_lost']) || !empty($case['mail_checkpoint_lost']) || !empty($case['lose_ack']);
 		$ids=$expectStop?array(1,2):array(1);
 		$rows=$expectStop?array(1=>$row,2=>$row):array(1=>$row);
 		$state=array('phase'=>'confirm','revision'=>5,'owner'=>$user->id,'entity'=>1,
@@ -740,6 +740,10 @@ try {
 					'F38-10 finance row altered after Booking original subscription cannot enter Invoice Core');
 			}
 			if (!empty($case['lose_ack'])) {
+				verify($state['ids'] === array(1, 2)
+					&& !empty($done['batch_stop'])
+					&& ($done['results'][2]['status'] ?? null) === 'not_processed',
+					'F40-M5-R02 lost COMMIT acknowledgement stops selected follower');
 				verify(($r['diagnostic']['stage'] ?? null) === 'commit'
 					&& $db->transaction_opened === 0 && !isset($r['completion'])
 					&& $db->calls === array('invoice-create', 'invoice-line', 'invoice-validate')
