@@ -13,30 +13,77 @@ class Element {
   removeAttribute(name) { delete this.attrs[name]; }
   getAttribute(name) { return this.attrs[name] || null; }
   appendChild(child) { child.parent = this; this.children.push(child); }
-  querySelector() { return this.children.find((child) => child.attrs['data-msm-action']) || null; }
   remove() { this.parent.children = this.parent.children.filter((child) => child !== this); }
   focus() { this.focused = true; }
 }
-const form = new Element(); const button = new Element('book'); const status = new Element();
-const windowListeners = {};
-const context = {
-  document: {
-    activeElement: null,
-    getElementById: (id) => ({'msm-confirm-form': form, 'msm-final-submit': button, 'msm-submit-status': status}[id]),
-    createElement: () => new Element()
-  },
-  window: {addEventListener: (name, fn) => { windowListeners[name] = fn; }}
-};
-vm.runInNewContext(fs.readFileSync(__dirname + '/../../js/subscription.js', 'utf8'), context);
-check(typeof form.listeners.submit === 'function' && typeof windowListeners.pageshow === 'function', 'handlers installed');
-let prevented = false;
-form.listeners.submit({submitter: new Element('edit'), preventDefault: () => { prevented = true; }});
-check(!prevented && form.getAttribute('aria-busy') === null, 'edit submit unaffected');
-form.listeners.submit({submitter: button, preventDefault: () => { prevented = true; }});
-check(form.getAttribute('aria-busy') === 'true' && button.disabled && !status.hidden && status.focused, 'final submit exposes busy status and focus');
-check(form.children.length === 1 && form.children[0].name === 'action' && form.children[0].value === 'book', 'disabled submitter replaced by hidden action');
-prevented = false; form.listeners.submit({submitter: button, preventDefault: () => { prevented = true; }});
-check(prevented, 'duplicate final submit blocked');
-windowListeners.pageshow();
-check(!button.disabled && status.hidden && form.getAttribute('aria-busy') === null && form.children.length === 0, 'BFCache pageshow resets loader');
+const source = fs.readFileSync(__dirname + '/../../js/subscription.js', 'utf8');
+function fixture(readyState, disabled = false) {
+  const form = new Element();
+  const button = new Element('book');
+  const status = new Element();
+  const documentListeners = {};
+  const windowListeners = {};
+  const elements = {'msm-confirm-form': form, 'msm-final-submit': button, 'msm-submit-status': status};
+  button.disabled = disabled;
+  status.hidden = true;
+  const document = {
+    readyState,
+    activeElement: button,
+    getElementById: (id) => document.readyState === 'loading' ? null : elements[id],
+    createElement: () => new Element(),
+    addEventListener: (name, handler, options) => { documentListeners[name] = {handler, options}; }
+  };
+  vm.runInNewContext(source, {
+    document,
+    window: {addEventListener: (name, handler) => { windowListeners[name] = handler; }}
+  });
+  return {
+    form, button, status,
+    ready() {
+      document.readyState = 'interactive';
+      const listener = documentListeners.DOMContentLoaded;
+      if (listener) {
+        if (listener.options && listener.options.once) { delete documentListeners.DOMContentLoaded; }
+        listener.handler();
+      }
+    },
+    submit(submitter) {
+      let prevented = false;
+      form.listeners.submit({submitter, preventDefault: () => { prevented = true; }});
+      return prevented;
+    },
+    pageshow() { windowListeners.pageshow(); }
+  };
+}
+
+for (const readyState of ['loading', 'interactive', 'complete']) {
+  const page = fixture(readyState);
+  const {form, button, status} = page;
+  if (readyState === 'loading') {
+    check(!form.listeners.submit, 'header script waits for its form');
+    page.ready();
+    const handler = form.listeners.submit;
+    page.ready();
+    check(form.listeners.submit === handler, 'DOM readiness initializes once');
+  }
+  const edit = new Element('edit');
+  check(typeof form.listeners.submit === 'function', 'handler installed for ' + readyState);
+  check(!page.submit(edit) && !page.submit(null) && !page.submit(new Element('book'))
+    && status.hidden && !form.children.length && !form.getAttribute('aria-busy'), 'only the actual final submitter starts the loader');
+  check(!page.submit(button) && form.getAttribute('aria-busy') === 'true'
+    && button.disabled && !status.hidden && status.focused, 'booking starts loader and moves focus');
+  check(page.submit(button) && page.submit(edit) && page.submit(null), 'all submits blocked while busy');
+  check(form.children.length === 1 && form.children[0].name === 'action'
+    && form.children[0].value === 'book' && form.children[0].attrs['data-msm-action'] === '1', 'exactly one loader-owned booking action');
+  page.pageshow();
+  page.pageshow();
+  check(!button.disabled && status.hidden && !status.getAttribute('tabindex')
+    && !form.getAttribute('aria-busy') && !form.children.length && !page.submit(edit), 'pageshow resets loader-owned state and edit remains usable');
+}
+
+const blocked = fixture('complete', true);
+blocked.pageshow();
+check(blocked.button.disabled && blocked.status.hidden && blocked.submit(blocked.button)
+  && !blocked.form.children.length, 'pageshow and submit preserve original server-disabled state');
+check(!blocked.submit(new Element('edit')), 'edit remains usable with a disabled booking button');
 console.log(passed + ' loading indicator assertions passed (synthetic DOM; no browser).');

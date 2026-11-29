@@ -10,6 +10,12 @@ function msmText($key, ...$values)
 	return dol_escape_htmltag($langs->transnoentities($key, ...$values));
 }
 
+/** Give semantic footer buttons the same Eldy colors as native button links. */
+function msmFooterActionStyle()
+{
+	return '<style>#mainbody button.button.msm-footer-action{background:var(--butactionbg);color:var(--textbutaction);border-radius:4px;border:none}</style>';
+}
+
 /** ISO native date control, usable without JavaScript; no Today link. */
 function msmDateField($name, $value, $label)
 {
@@ -118,8 +124,9 @@ function msmRenderPreview(array $state, $key)
 	}
 	$counts = msmPreviewCounts($state['rows']);
 	$html .= '</tbody></table></div><p role="status">'.msmText('MSMCounts', (string) $counts['selected'], (string) $counts['ready'], (string) $counts['skipped'], (string) $warnings, price($sum).' '.$conf->currency).'</p>';
-	$html .= '<button class="button" name="action" value="refresh">'.msmText('SubscriptionBulkRefresh').'</button> ';
-	$html .= '<button class="button" name="action" value="confirm">'.msmText('MSMReviewBooking').'</button> ';
+	$html .= msmFooterActionStyle();
+	$html .= '<button type="submit" class="button msm-footer-action" name="action" value="refresh">'.msmText('SubscriptionBulkRefresh').'</button> ';
+	$html .= '<button type="submit" class="button msm-footer-action" name="action" value="confirm">'.msmText('MSMReviewBooking').'</button> ';
 	$html .= '</form>';
 	return $html.'<p><a href="'.dol_escape_htmltag(msmListUrl()).'">'.msmText('MSMBack').'</a></p>';
 }
