@@ -5,6 +5,51 @@
 require __DIR__.'/preview.php';
 require __DIR__.'/../../class/invoiceprofile.class.php';
 $before = $passed;
+// F60-04: use the production label accessor and actual pinned Core PaymentTerm.
+require_once DOL_DOCUMENT_ROOT.'/core/db/mysqli.class.php';
+$termDb = new class extends DoliDBMysqli {
+	public $result;
+	public $queries = array();
+	public function __construct() {}
+	public function query($query, $usesavepoint = 0, $type = 'auto', $result_mode = 0)
+	{
+		verify(strpos($query, ' FROM test_c_payment_term as t WHERE t.rowid = 7') !== false,
+			'F60-04 Core fetch queries the requested term');
+		$this->queries[] = $query;
+		return $this->result;
+	}
+	public function num_rows($resultset) { return count($resultset->rows); }
+	public function fetch_object($resultset) { return array_shift($resultset->rows); }
+	public function free($resultset = null) {}
+	public function lasterror() { return 'Synthetic payment-term read failure'; }
+};
+$termProfile = new class($termDb) extends MsmInvoiceProfile {
+	public function label() { return $this->paymentTermLabel(7); }
+};
+foreach (array(
+	'query failure' => array(false, null),
+	'no row' => array(null, null),
+	'wrong ID' => array(array(8, 'RECEP', 'On receipt'), null),
+	'empty code and label' => array(array(7, '', ''), null),
+	'whitespace code without label' => array(array(7, " \t ", ''), null),
+	'code with label' => array(array(7, 'RECEP', 'On receipt'), 'RECEP - On receipt'),
+	'code without label' => array(array(7, 'RECEP', ''), 'RECEP'),
+) as $case => [$fixture, $expected]) {
+	$rows = array();
+	if (is_array($fixture)) {
+		[$id, $code, $label] = $fixture;
+		$rows[] = (object) array('rowid' => $id, 'entity' => 1, 'code' => $code, 'libelle' => $label,
+			'sortorder' => 1, 'active' => 1, 'libelle_facture' => '', 'type_cdr' => 0, 'nbjour' => 0, 'decalage' => 0);
+	}
+	$termDb->result = $fixture === false ? false : (object) array('rows' => $rows);
+	if ($expected === null) {
+		fails(array($termProfile, 'label'), 'MSMInvoicePaymentTermUnsupported');
+	} else {
+		verify($termProfile->label() === $expected, 'F60-04 effective payment-term label: '.$case);
+	}
+}
+verify(count($termDb->queries) === 7, 'F60-04 all seven cases reached the Core payment-term query');
+
 class InvoiceProfileFixture extends MsmInvoiceProfile
 {
 	public $term = 1; public $rate = 0; public $item; public $useCoreVat = false;
@@ -44,7 +89,7 @@ fails(static function () use ($profile, $member, $user) { $profile->resolve($mem
 $member->socid = 4;
 fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, true, false); }, 'SubscriptionBulkThirdPartyMissing');
 $member->thirdparty = (object) array('id' => 4, 'entity' => 1, 'multicurrency_code' => 'USD');
-fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoiceProfileUnsupported');
+fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoiceCurrencyUnsupported');
 $member->thirdparty->multicurrency_code = 'EUR';
 $old = $profile->resolve($member, $user, false, false);
 $member->thirdparty->name = 'Changed';
@@ -52,11 +97,32 @@ verify($old !== $profile->resolve($member, $user, false, false), 'customer chang
 $configured = $profile->resolve($member, $user, false, false); $conf->global->ADHERENT_BANK_USE = 'bankdirect';
 verify($configured !== $profile->resolve($member, $user, false, false), 'invoice setting changes invalidate profile'); unset($conf->global->ADHERENT_BANK_USE);
 $profile->term = 0;
-fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoiceProfileUnsupported'); $profile->term = 1;
+fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoicePaymentTermUnsupported'); $profile->term = 1;
 $profile->rate = '20*';
-fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoiceProfileUnsupported'); $profile->rate = 0;
+fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoiceEffectiveVatUnsupported'); $profile->rate = 0;
 $conf->global->FACTURE_ADDON_PDF = '../crabe';
-fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoiceProfileUnsupported'); unset($conf->global->FACTURE_ADDON_PDF);
+fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoicePdfModelUnsupported'); unset($conf->global->FACTURE_ADDON_PDF);
+// F30-02: the order of the previously combined gates remains significant.
+$checkProfile = static function () use ($profile, $member, $user) { return $profile->resolve($member, $user, false, false); };
+$conf->currency = '';
+$member->entity = 2;
+fails($checkProfile, 'MSMInvoiceEntityUnsupported');
+$member->entity = 1;
+fails($checkProfile, 'MSMInvoiceCurrencyUnsupported');
+$conf->currency = 'EUR';
+$member->thirdparty->entity = 2;
+$member->thirdparty->multicurrency_code = 'USD';
+fails($checkProfile, 'MSMInvoiceEntityUnsupported');
+$member->thirdparty->entity = 1;
+fails($checkProfile, 'MSMInvoiceCurrencyUnsupported');
+$member->thirdparty->multicurrency_code = 'EUR';
+$conf->global->FACTURE_ADDON = 'missing_synthetic_number_model';
+$conf->global->FACTURE_ADDON_PDF = '../sponge';
+fails($checkProfile, 'MSMInvoicePdfModelUnsupported'); // Shape checks precede file lookup.
+$conf->global->FACTURE_ADDON = '../number';
+fails($checkProfile, 'MSMInvoiceNumberModelUnsupported');
+unset($conf->global->FACTURE_ADDON, $conf->global->FACTURE_ADDON_PDF);
+
 // Core model resolution also searches installed module model paths. This
 // fixture overrides ONLY the directory list, not the production models() logic.
 $extra = sys_get_temp_dir().'/msm-parity-models-'.bin2hex(random_bytes(6));
@@ -113,7 +179,7 @@ try {
 	foreach (array('00', '0.0', '../mod_facture_custom', 'missing_synthetic_number_model') as $badNumber) {
 		$conf->global->FACTURE_ADDON = $badNumber;
 		fails(static function()use($profile,$member,$user) { $profile->resolve($member,$user,false,false); },
-			'MSMInvoiceProfileUnsupported');
+			'MSMInvoiceNumberModelUnsupported');
 	}
 	$conf->global->FACTURE_ADDON = 'mod_facture_custom';
 	$financePlan = $profile->resolve($member,$user,false,false);
@@ -138,7 +204,7 @@ try {
 		foreach (array('../legacy','missing_synthetic_number_model') as $invalid) {
 			$conf->global->FACTURE_ADDON = $invalid;
 			fails(static function()use($profile,$member,$user) { $profile->resolve($member,$user,false,false); },
-				'MSMInvoiceProfileUnsupported');
+				'MSMInvoiceNumberModelUnsupported');
 		}
 	} finally {
 		if ($oldFileRoots === null) { unset($conf->file); } else { $conf->file = $oldFileRoots; }
@@ -147,15 +213,71 @@ try {
 		@rmdir($legacyRoot.'/core'); @rmdir($legacyRoot);
 	}
 	$conf->global->FACTURE_ADDON_PDF_0 = '../custom';
-	fails(static function()use($profile,$member,$user) { $profile->resolve($member,$user,false,false); }, 'MSMInvoiceProfileUnsupported');
+	fails(static function()use($profile,$member,$user) { $profile->resolve($member,$user,false,false); }, 'MSMInvoicePdfModelUnsupported');
 } finally {
 	$profile->extraModelDir = null;
 	unset($conf->global->FACTURE_ADDON, $conf->global->FACTURE_ADDON_PDF_0);
 	@unlink($extra.'/mod_facture_custom.php'); @unlink($extra.'/doc/pdf_custom.modules.php');
 	@rmdir($extra.'/doc'); @rmdir($extra);
 }
-$conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = 1; $profile->item = (object) array('packaging' => 2, 'ref' => 'P-<1>', 'label' => 'Synthetic & service');
-fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoiceProfileUnsupported'); unset($conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS);
+// F30-01: the neutral control must pass through the production invoice resolver.
+$conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = 1;
+$profile->item = (object) array('type' => 1, 'ref' => 'SYN', 'label' => 'Synthetic service');
+$resolve = static function () use ($profile, $member, $user) { return $profile->resolve($member, $user, false, false); };
+$taxFields = array('localtax1_tx', 'localtax2_tx');
+$plan = $resolve();
+verify($plan['quantity'] === 1 && $plan['product'] === 1
+	&& $plan['product_snapshot']['localtax1_tx'] === null && $plan['product_snapshot']['localtax2_tx'] === null,
+	'F30-01 absent taxes admit otherwise valid product');
+foreach ($taxFields as $field) {
+	foreach (array(null, '', 0, 0.0, -0.0, '0', '0.0', '0.00', '0.000', '0.0000', '-0', '-0.0', '-0.00', '-0.000', '-0.0000') as $zero) {
+		$profile->item->$field = $zero;
+		verify($resolve()['product_snapshot'][$field] === $zero,
+			'F30-01 admits and preserves '.$field.' '.var_export($zero, true));
+	}
+	foreach (array(1, 1.0, 0.0001, '0.0001', '5.0000', -1, -0.0001, '-0.0001', '1e-999',
+		'0e0', '0.00x', '0 foo', ' 0', "0\n", '+0.0', '00.00', '.0', '0.', '0.00000', 'garbage',
+		INF, -INF, NAN, true, false, array(), new stdClass()) as $invalid) {
+		$profile->item->$field = $invalid;
+		fails($resolve, 'MSMInvoiceProductLocalTaxUnsupported');
+	}
+	$profile->item->$field = null;
+}
+verify($resolve()['quantity'] === 1, 'F30-01 explicit NULL pair admitted');
+$profile->item->localtax1_tx = '0.00';
+$profile->item->localtax2_tx = '0.000';
+$plan = $resolve();
+verify($plan['product_snapshot']['localtax1_tx'] === '0.00'
+	&& $plan['product_snapshot']['localtax2_tx'] === '0.000', 'F30-01 decimal zero pair admitted');
+$profile->item->localtax1_tx = $profile->item->localtax2_tx = '0.0000';
+verify($resolve()['quantity'] === 1, 'F30-01 database-default zero pair admitted');
+foreach ($taxFields as $field) {
+	$profile->item->$field = '5.0000';
+	fails($resolve, 'MSMInvoiceProductLocalTaxUnsupported');
+	$profile->item->$field = '0.0000';
+}
+foreach (array($mysoc, $member->thirdparty) as $party) {
+	foreach (array('localtax1_assuj', 'localtax2_assuj') as $flag) {
+		$party->$flag = 1;
+		fails($resolve, 'MSMInvoiceLocalTaxLiabilityUnsupported');
+		unset($party->$flag);
+	}
+}
+$profile->item->packaging = 2;
+$profile->item->localtax1_tx = '5.0000';
+fails($resolve, 'MSMInvoicePackagingUnsupported');
+unset($profile->item->packaging);
+fails($resolve, 'MSMInvoiceProductLocalTaxUnsupported');
+$profile->item->localtax1_tx = '0.0000';
+$conf->modules['stock'] = 1;
+$conf->global->STOCK_CALCULATE_ON_BILL = 1;
+$mysoc->localtax1_assuj = 1;
+fails($resolve, 'ErrorMassValidationNotAllowedWhenStockIncreaseOnAction');
+unset($conf->modules['stock'], $conf->global->STOCK_CALCULATE_ON_BILL);
+fails($resolve, 'MSMInvoiceLocalTaxLiabilityUnsupported');
+unset($mysoc->localtax1_assuj);
+verify($resolve()['quantity'] === 1, 'F30-02 valid zero profile remains usable after removing blockers');
+unset($conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS);
 foreach (array('processing', 'done') as $phase) {
 	$old = array('format' => 3, 'phase' => $phase, 'revision' => 7, 'options' => array('invoice' => false));
 	verify(msmUpgradePreview($old) === $old, 'consumed old state never reopened');
@@ -212,7 +334,7 @@ $conf->global->FACTURE_ADDON_PDF_0 = 'sponge'; $conf->global->FACTURE_ADDON_PDF 
 verify($profile->resolve($member, $user, false, false)['pdf_model'] === 'sponge', 'type PDF model precedes general model');
 foreach (array('../sponge', 'missing_synthetic_model') as $model) {
 	$conf->global->FACTURE_ADDON_PDF_0 = $model; $conf->global->FACTURE_ADDON_PDF = 'sponge';
-	fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoiceProfileUnsupported');
+	fails(static function () use ($profile, $member, $user) { $profile->resolve($member, $user, false, false); }, 'MSMInvoicePdfModelUnsupported');
 }
 $conf->global = new stdClass();
 class ConfiguredInvoicePreview extends PreviewFixtureService
@@ -236,6 +358,53 @@ foreach (array('defaultforfoundationcountry', '7') as $setting) {
 		$without = $preview->previewSubscriptionWithOptions($user, $start, false, false);
 		verify(!$without['errors'] && !isset($without['invoice']), 'VAT ID does not block subscription-only preview');
 	}
+}
+
+// F30-02: carry only allowlisted keys through preview and the confirmation renderer.
+require_once __DIR__.'/../../lib/booking_renderer.lib.php';
+$conf->global = (object) array('MAIN_MAX_DECIMALS_UNIT' => 2, 'MAIN_MAX_DECIMALS_TOT' => 2, 'MAIN_MAX_DECIMALS_SHOWN' => 2);
+$diagnosticKeys = array(
+	'MSMInvoiceEntityUnsupported', 'MSMInvoiceCurrencyUnsupported',
+	'MSMInvoiceLocalTaxLiabilityUnsupported', 'MSMInvoiceProductLocalTaxUnsupported',
+	'MSMInvoicePackagingUnsupported', 'MSMInvoiceEffectiveVatUnsupported',
+	'MSMInvoicePaymentTermUnsupported', 'MSMInvoiceNumberModelUnsupported', 'MSMInvoicePdfModelUnsupported'
+);
+$sensitive = 'internal SQL witness <credential:synthetic-private>';
+$fixture = new class {
+	public $error;
+	public function resolve(...$args) { throw new RuntimeException($this->error); }
+};
+$preview->profile = $fixture;
+$originalTranslations = $langs->tab_translate;
+try {
+	foreach (array('de_DE', 'en_US') as $language) {
+		$file = dirname(__DIR__, 2).'/langs/'.$language.'/membersubscriptionmassaction.lang';
+		$translations = array();
+		foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
+			if (preg_match('/^([A-Za-z0-9_]+)=(.+)$/D', $line, $parts)) { $translations[$parts[1]] = $parts[2]; }
+		}
+		foreach (array_merge($diagnosticKeys, array('MSMInvoiceProfileUnsupported')) as $key) {
+			verify(isset($translations[$key]) && trim($translations[$key]) !== '', 'F30-02 translation '.$language.' '.$key);
+		}
+		$langs->tab_translate = $translations + $originalTranslations;
+		foreach (array_merge($diagnosticKeys, array($sensitive)) as $error) {
+			$fixture->error = $error;
+			$expectedKey = $error === $sensitive ? 'MSMInvoiceProfileUnsupported' : $error;
+			$row = $preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Synthetic <label>');
+			verify($row['status'] === 'error' && $row['errors'] === array($expectedKey) && !isset($row['invoice']),
+				'F30-02 preview maps blocking diagnostic '.$language.' '.$expectedKey);
+			$state = array('phase' => 'confirm', 'revision' => 1, 'ids' => array(1), 'common' => '',
+				'options' => array('invoice' => true, 'sendmail' => false, 'autocreate' => true, 'description' => ''),
+				'rows' => array(1 => $row));
+			foreach (array(msmRenderPreview($state, str_repeat('a', 32)), msmRenderBooking($state, str_repeat('a', 32))) as $html) {
+				verify(strpos($html, dol_escape_htmltag($translations[$expectedKey])) !== false
+					&& strpos($html, 'synthetic-private') === false && strpos($html, 'Synthetic <label>') === false,
+					'F30-02 translated safe diagnostic in preview or confirmation '.$language.' '.$expectedKey);
+			}
+		}
+	}
+} finally {
+	$langs->tab_translate = $originalTranslations;
 }
 
 // Exercise the actual internal Core price hook independently of the profile policy.

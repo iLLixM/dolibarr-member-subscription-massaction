@@ -28,9 +28,9 @@ class MsmInvoiceProfile
 	{
 		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/paymentterm.class.php';
 		$term = new PaymentTerm($this->db);
-		if ($term->fetch($id) <= 0 || (int) $term->id !== (int) $id) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
+		if ($term->fetch($id) <= 0 || (int) $term->id !== (int) $id) { throw new RuntimeException('MSMInvoicePaymentTermUnsupported'); }
 		$label = trim((string) $term->code.((string) $term->libelle !== '' ? ' - '.$term->libelle : ''));
-		if ($label === '') { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
+		if ($label === '') { throw new RuntimeException('MSMInvoicePaymentTermUnsupported'); }
 		return $label;
 	}
 	protected function vat($product)
@@ -87,10 +87,11 @@ class MsmInvoiceProfile
 	}
 	protected function models($number, $pdf)
 	{
-		foreach (array($number, $pdf) as $name) {
-			if (!is_string($name) || !preg_match('/^[a-zA-Z][a-zA-Z0-9_]*$/D', $name)) {
-				throw new RuntimeException('MSMInvoiceProfileUnsupported');
-			}
+		if (!is_string($number) || !preg_match('/^[a-zA-Z][a-zA-Z0-9_]*$/D', $number)) {
+			throw new RuntimeException('MSMInvoiceNumberModelUnsupported');
+		}
+		if (!is_string($pdf) || !preg_match('/^[a-zA-Z][a-zA-Z0-9_]*$/D', $pdf)) {
+			throw new RuntimeException('MSMInvoicePdfModelUnsupported');
 		}
 		$numberFound = false; $pdfFound = false;
 		foreach ($this->modelDirectories() as $root) {
@@ -108,13 +109,21 @@ class MsmInvoiceProfile
 				if (is_file($file) && is_readable($file)) { $numberFound = true; break; }
 			}
 		}
-		if (!$numberFound || !$pdfFound) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
+		if (!$numberFound) { throw new RuntimeException('MSMInvoiceNumberModelUnsupported'); }
+		if (!$pdfFound) { throw new RuntimeException('MSMInvoicePdfModelUnsupported'); }
 	}
 	public static function fields($object, array $names)
 	{
 		$result = array();
 		foreach ($names as $name) { $result[$name] = $object->$name ?? null; }
 		return $result;
+	}
+	private static function isAbsentOrZeroLocalTax($value)
+	{
+		// Core loads nullable DOUBLE(7,4) fields as numbers or fixed-point strings.
+		// Match exact zero without coercing text or rounding nonzero values.
+		return $value === null || $value === '' || $value === 0 || $value === 0.0
+			|| (is_string($value) && preg_match('/\A-?0(?:\.0{1,4})?\z/', $value) === 1);
 	}
 	public function resolve($member, $user, $autocreate, $sendmail)
 	{
@@ -124,22 +133,33 @@ class MsmInvoiceProfile
 		$vatSetting = getDolGlobalString('ADHERENT_VAT_FOR_SUBSCRIPTIONS');
 		// D-P1-01: accept only supported literals, never coerce malformed IDs to zero.
 		if (!in_array($vatSetting, array('', '0', 'defaultforfoundationcountry'), true)) { throw new RuntimeException('MSMInvoiceVatIdUnsupported'); }
-		if ((int) $member->entity !== (int) $conf->entity || empty($conf->currency)) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
+		if ((int) $member->entity !== (int) $conf->entity) { throw new RuntimeException('MSMInvoiceEntityUnsupported'); }
+		if (empty($conf->currency)) { throw new RuntimeException('MSMInvoiceCurrencyUnsupported'); }
 		$customer = $member->thirdparty ?? null;
 		if (!$customer && (!$autocreate || !empty($member->socid) || !$user->hasRight('societe', 'creer'))) { throw new RuntimeException('SubscriptionBulkThirdPartyMissing'); }
-		if ($customer && ((int) $customer->entity !== (int) $conf->entity
-			|| (!empty($customer->multicurrency_code) && $customer->multicurrency_code !== $conf->currency))) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
-		if ((isModEnabled('stock') && getDolGlobalInt('STOCK_CALCULATE_ON_BILL'))
-			|| !empty($mysoc->localtax1_assuj) || !empty($mysoc->localtax2_assuj)
-			|| !empty($customer->localtax1_assuj) || !empty($customer->localtax2_assuj)) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
+		if ($customer && (int) $customer->entity !== (int) $conf->entity) { throw new RuntimeException('MSMInvoiceEntityUnsupported'); }
+		if ($customer && !empty($customer->multicurrency_code) && $customer->multicurrency_code !== $conf->currency) {
+			throw new RuntimeException('MSMInvoiceCurrencyUnsupported');
+		}
+		if (isModEnabled('stock') && getDolGlobalInt('STOCK_CALCULATE_ON_BILL')) {
+			throw new RuntimeException('ErrorMassValidationNotAllowedWhenStockIncreaseOnAction');
+		}
+		if (!empty($mysoc->localtax1_assuj) || !empty($mysoc->localtax2_assuj)
+			|| !empty($customer->localtax1_assuj) || !empty($customer->localtax2_assuj)) {
+			throw new RuntimeException('MSMInvoiceLocalTaxLiabilityUnsupported');
+		}
 		$productid = getDolGlobalInt('ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS');
 		$product = $productid ? $this->product($productid, $user) : null;
 		// Core packaging may change quantity; the supported profile is exactly one unit.
-		if ($product && (!empty($product->packaging) || !empty($product->localtax1_tx) || !empty($product->localtax2_tx))) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
+		if ($product && !empty($product->packaging)) { throw new RuntimeException('MSMInvoicePackagingUnsupported'); }
+		if ($product && (!self::isAbsentOrZeroLocalTax($product->localtax1_tx ?? null)
+			|| !self::isAbsentOrZeroLocalTax($product->localtax2_tx ?? null))) {
+			throw new RuntimeException('MSMInvoiceProductLocalTaxUnsupported');
+		}
 		$vat = $this->vat($productid);
-		if (!is_numeric($vat) || !is_finite((float) $vat) || $vat < 0) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
+		if (!is_numeric($vat) || !is_finite((float) $vat) || $vat < 0) { throw new RuntimeException('MSMInvoiceEffectiveVatUnsupported'); }
 		$term = !empty($customer->cond_reglement_id) ? (int) $customer->cond_reglement_id : $this->paymentTerm();
-		if ($term <= 0) { throw new RuntimeException('MSMInvoiceProfileUnsupported'); }
+		if ($term <= 0) { throw new RuntimeException('MSMInvoicePaymentTermUnsupported'); }
 		$termLabel = $this->paymentTermLabel($term);
 		$number = $this->numberModel();
 		$pdf = getDolGlobalString('FACTURE_ADDON_PDF_0');

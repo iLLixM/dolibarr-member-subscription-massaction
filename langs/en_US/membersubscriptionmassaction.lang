@@ -101,6 +101,15 @@ MSMConfirmTitle=Bulk member subscriptions - Booking confirmation
 MSMProcessingTitle=Bulk member subscriptions - Processing or interrupted
 
 MSMInvoiceProfileUnsupported=The invoice profile is unsupported or incomplete. Check currency, tax, payment terms, product packaging and invoice models.
+MSMInvoiceEntityUnsupported=Check that the member and linked customer belong to the active business entity.
+MSMInvoiceCurrencyUnsupported=Check the company currency and the currency of the linked customer. Invoicing requires the company currency.
+MSMInvoiceLocalTaxLiabilityUnsupported=Local tax liability is unsupported. Check the local tax settings of the company and the linked customer.
+MSMInvoiceProductLocalTaxUnsupported=Check the local tax rates of the configured membership product or service. Both rates must be absent or zero.
+MSMInvoicePackagingUnsupported=Product packaging is unsupported for membership invoices. Check the packaging of the configured product or service.
+MSMInvoiceEffectiveVatUnsupported=The effective VAT rate is invalid or unsupported. Check the membership VAT configuration and applicable VAT rate.
+MSMInvoicePaymentTermUnsupported=Check the payment terms of the linked customer and the default invoice payment terms. The effective term must be available and valid.
+MSMInvoiceNumberModelUnsupported=The invoice numbering model is unavailable or invalid. Check the numbering model in the invoice settings.
+MSMInvoicePdfModelUnsupported=The invoice PDF model is unavailable or invalid. Check the PDF model for standard invoices in the invoice settings.
 MSMInvoiceFailed=Invoice processing failed. Inspect the rollback status before any manual retry.
 MSMInvoiceUnavailable=Invoice creation is unavailable with the current modules or permissions.
 MSMInvoiceMailPdfRequired=The verified invoice PDF is mandatory for the selected standard confirmation email.
