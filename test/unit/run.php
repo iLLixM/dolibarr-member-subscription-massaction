@@ -21,6 +21,13 @@ require_once __DIR__.'/../../lib/membersubscriptionmassaction.lib.php';
 require_once __DIR__.'/../../class/actions_membersubscriptionmassaction.class.php';
 require_once __DIR__.'/../../core/modules/modMemberSubscriptionMassaction.class.php';
 
+// Minimal standalone DoliDB shape. The dedicated wrapper suite uses Core's actual class.
+class DoliDB
+{
+	public $type = 'mysqli';
+	public $db;
+}
+
 class TestUser
 {
 	public $id = 11;
@@ -52,7 +59,8 @@ $user = new TestUser(); $langs = new TestLanguages(); $conf = (object) array('en
 $object = null; $action = '';
 $db = null;
 if (($argv[1] ?? '') === 'entry') {
-	$db = (object) array('type' => 'mysqli', 'db' => new mysqli('localhost', 'fixture', '', '', 0, getenv('MSM_WIRE_SOCKET')));
+	$db = new DoliDB();
+	$db->db = new mysqli('localhost', 'fixture', '', '', 0, getenv('MSM_WIRE_SOCKET'));
 }
 $hook = new ActionsMemberSubscriptionMassaction($db);
 

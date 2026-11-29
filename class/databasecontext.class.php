@@ -43,7 +43,9 @@ final class MsmDatabaseContext
 				throw new RuntimeException('MSMDebugBarDatabaseUnsupported');
 			}
 		} else {
-			if (($handler->type ?? null) !== 'mysqli' || !($handle instanceof mysqli)) { throw new RuntimeException('MSMDatabaseUnsupported'); }
+			if (!($handler instanceof DoliDB) || ($handler->type ?? null) !== 'mysqli' || !($handle instanceof mysqli)) {
+				throw new RuntimeException('MSMDatabaseUnsupported');
+			}
 			// Family and driver admission remain with the original observers.
 			$this->handle = $handle;
 			try { $this->thread = (string) $handle->thread_id; }
@@ -77,12 +79,12 @@ final class MsmDatabaseContext
 	public function requireCurrent($released = false)
 	{
 		try {
-			if ($this->invalid || ($GLOBALS['db'] ?? null) !== $this->handler
+			if ($this->invalid || ($GLOBALS['db'] ?? null) !== $this->handler || $this->driver->type !== 'mysqli'
 				|| ($this->handle !== null && ($this->driver->db ?? null) !== $this->handle)) {
 				throw new RuntimeException();
 			}
 			if ($this->wrapped && (($this->handler->db ?? null) !== $this->driver
-				|| $this->handler->type !== 'mysqli' || $this->driver->type !== 'mysqli'
+				|| $this->handler->type !== 'mysqli'
 				|| $this->driver->prefix() !== $this->prefix || $this->handler->prefix() !== $this->prefix
 				|| $this->driver->database_name !== $this->database
 				|| ($GLOBALS['dolibarr_main_db_name'] ?? $this->database) !== $this->database

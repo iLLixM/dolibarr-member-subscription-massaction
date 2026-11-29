@@ -79,12 +79,13 @@ $GLOBALS['db'] = $driver;
 $direct = new MsmDatabaseContext($driver);
 check($direct->driver() === $driver && (new MsmDatabaseState($driver, $direct))->family() === 'mysql', 'direct-handler discovery retained');
 
-foreach (array('nested', 'foreign-class', 'subclass', 'malformed', 'non-native', 'prefix', 'core-prefix', 'connected', 'database') as $fault) {
+foreach (array('nested', 'foreign-class', 'native-proxy', 'subclass', 'malformed', 'non-native', 'prefix', 'core-prefix', 'connected', 'database') as $fault) {
 	list($driver, $wrapper) = wrappedFixture();
 	$key = 'MSMDebugBarDatabaseUnsupported';
 	switch ($fault) {
 		case 'nested': $wrapper->db = new TraceableDB($driver); break;
 		case 'foreign-class': $GLOBALS['db'] = (object) array('db' => $driver, 'type' => 'mysqli'); $key = 'MSMDatabaseUnsupported'; break;
+		case 'native-proxy': $GLOBALS['db'] = (object) array('db' => $driver->db, 'type' => 'mysqli'); $key = 'MSMDatabaseUnsupported'; break;
 		case 'subclass': $GLOBALS['db'] = new class($driver) extends TraceableDB {}; break;
 		case 'malformed': $wrapper->db = null; break;
 		case 'non-native': $driver->db = new stdClass(); break;
