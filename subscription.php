@@ -45,7 +45,7 @@ require_once __DIR__.'/class/period.class.php';
 require_once __DIR__.'/lib/preview_renderer.lib.php';
 require_once __DIR__.'/lib/booking.lib.php';
 require_once __DIR__.'/lib/booking_renderer.lib.php';
-$langs->load('members');
+$langs->loadLangs(array('members', 'bills'));
 /** Render an early rejection without evaluating any selected member. */
 function msmPrintBatchLimit($count)
 {

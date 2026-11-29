@@ -3,29 +3,40 @@
  */
 (function () {
 	'use strict';
-	var form = document.getElementById('msm-confirm-form');
-	var button = document.getElementById('msm-final-submit');
-	var status = document.getElementById('msm-submit-status');
-	if (!form || !button || !status) { return; }
-	function reset() {
-		form.removeAttribute('aria-busy');
-		button.disabled = false;
-		status.hidden = true;
-		var generated = form.querySelector('input[data-msm-action]');
-		if (generated) { generated.remove(); }
+	function initialize() {
+		var form = document.getElementById('msm-confirm-form');
+		var button = document.getElementById('msm-final-submit');
+		var status = document.getElementById('msm-submit-status');
+		if (!form || !button || !status) { return; }
+		var generated = null;
+
+		form.addEventListener('submit', function (event) {
+			if (generated) { event.preventDefault(); return; }
+			if (event.submitter !== button) { return; }
+			if (button.disabled) { event.preventDefault(); return; }
+			generated = document.createElement('input');
+			generated.type = 'hidden'; generated.name = 'action'; generated.value = 'book';
+			generated.setAttribute('data-msm-action', '1');
+			form.appendChild(generated);
+			form.setAttribute('aria-busy', 'true');
+			button.disabled = true;
+			status.hidden = false;
+			status.setAttribute('tabindex', '-1');
+			status.focus();
+		});
+		window.addEventListener('pageshow', function () {
+			if (!generated) { return; }
+			generated.remove();
+			generated = null;
+			form.removeAttribute('aria-busy');
+			button.disabled = false;
+			status.hidden = true;
+			status.removeAttribute('tabindex');
+		});
 	}
-	form.addEventListener('submit', function (event) {
-		var submitter = event.submitter || document.activeElement;
-		if (!submitter || submitter.value !== 'book') { return; }
-		if (form.getAttribute('aria-busy') === 'true') { event.preventDefault(); return; }
-		var action = document.createElement('input');
-		action.type = 'hidden'; action.name = 'action'; action.value = 'book'; action.setAttribute('data-msm-action', '1');
-		form.appendChild(action);
-		form.setAttribute('aria-busy', 'true');
-		button.disabled = true;
-		status.hidden = false;
-		status.setAttribute('tabindex', '-1');
-		status.focus();
-	});
-	window.addEventListener('pageshow', reset);
+	if (document.readyState === 'loading') {
+		document.addEventListener('DOMContentLoaded', initialize, {once: true});
+	} else {
+		initialize();
+	}
 }());

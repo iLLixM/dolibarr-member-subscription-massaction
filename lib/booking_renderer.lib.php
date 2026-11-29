@@ -93,8 +93,10 @@ function msmRenderBooking(array $state, $key, array $access = array())
 		$html .= '<p>'.msmText('MSMMailTotals', $counts['transport'], $counts['hook'], $counts['mailwarning']).'</p>';
 	}
 	if ($confirm) {
+		$html .= msmFooterActionStyle();
 		$html .= '<div id="msm-submit-status" class="info" role="status" aria-live="polite" hidden>'.msmText('MSMProcessingNotice').'</div>';
-		$html .= '<button class="button" id="msm-final-submit" name="action" value="book"'.(!empty($state['profile_notice']) ? ' disabled' : '').'>'.msmText('MSMBook').'</button> <button class="button" name="action" value="edit">'.msmText('MSMEdit').'</button></form>';
+		$html .= '<button type="submit" class="button msm-footer-action" name="action" value="edit">'.msmText('MSMEdit').'</button> ';
+		$html .= '<button type="submit" class="button msm-footer-action" id="msm-final-submit" name="action" value="book"'.(!empty($state['profile_notice']) ? ' disabled' : '').'>'.msmText('MSMBook').'</button></form>';
 	}
-	return $html.'<p><a href="'.dol_escape_htmltag(msmListUrl()).'">'.msmText('MSMBack').'</a></p>';
+	return $html.'<p><a'.($state['phase'] === 'done' ? ' class="button"' : '').' href="'.dol_escape_htmltag(msmListUrl()).'">'.msmText('MSMBack').'</a></p>';
 }

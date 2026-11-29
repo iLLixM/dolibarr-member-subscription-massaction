@@ -370,11 +370,24 @@ $ui = array('phase' => 'confirm', 'revision' => 1, 'ids' => array(1), 'options' 
 $html = msmRenderBooking($ui, str_repeat('a', 32));
 verify(strpos($html, '<script>') === false && strpos($html, 'value="book"') !== false && strpos($html, 'MSMOneDay') !== false, 'confirmation escaping booking control and one-day notice');
 verify(strpos($html, 'id="msm-confirm-form"') !== false && strpos($html, 'id="msm-final-submit"') !== false && strpos($html, 'id="msm-submit-status"') !== false, 'final-submit loader hooks rendered');
+preg_match_all('/<button type="submit" class="button msm-footer-action"[^>]* name="action" value="([^"]+)"/', $html, $footerActions);
+$backLink = ' href="'.dol_escape_htmltag(msmListUrl()).'">MSMBack</a>';
+verify($footerActions[1] === array('edit', 'book') && strpos($html, '<a'.$backLink) !== false, 'Issue #65 confirmation native submit order and plain back link');
+verify(strpos($html, '<input type="hidden" name="token" value="'.dol_escape_htmltag(newToken()).'">') !== false
+	&& strpos($html, '<input type="hidden" name="preview" value="'.str_repeat('a', 32).'">') !== false
+	&& strpos($html, '<input type="hidden" name="revision" value="1">') !== false, 'Issue #65 confirmation retains all server-bound fields');
+$blocked = $ui;
+$blocked['profile_notice'] = 'MSMCoreGuardedPending';
+verify(strpos(msmRenderBooking($blocked, str_repeat('a', 32)), 'id="msm-final-submit" name="action" value="book" disabled>') !== false,
+	'Issue #65 booking button remains disabled when refused by profile');
 verify(strpos($html, 'P-&lt;7&gt; - Service &amp; support') !== false && strpos($html, 'RECEP - &lt;Immediate &amp; safe&gt;') !== false
 	&& strpos($html, 'mod_&lt;unsafe&gt;') === false && strpos($html, 'pdf_&amp;unsafe') === false, 'confirmation renders escaped server-confirmed invoice profile');
 verify(strpos($html, 'MSMThirdPartyContactMayBeCreated') !== false, 'confirmation warns about configured contact creation');
 verify(strpos($html, 'MSMInvoicePlanModels') === false, 'technical models absent from confirmation');
 $html = msmRenderPreview($ui, str_repeat('a', 32));
+preg_match_all('/<button type="submit" class="button msm-footer-action"[^>]* name="action" value="([^"]+)"/', $html, $footerActions);
+verify($footerActions[1] === array('refresh', 'confirm') && substr_count($html, 'msm-footer-action') === 3
+	&& strpos($html, '<a'.$backLink) !== false, 'Issue #65 preview styles only the footer pair and retains plain navigation');
 verify(strpos($html, 'name="sendmail"') < strpos($html, 'name="invoice"') && strpos($html, 'name="invoice"') < strpos($html, 'name="autocreate"'), 'required option order');
 verify(strpos($html, 'P-&lt;7&gt; - Service &amp; support') !== false && strpos($html, 'RECEP - &lt;Immediate &amp; safe&gt;') !== false, 'preview renders escaped server-confirmed invoice profile');
 verify(strpos($html, 'MSMThirdPartyContactMayBeCreated') !== false, 'preview warns about configured contact creation');
@@ -391,6 +404,11 @@ $conf->file = (object) array('dol_document_root' => array('main' => DOL_DOCUMENT
 $ui['phase'] = 'done'; $ui['results'] = array(1 => array('status' => 'success', 'message' => 'MSMBooked', 'id' => 9, 'amount' => 12, 'mail' => 'failed'));
 $html = msmRenderBooking($ui, str_repeat('a', 32));
 verify(strpos($html, 'data-msm-options') === false, 'options table absent from completed results');
+verify(strpos($html, '<a class="button"'.$backLink) !== false && strpos($html, '<form') === false
+	&& strpos($html, 'msm-footer-action') === false, 'Issue #65 completed results have native GET navigation and no submission');
+$interrupted = $ui;
+$interrupted['phase'] = 'processing';
+verify(strpos(msmRenderBooking($interrupted, str_repeat('a', 32)), '<a'.$backLink) !== false, 'Issue #65 processing navigation remains plain');
 verify(strpos($html, '<script>') === false && strpos($html, 'MSMBooked') !== false && strpos($html, 'MSMMail_failed') !== false && strpos($html, 'value="book"') === false, 'result preserves booking success beside mail warning without replay button');
 $ui['results'][1]['invoice'] = array('id' => 42, 'ref' => 'INV-<42>', 'entity' => 1, 'customer_id' => 5, 'customer_created' => true,
 	'subscription_id' => 9, 'pdf' => array('status' => 'verified', 'message' => 'MSMPdfVerified'));
@@ -418,6 +436,18 @@ verify(strpos($html, '/adherents/subscription.php?rowid=1') !== false && strpos(
 // Exercise the actual V22 Translate limit with the shipped translations and renderer.
 foreach (array('en_US', 'de_DE') as $locale) {
  $langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang($locale);
+ $langs->load('bills');
+ $invoiceLabel = $locale === 'de_DE' ? 'Rechnung' : 'Invoice';
+ verify($langs->transnoentities('Invoice') === $invoiceLabel, 'Issue #65 Core bills domain '.$locale);
+ $invoiceResult = $ui;
+ $invoiceResult['results'][1]['invoice'] = array('id' => 42, 'ref' => 'INV-<42>', 'customer_created' => false);
+ $invoiceText = $invoiceLabel.' INV-&lt;42&gt; (#42)';
+ foreach (array(true, false) as $linked) {
+  $resultHtml = msmRenderBooking($invoiceResult, str_repeat('a', 32), array(1 => array('invoice' => $linked)));
+  $expected = $linked ? '<a href="/compta/facture/card.php?facid=42">'.$invoiceText.'</a>' : '<div>'.$invoiceText.'</div>';
+  verify(strpos($resultHtml, $expected) !== false && strpos($resultHtml, 'INV-<42>') === false
+   && (strpos($resultHtml, 'facid=42') !== false) === $linked, 'Issue #65 localized and escaped invoice result '.$locale.(int) $linked);
+ }
  foreach (file(__DIR__.'/../../langs/'.$locale.'/membersubscriptionmassaction.lang', FILE_IGNORE_NEW_LINES) as $entry) {
   if ($entry !== '' && $entry[0] !== '#' && strpos($entry, '=') !== false) { list($k,$v)=explode('=', $entry, 2); $langs->tab_translate[$k]=$v; }
  }
