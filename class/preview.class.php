@@ -268,7 +268,7 @@ class MsmPreviewService
 			if ($result < 0) { throw new RuntimeException('SubscriptionBulkDatabaseError'); }
 			if ($result === 0 || $product->status != 1 || !(isModEnabled('product') || isModEnabled('service'))
 				|| !in_array((int) $product->entity, array_map('intval', explode(',', getEntity('product'))), true)
-				|| !checkUserAccessToObject($user, array('produit', 'service'), $product)) {
+				|| !checkUserAccessToObject($user, array('produit', 'service'), $product, 'product')) {
 				$row['errors'][] = 'MSMProductUnavailable';
 			}
 		}

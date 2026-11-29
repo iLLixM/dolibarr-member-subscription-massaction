@@ -15,7 +15,7 @@ class MsmInvoiceProfile
 		if ($product->fetch($id) <= 0 || $product->status != 1
 			|| !(isModEnabled('product') || isModEnabled('service'))
 			|| !in_array((int) $product->entity, array_map('intval', explode(',', getEntity('product'))), true)
-			|| !checkUserAccessToObject($user, array('produit', 'service'), $product)) { throw new RuntimeException('MSMProductUnavailable'); }
+			|| !checkUserAccessToObject($user, array('produit', 'service'), $product, 'product')) { throw new RuntimeException('MSMProductUnavailable'); }
 		return $product;
 	}
 	protected function paymentTerm()
