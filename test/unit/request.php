@@ -26,6 +26,7 @@ class RequestBookingService
 	public function checkTables($invoice, $autocreate = false)
 	{
 		$this->tables[] = $invoice; $this->creation[] = $autocreate;
+		if ($this->fault === 'product') { throw new RuntimeException('MSMProductUnavailable'); }
 		if ($this->fault) { throw new RuntimeException('raw SQL SELECT denied 1142'); }
 	}
 	public function book($id, $row, $options, $user, $overlap)
@@ -60,6 +61,12 @@ foreach (array('confirm') as $phase) {
 }
 $observer = new RequestObserver(); $service = new RequestBookingService(); $service->fault = true;
 fails(static function () use ($base,$observer,$service) { msmRequireBookingDatabase($base,$observer,$service, new RequestProfiles(), new PreviewUser()); }, 'MSMDatabaseObservationUnavailable');
+$state = $base;
+$state['options']['invoice'] = true;
+$service = new RequestBookingService();
+$service->fault = 'product';
+fails(static function () use ($state,$observer,$service) { msmRequireBookingDatabase($state,$observer,$service, new RequestProfiles(), new PreviewUser()); }, 'MSMProductUnavailable');
+verify($service->tables === array(true) && !$service->books, 'Issue #68 invalid product is reported at readiness before booking');
 // Stored results bypass ALL readiness, including missing rights/instrumentation.
 foreach (array('done','processing') as $phase) {
 	foreach (array('success','unknown') as $status) {
