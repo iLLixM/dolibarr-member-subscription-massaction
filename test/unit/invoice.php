@@ -45,10 +45,10 @@ class InvoiceObjectDouble
 	public function addline(...$args)
 	{
 		$this->db->calls[] = 'invoice-line';
-		verify($args[1] === 0 && $args[2] === 1 && $args[13] === 'TTC' && $args[15] === 1, 'core gross-price arguments');
+		verify($args[1] === 0 && $args[2] === 1 && $args[13] === 'TTC' && in_array($args[15], array(0, 1), true), 'core gross-price arguments');
 		if ($this->db->mode === 'line') { return -1; }
 		$this->db->invoiceLine = (object) array('n' => 1, 'qty' => $args[2], 'total' => $args[14], 'description' => $args[0],
-			'product' => $args[6], 'product_type' => $args[15], 'vat' => $args[3], 'date_start' => $this->db->idate($args[8]));
+			'product' => $args[6], 'product_type' => $args[15], 'vat' => $args[3], 'localtax' => array($args[4], $args[5]), 'date_start' => $this->db->idate($args[8]));
 		$this->db->invoice->total_ttc = $args[14];
 		return 100;
 	}
@@ -790,25 +790,25 @@ class F30ProductDatabase extends F3812Database
 		'entity' => 1, 'tosell' => 1, 'fk_product_type' => 1, 'duration' => '',
 		'localtax1_tx' => '0.0000', 'localtax2_tx' => '0.0000');
 	public $productAccessible = true;
-	public $productAccessTable = null;
+	public $productAccess = array();
+	public $productLookupFails = false;
 
 	public function query($sql)
 	{
-		if (strpos($sql, 'FROM test_product as p') !== false && strpos($sql, ' WHERE p.rowid = 9') !== false) {
+		if (strpos($sql, 'FROM test_product as p') !== false && preg_match('/ WHERE p\.rowid = ([0-9]+)\b/', $sql, $id)) {
+			if ((int) $id[1] !== $this->product['rowid']) { return (object) array('rows' => array()); }
 			// Supply nullable fields projected by each pinned Core version.
 			preg_match_all('/\bp\.([a-z_][a-z_0-9]*)/', strstr($sql, ' FROM ', true), $fields);
 			$row = $this->product + array_fill_keys($fields[1], null)
 				+ array('note_private' => null, 'tva_npr' => 0, 'tms' => null);
 			return (object) array('rows' => array((object) $row));
 		}
-		if (strpos($sql, 'SELECT COUNT(dbt.rowid) as nb FROM test_produit as dbt') === 0) {
-			// Older Core looks up the module name as a table. The schema has only product.
-			$this->productAccessTable = 'produit';
-			return false;
-		}
-		if (strpos($sql, 'SELECT COUNT(dbt.rowid) as nb FROM test_product as dbt') === 0) {
-			$this->productAccessTable = 'product';
-			return (object) array('rows' => array((object) array('nb' => (int) $this->productAccessible)));
+		if (preg_match('/^SELECT COUNT\(dbt\.rowid\) as nb FROM test_(product|produit) as dbt WHERE dbt\.rowid IN \(([0-9]+)\) AND dbt\.entity IN \(([0-9,]+)\)$/D', $sql, $access)) {
+			$this->productAccess[] = array($access[1], (int) $access[2], $access[3]);
+			if ($access[1] !== 'product' || $this->productLookupFails) { return false; }
+			$allowed = $this->productAccessible && (int) $access[2] === $this->product['rowid']
+				&& in_array((string) $this->product['entity'], explode(',', $access[3]), true);
+			return (object) array('rows' => array((object) array('nb' => (int) $allowed)));
 		}
 		if (strpos($sql, ' FROM test_extrafields ') !== false) { return (object) array('rows' => array()); }
 		return parent::query($sql);
@@ -818,29 +818,6 @@ class F30ProductDatabase extends F3812Database
 	public function jdate($date) { return $date === null ? null : strtotime($date); }
 	public function sanitize($value, $numericList = 0) { return $value; }
 }
-// F60-02: known CI pins only. The access source identity is independent of the query
-// observed by the double. Each new Core pin requires an explicit expectation review.
-$f30AccessSources = array(
-	'22.0.0' => 'eab318bb49cb3f75be9d74017f211ab494d04825996ed60e346d3514d5d79da3',
-	'22.0.1' => 'eab318bb49cb3f75be9d74017f211ab494d04825996ed60e346d3514d5d79da3',
-	'22.0.2' => 'eab318bb49cb3f75be9d74017f211ab494d04825996ed60e346d3514d5d79da3',
-	'22.0.3' => '49de5d5768f06698e6267640e9c4180ef7a52bdfab2cf30be7473d8c7a9b6eac',
-	'22.0.4' => '42416a978148a56e64a011df876878f80a5c4f71a06f293539f5e2a9a6e487e3',
-	'22.0.5' => '42416a978148a56e64a011df876878f80a5c4f71a06f293539f5e2a9a6e487e3',
-	'23.0.0' => 'e4ca45bacb2e4d3cab4d454dd13efd93224fc6dbbe7cc79234cda62ea725aa7c',
-	'23.0.1' => 'e4ca45bacb2e4d3cab4d454dd13efd93224fc6dbbe7cc79234cda62ea725aa7c',
-	'23.0.2' => '7a15ebe27305924badab3486057db5a3369ae0b917b7a88e00edbd529354d5b6',
-	'23.0.3' => '6db8faaa371cfaa58ddde3ee70ac0c58d75ad49bd879d055507b6b8916b871d0',
-	'23.0.4' => 'bd80aaa5b4d156e3022a026c45d9b71e3181e334e47f2a874a103dde13d2d13c',
-	'24.0.0' => 'e0340653507bc94ce87dfdec1d7a0d9f31290a72bfe2cc89c8a7f8ec26980e3d',
-	'24.0.1' => 'a285df394a25685924f69daa649795f943833b11b75dbb157671c9a6b766a40e',
-	'24.0.2' => 'ff08cd3a547148de04e14b751bb7d122f072c2ef3070a1bd4345e182b9e43e54',
-	'24.0.3' => '5070d0e875bc48bd9ea36d1ba4fa7afcf35700ce211956a5b1157202f6315b08',
-);
-verify(isset($f30AccessSources[DOL_VERSION])
-	&& hash_file('sha256', DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php') === $f30AccessSources[DOL_VERSION],
-	'F60-02 review configured-product access expectations for unrecognized Core pin '.DOL_VERSION);
-$f30ExpectedTable = DOL_VERSION === '24.0.3' ? 'product' : 'produit'; // Older pins: Issue #61.
 $f30Global = $conf->global; $f30Modules = $conf->modules; $f30Company = $mysoc;
 $f30Hooks = $hookmanager ?? null; $f30ExtraFields = $extrafields ?? null;
 try {
@@ -850,23 +827,37 @@ try {
 	$mysoc = (object) array('country_id' => 1);
 	$actor = new PreviewUser();
 	$options = array('invoice' => true, 'autocreate' => false, 'sendmail' => false, 'description' => 'Synthetic fee');
-	$cases = array('unchanged' => array());
-	if ($f30ExpectedTable === 'product') {
-		$cases += array(
-			'tax1 becomes nonzero' => array('localtax1_tx' => '5.0000'),
-			'tax2 becomes nonzero' => array('localtax2_tx' => '5.0000'),
-			'tax1 changes zero spelling' => array('localtax1_tx' => '0.00'),
-			'tax2 changes zero spelling' => array('localtax2_tx' => '0.00'),
-			'product no longer saleable' => array('tosell' => 0),
-			'product no longer accessible' => array(),
-			'product changes entity' => array('entity' => 2),
-		);
+	$baseModules = array('member' => 1, 'invoice' => 1, 'societe' => 1);
+	$cases = array(
+		'tax1 becomes nonzero' => array('localtax1_tx' => '5.0000'),
+		'tax2 becomes nonzero' => array('localtax2_tx' => '5.0000'),
+		'tax1 changes zero spelling' => array('localtax1_tx' => '0.00'),
+		'tax2 changes zero spelling' => array('localtax2_tx' => '0.00'),
+		'product no longer saleable' => array('tosell' => 0),
+		'product no longer accessible' => array(),
+		'product changes entity' => array('entity' => 2),
+		'product no longer exists' => array('rowid' => 10),
+		'product changes identity' => array('rowid' => 10),
+		'product access query fails' => array(),
+		'product modules disabled' => array(),
+		'invoice right revoked' => array(),
+		'contribution only' => array('localtax1_tx' => '5.0000'),
+		'invoice without product' => array(),
+	);
+	$positive = array();
+	foreach (array('product' => 0, 'service' => 1) as $kind => $type) {
+		foreach (array(array('product'), array('service'), array('product', 'service')) as $modules) {
+			$positive[$kind.' / '.implode('+', $modules)] = array($type, $modules);
+		}
 	}
-	$cases['contribution only'] = array('localtax1_tx' => '5.0000');
-	$workflowExecuted = false;
-	$contributionExecuted = false;
-	foreach ($cases as $case => $change) {
+	$completed = array();
+	foreach ($cases + array_fill_keys(array_keys($positive), array()) as $case => $change) {
+		[$type, $modules] = $positive[$case] ?? array(1, array('product'));
+		$conf->modules = $baseModules + array_fill_keys($modules, 1);
+		$conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = $case === 'invoice without product' ? 0 : 9;
+		$actor->denied = array();
 		$db = new F30ProductDatabase();
+		$db->product['fk_product_type'] = $type;
 		$booking = new F3812Booking($db);
 		$booking->object = new F3812Member($db);
 		$booking->object->id = 1;
@@ -881,56 +872,82 @@ try {
 		$options['invoice'] = $invoiceSelected;
 		$preview = new F3812Preview($db, $booking->object);
 		$confirmed = $preview->previewSubscriptionWithOptions($actor, stamp('2030-01-01'), $invoiceSelected, false, null, false, $options['description']);
-		if ($invoiceSelected) {
-			verify($db->productAccessTable === $f30ExpectedTable, 'F60-02 expected product lookup on '.DOL_VERSION);
-			if ($f30ExpectedTable === 'produit') {
-				verify($confirmed['status'] === 'error' && $confirmed['errors'] === array('MSMProductUnavailable')
-					&& !isset($confirmed['invoice']) && !$db->events && !$db->calls,
-					'F60-02 Issue #61 historical refusal in preview before business effects');
-				$workflowExecuted = true;
-				continue;
-			}
-		}
-		verify(!$confirmed['errors'], 'F30-01 valid original confirmation: '.$case);
-		if ($invoiceSelected) {
+		$configured = $invoiceSelected && $case !== 'invoice without product';
+		verify($db->productAccess === ($configured ? array_fill(0, 4, array('product', 9, '1')) : array()),
+			'F60-01 both production guards use configured-prefix product and current entity: '.$case);
+		verify(!$confirmed['errors'], 'F60-01 valid original confirmation: '.$case);
+		if ($configured) {
 			$snapshot = $confirmed['invoice']['product_snapshot'];
 			verify($snapshot['localtax1_tx'] === '0.0000' && $snapshot['localtax2_tx'] === '0.0000'
-				&& $confirmed['invoice']['product'] === 9, 'F30-01 confirmation binds original tax strings');
+				&& $confirmed['invoice']['product'] === 9 && $confirmed['invoice']['type'] === $type,
+				'F60-01 confirmation binds product type and original tax strings');
+		} elseif ($invoiceSelected) {
+			verify($confirmed['invoice']['product'] === 0, 'F60-01 unconfigured invoice binds no product');
 		} else {
-			verify(!isset($confirmed['invoice']), 'F30-01 contribution-only confirmation has no invoice plan');
+			verify(!isset($confirmed['invoice']), 'F60-01 contribution-only confirmation has no invoice plan');
 		}
 
 		$db->product = $change + $db->product;
 		$db->productAccessible = $case !== 'product no longer accessible';
+		$db->productLookupFails = $case === 'product access query fails';
+		if ($case === 'product modules disabled') { $conf->modules = $baseModules; }
+		if ($case === 'product changes identity') { $conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = 10; }
+		if ($case === 'invoice right revoked') { $actor->denied = array('facture.creer'); }
 		$fresh = $preview->previewSubscriptionWithOptions($actor, $confirmed['start'], $invoiceSelected, false, $confirmed['end'], false, $options['description']);
 		if (strpos($case, 'becomes nonzero') !== false) {
 			verify($fresh['errors'] === array('MSMInvoiceProductLocalTaxUnsupported'), 'F30-01 fresh local-tax rejection: '.$case);
-		} elseif (strpos($case, 'product ') === 0) {
+		} elseif (isset($cases[$case]) && strpos($case, 'product ') === 0 && $case !== 'product changes identity') {
 			verify($fresh['errors'] === array('MSMProductUnavailable'), 'F30-01 fresh product rejection: '.$case);
-		} elseif (strpos($case, 'changes zero spelling') !== false) {
+		} elseif (strpos($case, 'changes zero spelling') !== false || $case === 'product changes identity') {
 			verify(!$fresh['errors'] && $fresh['fingerprint'] !== $confirmed['fingerprint'],
-				'F30-01 valid zero representation change invalidates fingerprint: '.$case);
+				'F60-01 changed product or tax representation invalidates fingerprint: '.$case);
 		}
 
 		$result = $booking->book(1, $confirmed, $options, $actor, false);
-		if ($case === 'unchanged') {
+		if (isset($positive[$case]) || $case === 'invoice without product') {
 			verify($result['status'] === 'success' && $db->saved !== null && $db->link
-				&& $db->invoice->fk_statut === 1 && $db->invoiceLine->product === 9
+				&& $db->invoice->fk_statut === 1 && $db->invoiceLine->product === ($configured ? 9 : 0)
+				&& $db->invoiceLine->product_type === $type && (float) $db->invoiceLine->vat === 0.0
+				&& $db->invoiceLine->localtax === array(0, 0) && $confirmed['amount'] === 24.5
 				&& $db->invoiceLine->qty === 1 && $db->invoiceLine->total === $confirmed['amount']
 				&& $db->calls === array('invoice-create', 'invoice-line', 'invoice-validate'),
 				'F30-01 decimal-zero product reaches normal linked invoice workflow');
-			$workflowExecuted = true;
+			$completed[] = $case;
 		} elseif (!$invoiceSelected) {
-			verify($result['status'] === 'success' && $db->saved !== null && !$db->calls && $db->productAccessTable === null,
+			verify($result['status'] === 'success' && $db->saved !== null && !$db->calls && !$db->productAccess,
 				'F30-01 contribution-only booking unaffected by product tax');
-			$contributionExecuted = true;
+			$completed[] = $case;
+		} elseif ($case === 'invoice right revoked') {
+			verify($result['status'] === 'failed' && $result['message'] === 'NotEnoughPermissions'
+				&& !$db->events && !$db->calls, 'F60-01 revoked invoice right blocks booking before business APIs');
 		} else {
 			verify($result['status'] === 'skipped' && $result['message'] === 'MSMChangedConfirmation'
 				&& $result['rollback'] === 'confirmed' && !in_array('subscription', $db->events, true) && !$db->calls,
 				'F30-01 changed confirmation rejects before all business APIs: '.$case);
 		}
 	}
-	verify($workflowExecuted && $contributionExecuted, 'F60-02 invoice gate and independent contribution control both executed');
+	verify($completed === array_merge(array('contribution only', 'invoice without product'), array_keys($positive)),
+		'F60-01 all six configured workflows and both independent controls executed');
+
+	// Contract-only sharing hook, with no booking of a foreign-entity product.
+	$db->product['entity'] = 2;
+	$db->productAccess = array();
+	$unshared = $preview->previewSubscriptionWithOptions($actor, $confirmed['start'], true, false);
+	verify($unshared['errors'] === array('MSMProductUnavailable') && !$db->productAccess,
+		'F60-01 the independent entity gate rejects a nonshared foreign product before Core lookup');
+	$hookmanager = new class {
+		public $resPrint = '';
+		public function executeHooks($name, $parameters, ...$args)
+		{
+			$this->resPrint = $name === 'hookGetEntity' && $parameters['element'] === 'product'
+				&& $parameters['shared'] === 1 ? '2' : '';
+			return 0;
+		}
+	};
+	$shared = $preview->previewSubscriptionWithOptions($actor, $confirmed['start'], true, false);
+	verify(!$shared['errors'] && $shared['invoice']['product_snapshot']['entity'] === 2
+		&& $db->productAccess === array_fill(0, 4, array('product', 9, '1,2')),
+		'F60-01 the two Core checks use the same explicit product sharing scope as the entity precheck');
 } finally {
 	$conf->global = $f30Global;
 	$conf->modules = $f30Modules;
