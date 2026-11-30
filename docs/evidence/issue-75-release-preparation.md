@@ -12,11 +12,20 @@
 | Admission | Fixed target-user preflight and bound CLI/Web database identity, isolated administrator and scoped booking operator, private evidence storage and independent SELECT reader |
 | Backup | Fresh A database and Documents archives. SHA-256 manifest, gzip integrity and tar traversal independently verified. No restore exercise. |
 
-Two committed-source development ZIP builds were identical. The complete
-installed inventory matched the package before and after the cases. The
-protected FPM check found no relevant Core environment override. Temporary
-settings were also checked against effective authenticated page displays or a
+Two committed-source development ZIP builds were identical. The protected
+case logs support ten exact path-and-hash gates against the complete 34-file
+reference manifest, including phases before and after both cases. The A web
+runtime and database identity were guarded by the protected FPM check before
+case registration. Its standalone response was not archived. Temporary
+settings were checked against effective authenticated page displays or a
 fresh loaded Core connection as applicable.
+
+The four independent SQL acceptance snapshots carry `4ce2dc5082a0e2b138a3931d844c07b6e56df031`
+in `module_source.head`. The fixed reader frontend appends the clean HEAD of
+its local witness worktree after the A SELECT dispatch. This field identifies
+the witness checkout. The A module uses the separately bound 34-file package
+at `a2d655e997b9f03be4c260fd88f7063569d5dd34`. The original snapshots are
+unchanged.
 
 ## D71-03 — Administrative batch configuration
 
@@ -27,9 +36,13 @@ Two ordinary CSRF-protected SAVE requests set 73 and submitted an empty field.
 Both saves were acknowledged. Independent DB reads and fresh HTTP requests
 confirmed stored and effective 73, then canonical stored and effective 100.
 
-The original row and metadata were verified after scoped closeout. Fresh
-setup again showed 100 and the original effective limit. The profile revision,
-Core setting, unrelated constant rows and 24 business tables were unchanged.
+The original row and metadata were captured. The retained historical closeout
+record came from a separate Core process whose exact row, inherited value and
+other-row digest checks had to pass. Fresh setup again showed 100. The runner
+checked the unchanged profile revision, Core setting and other constant rows.
+The browser compared all 24 business table maps in memory. The immediate
+administrative after-snapshot and standalone final configuration projection
+were not archived. The later invoice baseline includes fixture creation.
 An initial browser login stopped before any SAVE. The original baseline was
 reused after correcting the fixture and confirming authentication.
 
@@ -56,16 +69,33 @@ comparison showed no change before the first booking submission.
 | Core effects | One changed member row, two Agenda events and two resources, and one document metadata row |
 | Excluded effects | Zero new customers, contacts, payments, bank entries or local captured messages. Existing rows were preserved apart from the bound member. |
 
-Exact restoration of the original product configuration and unrelated
-settings was independently checked using a separate loaded Core process.
-The synthetic contribution, invoice and PDF remain available as evidence.
+The protected original product snapshot shows no active-entity row. A separate
+loaded Core process required exact restoration of the original row absence,
+loaded configuration and other-row digest before it emitted the retained
+historical closeout result. The final raw configuration projection was not
+archived. The synthetic contribution, invoice and PDF remain available.
 
 ## Operational closeout and limits
 
-The ten fixed temporary registrations and the private FPM probe were removed.
-The tested package remains installed in A. Its previous module package and
-fresh archives are retained in protected recovery storage. Detailed readbacks
-remain private. This record includes no private identifiers or raw evidence.
+The private supplement for PR #76 contains the protected historical baselines
+and stage logs, the full reference file manifest, timestamped sanitized Apache
+events, and the backup manifest and integrity comparison. The Apache sequence
+corroborates two setup saves, the interrupted preview, the subsequent
+confirmation and booking sequence, and the document request. It records
+methods and statuses and does not include HTTP bodies, browser ACK text or
+the downloaded PDF. The original capture comparison recorded a zero delta
+with mail disabled for the case. Individual historical capture inventories
+and a transport trace were not retained.
+
+Current read-only observations separately confirm exact equality with the
+original batch row and original product row absence, unchanged profile revision
+and both applicable other-row fingerprints. They also confirm the retained
+free service line and the physical PDF's recorded size and hash. All 34
+installed hashes match in A. No scoped temporary registration, FPM probe or
+campaign artifact under the inspected webroot is present. These current checks
+do not establish the exact historical removal time or an exhaustive HTTP
+exposure result. The tested package, recovery copy, archives and private
+evidence remain protected.
 
 The two cases cover A only. The sentinel case covers one ordinary zero-VAT
 invoice with a free service line. B/C/D, other tax/product configurations,
