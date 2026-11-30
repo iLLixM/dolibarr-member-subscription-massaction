@@ -22,7 +22,7 @@ Prioritize the module's core business purpose, practical usability and necessary
 | Booking, profiles, permissions, checkpoints or post-commit effects | [Core-first ADR](docs/adr/ADR-0001-core-first-transaction-profiles.md#active-authority) and [profile observation and continuation](docs/adr/ADR-0001-risk-register.md#profile-specific-observation-and-continuation) |
 | Invoice, customer, VAT or PDF behavior | [O1–O7 invoice decisions](docs/phase4-invoice-architecture.md#9-architecture-choices-and-owner-decisions) and the relevant invoice/profile contract |
 | Validation, real environments or evidence | [Test strategy](docs/test-strategy.md), plus [environment matrix](docs/dolienv-environments.md), [operator prerequisites](docs/cf03-operator-runbook.md) and [privacy rules](docs/privacy-sanitization.md) for real cases |
-| Packaging, versioning or publication | [Release procedure](CONTRIBUTING.md#release-procedure) and the [applicable release record](docs/release-qualification-v0.1.0.md) |
+| Packaging, versioning or publication | [Release procedure](CONTRIBUTING.md#release-procedure) and the [historical 0.1.0 release record](docs/release-qualification-v0.1.0.md) |
 
 Read the affected sections and rows. The [documentation guide](docs/documentation-guide.md) locates additional authority and dated evidence when needed.
 
@@ -90,6 +90,6 @@ Real business writes, migrations, destructive tests, external SMTP and environme
 
 ## Git, releases and reporting
 
-Work on a focused branch against `main`. Commit, push, open or update a PR, merge, tag and publish only within authorization. Never force-push or bypass protections. Development merge requires Owner authorization. Follow the [release procedure](CONTRIBUTING.md#release-procedure) for exact artifact acceptance and separate Owner Release GO before final integration. Future version tags use the exact committed module and Composer version without a leading `v`.
+Work on a focused branch against `main`. Commit, push, open or update a PR, merge, tag and publish only within authorization. Never force-push or bypass protections. Development merge requires Owner authorization. Follow the [risk-based release procedure](CONTRIBUTING.md#release-procedure). Standard and Extended Release use the same exact-source CI, deterministic package and verified Draft Release gates after authorized versioning PR integration. Record applicable Extended Release risk acceptance. The Owner manually publishes the verified draft. Production deployment requires separate authorization.
 
 Use the issue and PR for routine traceability. Update documentation and affected requirement rows when their substance or evidence changes. Report the behavior and files changed, tested source, checks and outcomes, unexecuted checks and remaining risks. [Earlier agent guidance](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/0.1.0/AGENTS.md) remains available at the release tag.

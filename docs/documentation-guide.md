@@ -7,9 +7,9 @@
 | Install, configure, use or build the module | [Product guide](../README.md) |
 | Develop or review a change | Issue and PR, then [agent instructions](../AGENTS.md), [contributor workflow](../CONTRIBUTING.md) and [current baseline](current-development-baseline.md) |
 | Change a technical contract | [Core-first ADR](adr/ADR-0001-core-first-transaction-profiles.md), [profile risks](adr/ADR-0001-risk-register.md), [Core-parity decision](owner-core-parity-2026-11-22.md), [M3.2 scope](m31-cross-entity-owner-decision.md) and relevant [invoice decisions](phase4-invoice-architecture.md#9-architecture-choices-and-owner-decisions) |
-| Select tests and trace evidence | [Test strategy](test-strategy.md), [requirements CSV](requirements.csv), [coverage guide](test-coverage.md) and [release-closure interpretation of the CSV](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation) |
+| Select tests and trace evidence | [Test strategy](test-strategy.md), [requirements CSV](requirements.csv), [coverage guide](test-coverage.md) and [historical 0.1.0 release-closure interpretation](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation) |
 | Prepare an authorized environment case | [Environment matrix](dolienv-environments.md), [CF03 prerequisites](cf03-qualification-plan.md), [operator runbook](cf03-operator-runbook.md) and [privacy rules](privacy-sanitization.md) |
-| Prepare or audit a release | [Release procedure](../CONTRIBUTING.md#release-procedure), [changelog](../CHANGELOG.md), [v0.1.0 release record](release-qualification-v0.1.0.md) and [published assets](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases/tag/0.1.0) |
+| Prepare or audit a release | [Active risk-based release procedure](../CONTRIBUTING.md#release-procedure), [changelog](../CHANGELOG.md), [v0.1.0 release record](release-qualification-v0.1.0.md) and [published assets](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases/tag/0.1.0) |
 
 ## Historical index
 
