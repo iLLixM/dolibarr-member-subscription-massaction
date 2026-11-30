@@ -31,13 +31,21 @@ Run from the repository root. The table gives entry points by change area. Choos
 | Core-parity source checks | `cf05-core-parity.php` | Standalone module checks. Set both `DOLIBARR_TEST_ROOT` and `DOLIBARR_TEST_VERSION` to include the pinned Core API checks. |
 | PDF, mail and batch STOP | `invoicepdf.php` for PDF verification, `maildelivery.php` for SMTP/hook and attachment outcomes, `postcommit.php` for effects and terminal STOP | `maildelivery.php` standalone. PDF and post-commit tests need pinned Core. |
 | Runbook and workflow paths | `cf03-runbook.php` parses the actual marked examples. `ci-triggers.php` checks workflow path coverage. | Standalone PHP. Neither executes operator commands. |
-| Browser loading behavior and packaging | `node test/unit/loading.js` for loading UI. `python3 test/build_release.py` for isolated builder fixtures. | Node.js or Python 3 and Git respectively |
+| Browser loading behavior and packaging | `node test/unit/loading.js` for loading UI. `python3 test/build_release.py` for isolated builder fixtures and `python3 test/release.py` for release workflow decisions and mocked GitHub API cases. | Node.js or Python 3 and Git respectively |
 
 The `coreguarded-session.php` runner requires an actual unprivileged effective user and a filesystem that enforces directory permissions. It verifies that directory listing is denied while known session files remain accessible. Do not weaken the permission assertions or broaden permissions to make the test pass.
 
 For example, use `php test/unit/run.php` for standalone contracts, or `DOLIBARR_TEST_ROOT=/path/to/pinned-core php test/unit/booking.php` for booking. Use a pinned source checkout with `htdocs/`, following the [CI source pins](../.github/workflows/ci.yml). These checks load only the required source or use synthetic fixtures. Do not bootstrap a live site for them. `booking.php` already includes `preview.php`, `request.php` exercises the controller fixture, `cf05-finance.php` includes `invoice.php`, and `postcommit.php` includes `terminal.php`. Avoid repeating included checks without a reason.
 
 Lint changed PHP, run `git diff --check` and inspect applicable CI on the actual checkout SHA or integration tree. Authorized real integration uses the [operator prerequisites](cf03-operator-runbook.md) and separate case evidence.
+
+## Release qualification
+
+The [release procedure](../CONTRIBUTING.md#release-procedure) defines the
+common automated technical gates and risk-based additional qualification.
+Preserve the actual source or payload boundary and limitations of reused
+development evidence. Distinguish local and mocked workflow tests, actual
+PR CI, the post-merge dry-run, and first-use verification on GitHub.
 
 ## Requirements and evidence
 

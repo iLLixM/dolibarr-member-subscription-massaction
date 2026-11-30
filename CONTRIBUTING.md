@@ -16,7 +16,7 @@
 | Test maintenance | Focused test change and regression evidence |
 | Packaging maintenance | Artifact delta with applicable inventory, metadata and reproducibility checks |
 | Material architecture, finance or security change | One concise decision record, affected contracts and risk-based qualification |
-| Release | Release PR, release notes, exact artifact identity, applicable qualification and explicit acceptance |
+| Release | Versioning PR, changelog, applicable qualification and verified Draft Release provenance |
 
 The issue and PR normally provide the development record. Use a separate ADR only for a material decision. Phase dossiers, milestone registers, duplicate evidence summaries and routine status synchronization are unnecessary. Update [existing requirement rows](docs/requirements.csv) when their substance or evidence changes.
 
@@ -24,13 +24,72 @@ Use English for code identifiers, comments and PR text. Follow Dolibarr conventi
 
 ## Release procedure
 
-Use a compact release PR and the [reproducible builder](README.md#build-the-installation-zip).
+**Standard Release** is the default. Complete functional qualification in the
+relevant issues and PRs. Reuse accepted source- or payload-bound evidence when
+the release delta leaves it applicable, and keep its limitations visible.
+Installation, financial and A–D campaigns, independent assessments and
+standalone dossiers are required only when justified by a concrete risk or
+evidence gap.
 
-1. Set the release scope and applicable qualification. Prepare the exact committed candidate and deterministic installation ZIP. Record commit, tree, version, inventory and SHA-256.
-2. Qualify that candidate. Include applicable exact-ZIP installation and installed-identity checks, module-ID collision checks, configuration and integration qualification, operational readiness and Owner operating-risk acceptance, and release-documentation verification. Reuse valid source-bound evidence where justified and document remaining limitations. Obtain an independent release assessment. Obtain explicit Owner Release GO for the accepted identity **before final release integration**.
-3. Perform the Owner-authorized integration. Verify the integrated tree and reproduced ZIP against the accepted identity. Stop publication on unexpected differences. Changed ZIP bytes require renewed exact-artifact assessment and applicable renewed Owner Release GO.
-4. Tag the accepted integrated commit and publish the exact accepted ZIP and checksum. Verify the actual download, checksum, tag and source provenance before closing the release.
+**Extended Release** applies when material unresolved risk requires more
+qualification. Assess the actual delta and existing evidence, particularly
+for changes to financial persistence, transactions, authorization, database
+compatibility, installation, migrations or release infrastructure. Record
+the additional tests, results, limitations and Owner acceptance in an issue
+or PR. The procedure and its qualification URL record a human decision.
+Both procedures enforce the same technical checks.
 
-Version tags equal the committed module descriptor and Composer version **without a leading `v`**, for example `0.1.1`, `0.2.0-dev`, `0.2.0-beta` and `1.0.0`. Release titles may use a `v` prefix. The published `0.1.0` tag retains its spelling. The builder accepts both input spellings.
+1. Complete applicable development qualification. Open a small versioning PR
+   that updates the module descriptor, Composer version and changelog. Review
+   scope and applicable CI. Full regression and Hosted CF-03 remain applicable
+   according to their existing path filters and the assessed delta. Identify
+   PR results by the actual tested checkout or integration tree. The Owner
+   manually merges the versioning PR.
+2. Confirm the integrated commit and successful Standard CI for the latest
+   run and attempt of the push to `main`, including the complete expected
+   matrix. Any required additional exact-source Full or Hosted CI can use the
+   existing manual workflows. Record its tested source and results.
+3. In **Actions → Prepare release → Run workflow**, select `main`. Enter the
+   committed version, the full integrated `main` SHA and the procedure. For
+   Extended Release, enter the repository's issue or PR URL for the accepted
+   qualification. The requested commit, dispatch commit and remote `main`
+   must agree. If `main` has moved, reassess the new integrated identity.
+4. Leave **Dry-run** enabled for read-only verification. It checks source,
+   version, visible remote conflicts, Standard CI and two committed-source
+   builds. A successful run reports **DRY-RUN — BUILD AND PACKAGE VERIFIED**
+   and stores both files as workflow artifacts. It does not test GitHub
+   Release writes. To prepare the release, deliberately dispatch with
+   **Dry-run** disabled. The writing job rechecks the current source, CI,
+   transferred bytes and remote tag and release state, including drafts
+   visible with write access. It creates a draft, uploads exactly the module
+   ZIP and `SHA256SUMS`, and downloads both assets again to verify their bytes.
+5. Check the successful preparation run and its **READY TO PUBLISH** result.
+   Compare the draft, exact target, version, assets and provenance to that
+   run. The Owner's deliberate use of **Publish release** is final
+   publication authorization. Extended Release risk acceptance precedes
+   publication. GitHub may allow manual publication of a failed or edited
+   draft. Publish only a successfully verified, unchanged draft.
+6. Check the triggered **Verify published release** job. It resolves the
+   actual tag, validates provenance and the recorded preparation and CI
+   attempts, downloads both published assets and reproduces the ZIP from
+   the tagged commit. Investigate a failed or missing verification before
+   treating the release as verified. Publication does not authorize
+   production deployment.
 
-Development merge, release acceptance, publication and production deployment have separate authorization scopes. Any departure from the release sequence requires a specific Owner decision. PR #54’s merge-before-final-build sequence was a candidate-specific exception. See the [completed initial release record](docs/release-qualification-v0.1.0.md#d-m4-01--distribution-and-release-procedure).
+Tags equal the committed module and Composer version without a leading
+`v`, for example `0.1.1` or `0.2.0-beta`. Release titles use a leading
+`v`. Prereleases are flagged as such and are never the latest stable release.
+Development versions such as `0.1.1-dev` are permitted only in dry-run mode.
+An existing matching tag, draft or published release stops preparation.
+GitHub's generated source archives are separate from the installable module
+ZIP. Immutable releases are optional and compatible with verifying draft
+assets before publishing.
+
+If preparation fails, do not publish or blindly rerun it. Inspect the failed
+run and reconcile the reported release ID or possible partial creation with
+the actual draft, tag and assets on GitHub. Obtain Owner authorization for
+any cleanup. Dispatch again only after the conflict is resolved. The
+workflow never deletes, overwrites or publishes a release or moves a tag.
+
+The [completed 0.1.0 release record](docs/release-qualification-v0.1.0.md)
+retains the decisions and exact qualification scope of the initial release.

@@ -1,0 +1,106 @@
+name: Prepare release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Committed module version
+        type: string
+        required: true
+      source_commit:
+        description: Full integrated main commit SHA
+        type: string
+        required: true
+      procedure:
+        description: Release procedure
+        type: choice
+        options: [standard, extended]
+        default: standard
+        required: true
+      qualification:
+        description: Issue or PR URL documenting Extended Release qualification
+        type: string
+        required: false
+      dry_run:
+        description: Verify and build without creating a draft
+        type: boolean
+        default: true
+        required: true
+  release:
+    types: [published]
+
+permissions: {}
+
+jobs:
+  validate:
+    name: Validate and build
+    if: github.repository == 'iLLixM/dolibarr-member-subscription-massaction' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      identity: ${{ steps.build.outputs.identity }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify integrated source, CI and reproducible package
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py validate "$RUNNER_TEMP/release-assets"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-release-assets
+          path: ${{ runner.temp }}/release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: Prepare and verify draft
+    needs: validate
+    if: github.repository == 'iLLixM/dolibarr-member-subscription-massaction' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.dry_run == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: module-release-draft
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-release-assets
+          path: ${{ runner.temp }}/release-assets/
+          digest-mismatch: error
+      - name: Create, upload and independently verify the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_IDENTITY: ${{ needs.validate.outputs.identity }}
+        run: python3 tools/release.py draft "$RUNNER_TEMP/release-assets"
+
+  published:
+    name: Verify published release
+    if: github.repository == 'iLLixM/dolibarr-member-subscription-massaction' && github.event_name == 'release' && github.event.action == 'published'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify published tag, provenance and downloaded assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py published

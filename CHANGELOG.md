@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added risk-based release procedures and GitHub Actions verification of draft and published packages.
+
 - Added a French interface and strict validation of all three language catalogs.
 
 - Support the standard Dolibarr DebugBar database wrapper across all three transaction profiles when it agrees with the original mysqli driver and site's database context.
