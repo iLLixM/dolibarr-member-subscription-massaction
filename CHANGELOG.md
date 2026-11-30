@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a French interface and strict validation of all three language catalogs.
+
 - Support the standard Dolibarr DebugBar database wrapper across all three transaction profiles when it agrees with the original mysqli driver and site's database context.
 
 - Restored configured contribution products and services in invoice workflows on older Dolibarr Core versions.

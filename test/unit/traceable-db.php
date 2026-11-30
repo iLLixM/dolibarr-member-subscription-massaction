@@ -93,7 +93,7 @@ if (($argv[1] ?? '') === '--setup') {
 	function newToken() { return 'test-csrf'; }
 	$case = $argv[2];
 	$isCheck = ($argv[3] ?? '') === 'check';
-	$locale = in_array($case, array('capped', 'maria', 'unexpected-de'), true) ? 'de_DE' : 'en_US';
+	$locale = ($argv[4] ?? '') ?: (in_array($case, array('capped', 'maria', 'unexpected-de'), true) ? 'de_DE' : 'en_US');
 	$langs = new class($locale) {
 		private $strings = array();
 		public function __construct($locale)
@@ -264,9 +264,10 @@ foreach (array('missing', 'array', 'entity', 'constant', 'wrong-action', 'csrf',
 	}
 }
 
-function setupFixture($case, $check = false)
+function setupFixture($case, $check = false, $locale = '')
 {
-	$cmd = escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' --setup '.escapeshellarg($case).($check ? ' check' : '');
+	$cmd = escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' --setup '.escapeshellarg($case)
+		.' '.escapeshellarg($check ? 'check' : '').' '.escapeshellarg($locale);
 	$output = array();
 	exec($cmd, $output, $status);
 	$view = json_decode(implode("\n", $output), true);
@@ -306,6 +307,19 @@ foreach (array('default', 'capped', 'invalid', 'batch-save', 'batch-unconfirmed'
 			'Issue67 missing profile never blocks batch SAVE '.$case);
 	}
 }
+
+$frenchGet = setupFixture('capped', false, 'fr_FR');
+check(!$frenchGet['diagnostic'] && !$frenchGet['inserts']
+	&& strpos($frenchGet['html'], 'Nombre maximal d’adhérents par lot') !== false
+	&& strpos($frenchGet['html'], 'La valeur enregistrée est 2200. Le module la limite à 1000.') !== false
+	&& strpos($frenchGet['html'], 'Limite effective du lot</td><td>25') !== false, 'Issue73 French GET and batch limits');
+$frenchCheck = setupFixture('both', true, 'fr_FR');
+check($frenchCheck['unchanged'] && !preg_grep('/^(?!SELECT )/', $frenchCheck['sql'])
+	&& $frenchCheck['diagnostic']['recommended'] === 'EnhancedMySQL'
+	&& strpos($frenchCheck['html'], 'Vérifier les prérequis des profils') !== false
+	&& strpos($frenchCheck['html'], 'Prérequis observés satisfaits') !== false
+	&& strpos($frenchCheck['html'], 'Un événement de transaction terminée a été observé ponctuellement.') !== false,
+	'Issue73 French advisory CHECK and localized evidence');
 
 $checkCases = array(
 	'both' => array('Met', 'EnhancedMySQL', 'Met', 'Met'),

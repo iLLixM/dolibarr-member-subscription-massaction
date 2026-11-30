@@ -417,6 +417,7 @@ verify(strpos($html, '/compta/facture/card.php?facid=42') !== false && strpos($h
 verify(strpos($html, 'INV-&lt;42&gt;') !== false && strpos($html, 'MSMPdfVerified') !== false && strpos($html, 'value="book"') === false, 'escaped invoice result and PDF status without replay');
 $ui['results'][1] = array('status' => 'unknown', 'message' => 'MSMTransactionUnknown', 'id' => 0, 'amount' => 0, 'mail' => 'unknown', 'stop' => true,
 	'rollback' => 'unconfirmed', 'diagnostic' => array('stage' => '<commit>', 'subscription_id' => 9, 'invoice_id' => 42, 'customer_id' => 5));
+$unknownUi = $ui;
 $html = msmRenderBooking($ui, str_repeat('a', 32));
 verify(strpos($html, '&lt;commit&gt;') !== false && strpos($html, 'MSMRollbackUnconfirmed') !== false && strpos($html, 'MSMUnconfirmedIdentifier') !== false, 'unknown transaction renders reconciliation evidence');
 // Narrow UI follow-up: state-specific title, no redundant cancel button, retained content.
@@ -433,58 +434,112 @@ verify(strpos($html, 'Synthetic Synthetic #1') !== false, 'UI repeated name part
 $ui['phase'] = 'done'; $ui['results'][1] = array('status' => 'success', 'message' => 'MSMBooked', 'id' => 9, 'amount' => 12, 'mail' => 'not_selected');
 $html = msmRenderBooking($ui, str_repeat('a', 32));
 verify(strpos($html, '/adherents/subscription.php?rowid=1') !== false && strpos($html, ' #9</a>') !== false, 'UI member subscription link and contribution ID retained');
-// Exercise the actual V22 Translate limit with the shipped translations and renderer.
-foreach (array('en_US', 'de_DE') as $locale) {
- $langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang($locale);
- $langs->load('bills');
- $invoiceLabel = $locale === 'de_DE' ? 'Rechnung' : 'Invoice';
- verify($langs->transnoentities('Invoice') === $invoiceLabel, 'Issue #65 Core bills domain '.$locale);
- $invoiceResult = $ui;
- $invoiceResult['results'][1]['invoice'] = array('id' => 42, 'ref' => 'INV-<42>', 'customer_created' => false);
- $invoiceText = $invoiceLabel.' INV-&lt;42&gt; (#42)';
- foreach (array(true, false) as $linked) {
-  $resultHtml = msmRenderBooking($invoiceResult, str_repeat('a', 32), array(1 => array('invoice' => $linked)));
-  $expected = $linked ? '<a href="/compta/facture/card.php?facid=42">'.$invoiceText.'</a>' : '<div>'.$invoiceText.'</div>';
-  verify(strpos($resultHtml, $expected) !== false && strpos($resultHtml, 'INV-<42>') === false
-   && (strpos($resultHtml, 'facid=42') !== false) === $linked, 'Issue #65 localized and escaped invoice result '.$locale.(int) $linked);
- }
- foreach (file(__DIR__.'/../../langs/'.$locale.'/membersubscriptionmassaction.lang', FILE_IGNORE_NEW_LINES) as $entry) {
-  if ($entry !== '' && $entry[0] !== '#' && strpos($entry, '=') !== false) { list($k,$v)=explode('=', $entry, 2); $langs->tab_translate[$k]=$v; }
- }
- preg_match('/^Label=(.*)$/m', file_get_contents(DOL_DOCUMENT_ROOT.'/langs/'.$locale.'/main.lang'), $coreLabel);
- $langs->tab_translate['Label'] = trim($coreLabel[1]);
- verify($langs->transnoentities('Label') === ($locale === 'de_DE' ? 'Bezeichnung' : 'Label'), 'actual Core Label translation '.$locale);
- $langs->tab_translate['G2LegacySeven'] = '%s %s %s %s %s %s %s';
- // PHP 7.4 warns/returns false for missing sprintf arguments; PHP 8 throws.
- $legacyWarning = false; $legacyException = false; $legacyResult = null;
- set_error_handler(static function ($severity, $message, $file, $line) use (&$legacyWarning) {
-  if (strpos($message, 'sprintf') !== false) { $legacyWarning = true; return true; }
-  throw new ErrorException($message, 0, $severity, $file, $line);
- });
- try { $legacyResult = $langs->transnoentities('G2LegacySeven','1','2','3','4','5','6','7'); }
- catch (ArgumentCountError $e) { $legacyException = true; }
- finally { restore_error_handler(); }
- verify(PHP_VERSION_ID >= 80000 ? $legacyException : ($legacyWarning && $legacyResult !== '1 2 3 4 5 6 7'), 'V22 seven-parameter regression reproduces');
- foreach (array(false,true) as $invoiceSelected) {
-  $testui=$ui; $testui['phase']='preview'; $testui['options']['invoice']=$invoiceSelected;
-  $testui['rows'][1]=$display;
-  if (!$invoiceSelected) { unset($testui['rows'][1]['invoice']); }
-  $missing=$display; unset($missing['invoice']); $missing['thirdparty']=''; $missing['status']='error';$missing['errors']=array('SubscriptionBulkThirdPartyMissing');$missing['notices']=$missing['errors'];
-  $testui['rows'][13]=$missing;
-  $rendered=msmRenderPreview($testui,str_repeat('a',32));
-  verify(strpos($rendered,'name="start[1]"')!==false && strpos($rendered,'name="start[13]"')!==false,'V22 translated mixed preview renders '.$locale);
-  if ($invoiceSelected) {
-   foreach (array(dol_escape_htmltag(price($display['amount']).' '.$conf->currency), dol_escape_htmltag(dol_print_date(msmReadDate('2026-11-10'), 'day')), 'P-&lt;7&gt;', 'RECEP - &lt;Immediate &amp; safe&gt;', '19') as $expected) {
-    verify(strpos($rendered,$expected)!==false,'V22 translated invoice details retained '.$locale);
-   }
+// Use the same domain and module search path as Core, without bootstrapping Dolibarr.
+require_once __DIR__.'/../../core/modules/modMemberSubscriptionMassaction.class.php';
+$module = new modMemberSubscriptionMassaction(null);
+$customRoot = sys_get_temp_dir().'/msm-languages-'.bin2hex(random_bytes(8));
+mkdir($customRoot, 0700);
+$modulePath = $customRoot.'/membersubscriptionmassaction';
+$previousRoots = $conf->file->dol_document_root;
+$conf->file->dol_document_root['alt0'] = $customRoot;
+try {
+ verify(symlink(dirname(__DIR__, 2), $modulePath), 'isolated native module search path');
+ $coreLabels = array(
+  'en_US' => array('Label', 'Invoice', 'Third party', 'Contribution'),
+  'fr_FR' => array('Libellé', 'Facture', 'Tiers', 'Adhésion / cotisation'),
+  'de_DE' => array('Bezeichnung', 'Rechnung', 'Kunde', 'Mitgliedsbeitrag'),
+ );
+ foreach ($coreLabels as $locale => [$label, $invoiceLabel, $thirdPartyLabel, $subscriptionLabel]) {
+  $langs = new Translate('', $conf); $langs->setDefaultLang($locale);
+  $langs->loadLangs(array('main', 'members', 'bills', 'companies'));
+  $catalog = array();
+  foreach (file($modulePath.'/langs/'.$locale.'/membersubscriptionmassaction.lang', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $entry) {
+   if ($entry[0] !== '#') { [$key, $value] = explode('=', $entry, 2); $catalog[$key] = $value; }
   }
-  verify(strpos($rendered,'<script>')===false,'V22 translated renderer escapes hostile labels '.$locale);
-  verify(strpos($rendered, '>'.msmText('Label').' <input') !== false, 'preview uses Core Label '.$locale.(int) $invoiceSelected);
-  $testui['phase'] = 'confirm';
-  $confirmed = msmRenderBooking($testui, str_repeat('a',32));
-  verify(strpos($confirmed, '<th>'.msmText('Label').'</th>') !== false, 'confirmation uses Core Label '.$locale.(int) $invoiceSelected);
+  verify($module->getName() === $catalog['ModuleMemberSubscriptionMassactionName']
+   && $module->getDesc() === $langs->trans('MSMDescription')
+   && $langs->tab_translate['MSMDescription'] === $catalog['MSMDescription'], 'native module name and description '.$locale);
+  $withoutFallback = new Translate('', $conf); $withoutFallback->setDefaultLang($locale);
+  $withoutFallback->load('membersubscriptionmassaction@membersubscriptionmassaction', 2);
+  verify($withoutFallback->tab_translate === $catalog, 'native catalog loading without fallback '.$locale);
+  verify($langs->transnoentities('Label') === $label && $langs->transnoentities('Invoice') === $invoiceLabel
+   && $langs->transnoentities('ThirdParty') === $thirdPartyLabel
+   && $langs->transnoentities('Subscription') === $subscriptionLabel, 'native Core labels '.$locale);
+  $invoiceResult = $ui;
+  $invoiceResult['results'][1]['invoice'] = array('id' => 42, 'ref' => 'INV-<42>', 'customer_created' => false);
+  $invoiceText = $invoiceLabel.' INV-&lt;42&gt; (#42)';
+  foreach (array(true, false) as $linked) {
+   $resultHtml = msmRenderBooking($invoiceResult, str_repeat('a', 32), array(1 => array('invoice' => $linked)));
+   $expected = $linked ? '<a href="/compta/facture/card.php?facid=42">'.$invoiceText.'</a>' : '<div>'.$invoiceText.'</div>';
+   verify(strpos($resultHtml, $expected) !== false && strpos($resultHtml, 'INV-<42>') === false
+    && (strpos($resultHtml, 'facid=42') !== false) === $linked, 'Issue #65 localized and escaped invoice result '.$locale.(int) $linked);
+  }
+  $args = array('FIRST', 'SECOND', 'THIRD', 'FOURTH', 'FIFTH <&>');
+  verify(msmText('MSMInvoicePlanDetails', ...$args) === dol_escape_htmltag(vsprintf($catalog['MSMInvoicePlanDetails'], $args))
+   && strpos(msmText('MSMInvoicePlanDetails', ...$args), 'FIFTH &lt;&amp;&gt;') !== false,
+   'native five-argument interpolation and escaping '.$locale);
+  $dateStart = stamp('2026-11-10'); $dateEnd = stamp('2026-12-10');
+  verify(msmDescription('{Member type} | {Start date} | {End date} | {Other}', 'Équipe', $dateStart, $dateEnd)
+   === implode(' | ', array('Équipe', dol_print_date($dateStart, 'day'), dol_print_date($dateEnd, 'day'), '{Other}')),
+   'localized dates and literal description tokens '.$locale);
+  $langs->tab_translate['G2LegacySeven'] = '%s %s %s %s %s %s %s';
+  // PHP 7.4 warns/returns false for missing sprintf arguments; PHP 8 throws.
+  $legacyWarning = false; $legacyException = false; $legacyResult = null;
+  set_error_handler(static function ($severity, $message, $file, $line) use (&$legacyWarning) {
+   if (strpos($message, 'sprintf') !== false) { $legacyWarning = true; return true; }
+   throw new ErrorException($message, 0, $severity, $file, $line);
+  });
+  try { $legacyResult = $langs->transnoentities('G2LegacySeven','1','2','3','4','5','6','7'); }
+  catch (ArgumentCountError $e) { $legacyException = true; }
+  finally { restore_error_handler(); }
+  verify(PHP_VERSION_ID >= 80000 ? $legacyException : ($legacyWarning && $legacyResult !== '1 2 3 4 5 6 7'), 'V22 seven-parameter regression reproduces');
+  foreach (array(false,true) as $invoiceSelected) {
+   $testui=$ui; $testui['phase']='preview'; $testui['options']['invoice']=$invoiceSelected;
+   $testui['rows'][1]=$display;
+   if (!$invoiceSelected) { unset($testui['rows'][1]['invoice']); }
+   $missing=$display; unset($missing['invoice']); $missing['thirdparty']=''; $missing['status']='error';$missing['errors']=array('SubscriptionBulkThirdPartyMissing');$missing['notices']=$missing['errors'];
+   $testui['rows'][13]=$missing;
+   $rendered=msmRenderPreview($testui,str_repeat('a',32));
+   verify(strpos($rendered,'name="start[1]"')!==false && strpos($rendered,'name="start[13]"')!==false,'V22 translated mixed preview renders '.$locale);
+   if ($invoiceSelected) {
+    foreach (array(dol_escape_htmltag(price($display['amount']).' '.$conf->currency), dol_escape_htmltag(dol_print_date(msmReadDate('2026-11-10'), 'day')), 'P-&lt;7&gt;', 'RECEP - &lt;Immediate &amp; safe&gt;', '19') as $expected) {
+     verify(strpos($rendered,$expected)!==false,'V22 translated invoice details retained '.$locale);
+    }
+   }
+   verify(strpos($rendered,'<script>')===false,'V22 translated renderer escapes hostile labels '.$locale);
+   verify(strpos($rendered, '>'.msmText('Label').' <input') !== false, 'preview uses Core Label '.$locale.(int) $invoiceSelected);
+   $testui['phase'] = 'confirm';
+   $confirmed = msmRenderBooking($testui, str_repeat('a',32));
+   verify(strpos($confirmed, '<th>'.msmText('Label').'</th>') !== false, 'confirmation uses Core Label '.$locale.(int) $invoiceSelected);
 
+  }
+  $pending = $ui;
+  $pending['phase'] = 'processing';
+  $pendingHtml = msmRenderBooking($pending, str_repeat('a', 32));
+  verify(strpos($pendingHtml, msmText('MSMInterrupted')) !== false && strpos($pendingHtml, 'value="book"') === false,
+   'localized processing notice without replay '.$locale);
+  $unknownHtml = msmRenderBooking($unknownUi, str_repeat('a', 32));
+  verify(strpos($unknownHtml, msmText('MSMTransactionUnknown')) !== false
+   && strpos($unknownHtml, msmText('MSMRollbackUnconfirmed')) !== false && strpos($unknownHtml, '&lt;commit&gt;') !== false,
+   'localized uncertain transaction and rollback '.$locale);
+  $stopped = $ui;
+  $stopped['rows'][2] = $display;
+  $stopped['results'][1]['completion'] = 'nonterminal_acknowledged';
+  $stopped['results'][1]['mail'] = 'unknown';
+  $stopped['results'][1]['attachment_status'] = 'unknown';
+  $stopped['results'][2] = array('status' => 'not_processed', 'message' => 'MSMBatchStopped');
+  $stopped['batch_stop'] = $stopped['checkpoint_failed'] = true;
+  $resultHtml = msmRenderBooking($stopped, str_repeat('a', 32));
+  foreach (array('MSMBooked', 'MSMCompletion_nonterminal_acknowledged', 'MSMMail_unknown', 'MSMAttachment_unknown',
+    'MSMStatus_not_processed', 'MSMTerminalBatchStop', 'MSMSessionFailure') as $message) {
+   verify(strpos($resultHtml, msmText($message)) !== false, 'localized result '.$locale.' '.$message);
+  }
+  verify(strpos($resultHtml, '<script>') === false && strpos($resultHtml, 'value="book"') === false, 'localized STOP escapes values and offers no replay '.$locale);
  }
+} finally {
+ $conf->file->dol_document_root = $previousRoots;
+ if (is_link($modulePath)) { unlink($modulePath); }
+ rmdir($customRoot);
 }
 // FS4-01: actual V22 classification rules, invoice off/on, both renderers and mixed rows.
 foreach (array(0, 1) as $disabled) {

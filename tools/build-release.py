@@ -58,6 +58,7 @@ RELEASE_FILES = (
     "js/subscription.js",
     "langs/de_DE/membersubscriptionmassaction.lang",
     "langs/en_US/membersubscriptionmassaction.lang",
+    "langs/fr_FR/membersubscriptionmassaction.lang",
     "lib/batch.lib.php",
     "lib/booking.lib.php",
     "lib/booking_renderer.lib.php",

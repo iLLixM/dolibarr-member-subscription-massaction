@@ -2,24 +2,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 MSMAction=Create member subscriptions (bulk)
 MSMBack=Back to the member list
-MSMCancel=Cancel and return to the member list
 MSMCounts=%s selected · %s eligible · %s invalid · %s with warnings · non-binding eligible total: %s
 MSMDescription=Member subscription preview, confirmation and booking.
 MSMDetails=Details and description
-MSMDevelopmentStatus=Member subscription preview, confirmation and booking.
 MSMInvalidForm=Invalid or outdated form. Review the current preview and submit again.
 MSMInvalidRun=This selection is unavailable or expired. Start again from the member list.
 MSMInvalidSelection=Select distinct positive member IDs within the mass-action limit.
-MSMMemberId=Member ID
 MSMOptions=Preview options
 MSMPlanInvoice=Invoice creation
 MSMPlanMail=Send confirmation email
 MSMPlanThirdParty=Automatically create missing third party
 MSMPreviewNotice=Preview only. Review contribution details, invoice settings and third-party options before proceeding to booking confirmation.
 MSMProductUnavailable=The configured membership product or service is unavailable or inaccessible.
-MSMSelectedCount=Selected members: %s
 MSMSelectionUnavailable=The selection is invalid or contains unavailable members. Select accessible members within the mass-action limit.
-MSMTechnicalNotice=Preview is read-only. Booking requires separate confirmation.
 MSMTitle=Bulk member subscriptions — preview
 ModuleMemberSubscriptionMassactionName=Member subscription massaction
 SubscriptionBulkAmountMissing=No valid non-negative contribution amount is available from the membership type or latest subscription.
@@ -51,7 +46,6 @@ SubscriptionBulkThirdPartyMissing=Invoice creation requires an accessible linked
 SubscriptionBulkThirdPartyPlanned=Third-party creation planned; nothing has been created.
 MSMThirdPartyInaccessible=The member has a linked third party, but it is not accessible in the current entity and permission context.
 SubscriptionBulkWarning=Warning — review required
-MSMLaterPhase=Available in a later phase
 MSMOneDay=One-day default: the subscription ends on the following day. Actual end to be saved (including manual adjustments): %s.
 MSMReviewBooking=Review booking confirmation
 MSMBook=Book confirmed subscriptions now
@@ -74,6 +68,7 @@ MSMTransactionUnknown=Transaction outcome uncertain. Processing stopped; check d
 MSMTransactionUnsupported=Booking requires the supported MySQL/MariaDB driver and InnoDB tables. MySQL also requires REPEATABLE READ for the actual transaction.
 MSMUnsupportedAction=The requested invoice or third-party action is not available for the confirmed state.
 MSMInterrupted=Processing is running or was interrupted. Pending results are uncertain; no automatic retry or mail resend.
+MSMSessionFailure=The session state could not be reliably saved or verified. Processing stopped. Check the operations already performed before any new attempt. No automatic retry or mail resend.
 MSMBatchStopped=Not processed because the batch was stopped.
 MSMNotConfirmed=Not eligible or overlap not confirmed.
 MSMBatchLimit=The selection exceeds the current bulk limit.
@@ -114,7 +109,6 @@ MSMInvoiceFailed=Invoice processing failed. Inspect the rollback status before a
 MSMInvoiceUnavailable=Invoice creation is unavailable with the current modules or permissions.
 MSMInvoiceMailPdfRequired=The verified invoice PDF is mandatory for the selected standard confirmation email.
 MSMInvoicePlanDetails=Invoice amount: %s · issue date: %s · VAT: %s · product/service: %s · payment terms: %s
-MSMInvoicePlanModels=Number model: %s · PDF model: %s
 MSMInvoiceProductNone=No product/service configured
 MSMThirdPartyContactMayBeCreated=Depending on Dolibarr configuration, creating the third party may also create a contact.
 MSMInvoiceTotals=Invoices: %s validated · %s third parties created · %s PDFs verified · %s PDF warnings
@@ -136,7 +130,7 @@ MSMDatabaseObservationUnavailable=The database transaction state cannot be safel
 MSMDatabaseBootstrapUnavailable=A real InnoDB member row is required to verify database readiness. No data was created.
 MSMBatchLimitDetail=You selected %s members. The current maximum is %s per bulk run. Return to the member list and select fewer members.
 
-// CF-01 profile selection and readiness
+# CF-01 profile selection and readiness
 MSMProfileSetup=Transaction profile
 MSMProfileSetupHelp=Select a database profile explicitly for this entity. Core-Guarded requires a supported local file-session checkpoint and Core file logging. Enhanced MySQL requires Performance Schema readiness. Saving invalidates previous confirmations. No automatic fallback.
 MSMProfileSelect=Select a profile
@@ -178,7 +172,6 @@ MSMCompletion_nonterminal_acknowledged=Acknowledged nonterminal Core completion;
 MSMCompletion_terminal_acknowledged=Acknowledged terminal Core completion; no further booking, PDF or mail work.
 MSMCompletion_unknown=Transaction completion uncertain; STOP without further effects.
 
-MSMCoreFinanceUnqualified=CoreGuarded finance is not qualified for this Dolibarr version, enabled trigger configuration or provisional invoice file path. Processing stopped; review the configuration.
 MSMDebugBarDatabaseUnsupported=Massaction cannot safely use this DebugBar database connection. Disable DebugBar and open the page again.
 
 MSMBatchSetup=Batch processing
