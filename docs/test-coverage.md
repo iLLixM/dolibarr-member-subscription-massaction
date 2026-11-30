@@ -429,7 +429,11 @@ strict submitted-value parsing. The existing `traceable-db.php` suite checks
 the production admin SAVE and both setup actions with pinned Dolibarr Core and
 native mysqli against a scripted local peer. DE/EN rendering uses the module
 translation catalogs. The peer verifies statement scope and models save and
-readback outcomes. Live administrative save/readback/restore: **NOT EXECUTED**.
+readback outcomes. Live administrative save/readback/restore was **NOT
+EXECUTED** in the original implementation qualification. The later A case
+completed the ordinary authenticated SAVE, empty reset and exact restoration
+under D71-03. Its source-bound result and scope are in the
+[Issue #75 evidence record](evidence/issue-75-release-preparation.md).
 
 Configuration changes apply to subsequent requests through Dolibarr's normal
 configuration loading. Deployment-level environment overrides retain their
@@ -688,3 +692,12 @@ catalogs against committed blobs. One Standard job builds the committed ZIP
 twice and compares its bytes. This qualification covers synthetic rendering
 and packaging. Live UI verification and independent native-speaker review
 remain unperformed.
+
+
+## Issue #75 release preparation
+
+The [bounded qualification record](evidence/issue-75-release-preparation.md)
+adds one real administrative persistence case (D71-03) and one real
+stored/effective `-1` invoice case (D69-04) on the exact development package
+in local A. Earlier synthetic and historical unexecuted findings retain their
+original scope. Final exact-release-package qualification remains separate.
