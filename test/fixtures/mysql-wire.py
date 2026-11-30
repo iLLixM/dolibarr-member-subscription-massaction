@@ -65,6 +65,7 @@ class Peer(socketserver.StreamRequestHandler):
         self.profile = None
         self.batch = {0: "47"}
         self.batch_fault = ""
+        self.check_mode = ""
         self.save = self.release = 0
         while True:
             command = self.receive()
@@ -81,9 +82,10 @@ class Peer(socketserver.StreamRequestHandler):
                 log.write(f"{self.thread} {sql}\n")
             schema_column = ", DATABASE() AS msm_schema"
             response = self.query(sql.removesuffix(schema_column))
-            if sql.endswith(schema_column):
+            if sql.endswith(schema_column) and isinstance(response, tuple):
                 columns, row = response
-                response = (*columns, "msm_schema"), (*row, self.schema)
+                schema = "other" if self.check_mode == "sample-schema" and "PS_CURRENT_THREAD_ID" in sql else self.schema
+                response = (*columns, "msm_schema"), (*row, schema) if row is not None else None
             if response is None:
                 affected = getattr(self, "batch_affected", 1) if "ON DUPLICATE KEY UPDATE" in sql else 1
                 self.packet(b"\0" + bytes([affected]) + ok[2:] if sql.startswith("INSERT INTO llx_const") else ok, 1)
@@ -95,7 +97,17 @@ class Peer(socketserver.StreamRequestHandler):
                 self.rows(*response)
 
     def query(self, sql):
-        if sql.startswith("TEST BATCH "):
+        if sql.startswith("TEST CHECK "):
+            self.check_mode = sql[11:]
+            if self.check_mode.startswith("maria"):
+                self.mode = "mariadb"
+            if self.check_mode in ("both", "mismatch", "logger", "session", "non-rr", "active", "sample-cid", "sample-schema", "sample-ac", "wrong-event", "bad-event"):
+                self.state = "COMMITTED"
+            if self.check_mode == "mismatch":
+                self.profile = json.dumps({"version": 1, "family": "mysql", "profile": "CoreGuarded", "nonce": "a" * 32})
+            if self.check_mode == "invalid-profile":
+                self.profile = "<unsafe-profile-data>"
+        elif sql.startswith("TEST BATCH "):
             self.batch_fault = sql[11:]
         elif sql == "TEST SCHEMA MISMATCH":
             self.schema = "other"
@@ -106,9 +118,22 @@ class Peer(socketserver.StreamRequestHandler):
             self.lose_ack = sql == "TEST LOSE ACK"
         elif sql == "SELECT VERSION() AS version, @@version_comment AS version_comment, CONNECTION_ID() AS connection_id":
             mysql = self.mode == "mysql"
-            return ("version", "version_comment", "connection_id"), (
-                "8.4.13" if mysql else "10.11.19-MariaDB",
-                "MySQL Community Server - GPL" if mysql else "Debian", self.thread)
+            version = "8.4.13" if mysql else "10.11.19-MariaDB"
+            version = {"mysql-old": "8.0.44", "maria-old": "10.6.5-MariaDB", "maria": "5.5.5-10.11.19-MariaDB"}.get(self.check_mode, version)
+            comment = "MySQL Community Server - GPL" if mysql else "Debian"
+            if self.check_mode == "unknown-family":
+                comment = "private synthetic fork"
+            return ("version", "version_comment", "connection_id"), (version, comment, self.thread)
+        elif sql.startswith("SELECT CONNECTION_ID() AS cid, DATABASE() AS msm_schema, @@autocommit AS ac"):
+            ac = 0 if self.check_mode == "autocommit" else 1
+            if self.mode == "mariadb":
+                assert sql.endswith(", @@in_transaction AS active")
+                active = {"maria-active": 1, "maria-unavailable": None}.get(self.check_mode, 0)
+                return ("cid", "msm_schema", "ac", "active"), (self.thread, self.schema, ac, active)
+            assert sql.endswith(", @@performance_schema AS ps, @@session.transaction_isolation AS isolation")
+            ps = 0 if self.check_mode in ("off", "neither") else 1
+            isolation = "READ-COMMITTED" if self.check_mode in ("non-rr", "non-rr-denied", "active") else "REPEATABLE-READ"
+            return ("cid", "msm_schema", "ac", "ps", "isolation"), (self.thread, self.schema, ac, ps, isolation)
         elif sql == "SELECT CONNECTION_ID() AS cid, @@SESSION.autocommit AS ac, @@SESSION.completion_type AS completion":
             return ("cid", "ac", "completion"), (self.thread, 1, self.completion)
         elif sql == "SELECT @@SESSION.completion_type AS completion":
@@ -129,6 +154,8 @@ class Peer(socketserver.StreamRequestHandler):
         elif sql == "SELECT @@autocommit AS enabled":
             return ("enabled",), (1,)
         elif sql == "SELECT value AS value FROM llx_const WHERE name = 'MEMBERSUBSCRIPTIONMASSACTION_TRANSACTION_PROFILE' AND entity = 1":
+            if self.check_mode == "unreadable-profile":
+                return 1142
             return ("value",), (self.profile,) if self.profile is not None else None
         elif sql.startswith("SELECT DATABASE() AS msm_schema, @@autocommit AS enabled"):
             expected = "SELECT DATABASE() AS msm_schema, @@autocommit AS enabled"
@@ -175,14 +202,23 @@ class Peer(socketserver.StreamRequestHandler):
         elif sql == "SELECT @@in_transaction AS active":
             return ("active",), (int(self.active),)
         elif sql == "SELECT CONNECTION_ID() AS cid, PS_CURRENT_THREAD_ID() AS tid, @@server_uuid AS uuid, @@autocommit AS ac, @@performance_schema AS ps":
-            return ("cid", "tid", "uuid", "ac", "ps"), (self.thread, 81, "synthetic", 1, 1)
+            cid = self.thread + 1 if self.check_mode == "sample-cid" else self.thread
+            ac = 0 if self.check_mode == "sample-ac" else 1
+            return ("cid", "tid", "uuid", "ac", "ps"), (cid, 81, "synthetic", ac, 1)
         elif sql == ("SELECT THREAD_ID, EVENT_ID, STATE, END_EVENT_ID, NUMBER_OF_SAVEPOINTS, NUMBER_OF_RELEASE_SAVEPOINT, "
                      "ISOLATION_LEVEL FROM performance_schema.events_transactions_current WHERE THREAD_ID = PS_CURRENT_THREAD_ID()"):
+            if self.check_mode in ("denied", "non-rr-denied"):
+                return 1142
+            tid = 82 if self.check_mode == "wrong-event" else 81
+            isolation = None if self.check_mode in ("bad-event", "active") else "REPEATABLE READ"
+            state = "ACTIVE" if self.check_mode == "active" else self.state
+            ended = None if self.active or state == "ACTIVE" else self.event + 1
             return ("THREAD_ID", "EVENT_ID", "STATE", "END_EVENT_ID", "NUMBER_OF_SAVEPOINTS", "NUMBER_OF_RELEASE_SAVEPOINT",
-                    "ISOLATION_LEVEL"), (81, self.event, self.state, None if self.active else self.event + 1,
-                                         self.save, self.release, "REPEATABLE READ") if self.state else None
-        elif re.fullmatch(r"SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE\(\) AND TABLE_NAME = '(llx_adherent|llx_const|test_[a-z_]+)'", sql):
-            return ("engine",), ("MyISAM" if self.batch_fault == "ENGINE" else "InnoDB",)
+                    "ISOLATION_LEVEL"), (tid, self.event, state, ended, self.save, self.release, isolation) if state else None
+        elif re.fullmatch(r"SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE\(\) AND TABLE_NAME = '(llx_adherent|llx_adherent_type|llx_subscription|llx_const|test_[a-z_]+)'", sql):
+            if self.check_mode == "engine-unavailable":
+                return ("engine",), None
+            return ("engine",), ("MyISAM" if self.batch_fault == "ENGINE" or self.check_mode == "engine-invalid" else "InnoDB",)
         elif sql in ("SELECT rowid FROM llx_adherent ORDER BY rowid LIMIT 1", "SELECT rowid FROM test_adherent ORDER BY rowid LIMIT 1"):
             self.event += 1
             self.state = "COMMITTED"

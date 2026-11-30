@@ -22,6 +22,7 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 	private $handle;
 	private $connectionId;
 	private $family;
+	private $serverVersion;
 	private $isolation;
 	private $connection;
 	private $token;
@@ -92,10 +93,55 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 		if (stripos($version, 'MariaDB') !== false && stripos($comment, 'MySQL') === false) { $family = 'mariadb'; }
 		elseif (preg_match('/^[0-9]+\.[0-9]+\.[0-9]+(?:-(?:commercial|debug|log))?$/D', $version) && preg_match('/^MySQL (?:Community|Enterprise) Server\b/', $comment)) { $family = 'mysql'; }
 		else { throw new RuntimeException('MSMDatabaseUnsupported'); }
-		$this->handle = $handle; $this->connectionId = $id; $this->family = $family;
+		$this->handle = $handle; $this->connectionId = $id; $this->family = $family; $this->serverVersion = $version;
 	}
 	/** Server-family discovery only; no physical transaction readiness/probe. */
 	public function family() { $this->identify(); return $this->family; }
+	/** Numeric version from the existing family observation, only for setup guidance. */
+	public function observedVersion()
+	{
+		$this->identify();
+		$version = $this->serverVersion;
+		if ($this->family === 'mariadb' && strpos($version, '5.5.5-') === 0) { $version = substr($version, 6); }
+		return preg_match('/^([0-9]+\.[0-9]+\.[0-9]+)(?=[.-]|$)/', $version, $match) ? $match[1] : null;
+	}
+	private function requireAdvisoryConnection($row)
+	{
+		$this->requireContext();
+		if (isset($row->msm_schema) && $row->msm_schema !== $this->db->database_name) {
+			throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+		}
+		if (isset($row->cid) && self::decimal($row->cid) !== $this->connectionId) {
+			throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+		}
+		if (!isset($row->msm_schema, $row->cid)) { throw new RuntimeException('MSMDatabaseObservationUnavailable'); }
+		if ($this->context !== null) { $this->context->requireDatabase($row); }
+	}
+	/** Administrative scalars only. This does not establish transaction ownership or readiness. */
+	public function advisorySession()
+	{
+		$this->identify();
+		$mysql = $this->family === 'mysql';
+		$row = $this->one('SELECT CONNECTION_ID() AS cid, DATABASE() AS msm_schema, @@autocommit AS ac'
+			.($mysql ? ', @@performance_schema AS ps, @@session.transaction_isolation AS isolation' : ', @@in_transaction AS active'));
+		$this->requireAdvisoryConnection($row);
+		return array('autocommit' => $row->ac ?? null, 'maria_active' => $row->active ?? null,
+			'performance_schema' => $row->ps ?? null, 'session_isolation' => $row->isolation ?? null);
+	}
+	/** Coarse setup observation on a disposable observer. No readiness or ownership grant. */
+	public function advisoryMysqlEvent()
+	{
+		try {
+			if ($this->family() !== 'mysql') { return 'unavailable'; }
+			$sample = $this->snapshot(true);
+			return in_array($sample['raw'], array('COMMITTED', 'ROLLED BACK'), true) ? 'ended' : $sample['raw'];
+		} catch (MsmDatabaseContextChanged $e) {
+			throw $e;
+		} catch (Throwable $e) {
+			if ($e->getMessage() === 'MSMTransactionUnknown') { throw new MsmDatabaseContextChanged('MSMTransactionUnknown'); }
+			return 'unavailable';
+		}
+	}
 	private function result($state, $fresh, $reason = '')
 	{
 		return array('state' => $state, 'fresh' => $fresh, 'owned' => $this->owning && !$this->uncertain,
@@ -122,11 +168,18 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 		return $this->unknown($reason); // Never expose raw SQL, native errors or credentials.
 	}
 	/** Query only this connection; missing/partial data is never interpreted as idle. */
-	private function snapshot()
+	private function snapshot($advisory = false)
 	{
 		$this->identify();
-		$m = $this->one('SELECT CONNECTION_ID() AS cid, PS_CURRENT_THREAD_ID() AS tid, @@server_uuid AS uuid, @@autocommit AS ac, @@performance_schema AS ps'.($this->context ? $this->context->databaseColumn() : ''));
-		if ($this->context !== null) { $this->context->requireDatabase($m); }
+		$schema = $advisory ? ', DATABASE() AS msm_schema' : ($this->context ? $this->context->databaseColumn() : '');
+		$m = $this->one('SELECT CONNECTION_ID() AS cid, PS_CURRENT_THREAD_ID() AS tid, @@server_uuid AS uuid, @@autocommit AS ac, @@performance_schema AS ps'.$schema);
+		if ($advisory) {
+			$this->requireAdvisoryConnection($m);
+			if ((string) ($m->ac ?? '') === '0' || (string) ($m->ps ?? '') === '0') {
+				throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+			}
+			if ((string) ($m->ac ?? '') !== '1') { throw new RuntimeException('MSMDatabaseObservationUnavailable'); }
+		} elseif ($this->context !== null) { $this->context->requireDatabase($m); }
 		if (!$m || self::decimal($m->cid ?? null) !== $this->connectionId || self::decimal($m->ps ?? null) !== '1' || empty($m->uuid)) { throw new RuntimeException('MSMDatabaseObservationUnavailable'); }
 		$key = array((string) $m->uuid, self::decimal($m->cid), self::decimal($m->tid ?? null));
 		if ($this->connection !== null && $this->connection !== $key) { throw new RuntimeException('MSMTransactionUnknown'); }
@@ -135,6 +188,13 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 		$this->requireContext(); // A context change during the final event read cannot authorize another effect.
 		$s = array('event' => null, 'raw' => 'missing', 'autocommit' => self::decimal($m->ac ?? null));
 		if (!$r) { return $s; }
+		if ($advisory) {
+			// An explicitly active event stops guidance even if other event fields are incomplete.
+			if (($r->STATE ?? null) === 'ACTIVE') { $s['raw'] = 'active'; return $s; }
+			if (isset($r->THREAD_ID) && self::decimal($r->THREAD_ID) !== $key[2]) {
+				throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+			}
+		}
 		foreach (array('THREAD_ID', 'EVENT_ID', 'STATE', 'END_EVENT_ID', 'NUMBER_OF_SAVEPOINTS', 'NUMBER_OF_RELEASE_SAVEPOINT', 'ISOLATION_LEVEL') as $field) {
 			if (!property_exists($r, $field)) { throw new RuntimeException('MSMDatabaseObservationUnavailable'); }
 		}
@@ -155,13 +215,16 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 		return self::decimal($r->active) === '1';
 	}
 	/** Keep engine policy local to the backend; no SQL or native handle in services. */
-	public function requireTransactionalTables(array $tables)
+	public function requireTransactionalTables(array $tables, $advisory = false)
 	{
 		$this->identify();
 		foreach ($tables as $table) {
 			$name = $this->db->prefix().$table;
 			if (!preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $name)) { throw new RuntimeException('MSMTransactionUnsupported'); }
 			$r = $this->one("SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '".$this->db->escape($name)."'");
+			if ($advisory && (!is_string($r->engine ?? null) || $r->engine === '')) {
+				throw new RuntimeException('MSMDatabaseObservationUnavailable');
+			}
 			if (!$r || strtoupper((string) $r->engine) !== 'INNODB') { throw new RuntimeException('MSMTransactionUnsupported'); }
 		}
 	}

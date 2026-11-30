@@ -20,13 +20,20 @@ if (empty($user->admin) || !empty($user->socid) || !isModEnabled('membersubscrip
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, array('GET', 'POST'), true)) { http_response_code(405); header('Allow: GET, POST'); exit; }
 $error = ''; $saved = false; $current = null;
+$check = $method === 'POST' && ($_POST['action'] ?? null) === 'check';
+$checkError = '';
+$diagnostic = null;
 $saveBatch = $method === 'POST' && ($_POST['action'] ?? null) === 'save_batch';
 $batchMessage = $saveBatch ? 'MSMBatchSetupUnavailable' : '';
 $batchSaved = false;
 try {
+	if ($check) { msmValidateProfileCheck($_POST, $_SESSION, $user, $method, $conf->entity ?? null); }
 	$databaseContext = new MsmDatabaseContext($db);
 	$moduleDb = $databaseContext->driver();
-	if ($saveBatch) {
+	if ($check) {
+		$diagnostic = msmAssessTransactionProfiles($databaseContext, (int) $conf->entity);
+		$current = $diagnostic['current'];
+	} elseif ($saveBatch) {
 		try {
 			msmConfigureBatchLimit($_POST, $_SESSION, $user, $method, $databaseContext);
 			$batchMessage = 'MSMBatchSetupSaved';
@@ -36,11 +43,18 @@ try {
 				'MSMBatchSetupInvalidInput', 'MSMBatchSetupUnconfirmed'), true)) { $batchMessage = $e->getMessage(); }
 		}
 	}
-	$profiles = new MsmTransactionProfile($moduleDb, new MsmDatabaseState($moduleDb, $databaseContext), (int) $conf->entity);
-	if ($method === 'POST' && !$saveBatch) { $profiles->configure($_POST, $_SESSION, $user, $method); $saved = true; }
-	$current = $profiles->current();
+	if (!$check) {
+		$profiles = new MsmTransactionProfile($moduleDb, new MsmDatabaseState($moduleDb, $databaseContext), (int) $conf->entity);
+		if ($method === 'POST' && !$saveBatch) { $profiles->configure($_POST, $_SESSION, $user, $method); $saved = true; }
+		$current = $profiles->current();
+	}
 } catch (Throwable $e) {
-	$error = msmProfileError($e->getMessage()) || in_array($e->getMessage(), array('MSMInvalidForm', 'NotEnoughPermissions', 'MSMDatabaseUnsupported'), true) ? $e->getMessage() : 'MSMProfileUnavailable';
+	if ($check) {
+		$checkError = in_array($e->getMessage(), array('MSMInvalidForm', 'NotEnoughPermissions', 'MSMDebugBarDatabaseUnsupported', 'MSMDatabaseUnsupported'), true)
+			? $e->getMessage() : 'MSMProfileCheckCommonUnavailable';
+	} else {
+		$error = msmProfileError($e->getMessage()) || in_array($e->getMessage(), array('MSMInvalidForm', 'NotEnoughPermissions', 'MSMDatabaseUnsupported'), true) ? $e->getMessage() : 'MSMProfileUnavailable';
+	}
 }
 header('Cache-Control: no-store');
 llxHeader('', $langs->trans('MSMProfileSetup'));
@@ -58,6 +72,39 @@ if ($current !== null) {
 	}
 	print '</select></label> <button class="button" name="action" value="save">'.msmText('Save').'</button></form>';
 }
+print load_fiche_titre($langs->trans('MSMProfileCheckTitle'));
+print '<form method="post"><input type="hidden" name="token" value="'.dol_escape_htmltag(newToken()).'">';
+print '<button type="submit" class="button" name="action" value="check">'.msmText('MSMProfileCheckAction').'</button></form>';
+if ($checkError) { print '<p class="error">'.msmText($checkError).'</p>'; }
+if ($diagnostic !== null) {
+	$families = array('mysql' => 'Oracle MySQL', 'mariadb' => 'MariaDB');
+	$database = trim(($families[$diagnostic['family']] ?? '').' '.($diagnostic['version'] ?? ''));
+	print '<table class="noborder centpercent"><tr class="liste_titre"><th>'.msmText('Parameter').'</th><th>'.msmText('Value').'</th></tr>';
+	print '<tr class="oddeven"><td>'.msmText('MSMProfileCheckDatabase').'</td><td>'
+		.($database === '' ? msmText('MSMProfileCheckUnverified') : dol_escape_htmltag($database)).' (mysqli)</td></tr>';
+	print '<tr class="oddeven"><td>'.msmText('MSMProfileCheckCommon').'</td><td>'.msmText('MSMProfileCheck'.$diagnostic['common'])
+		.'<br>'.msmText($diagnostic['hint']).'</td></tr>';
+	foreach ($diagnostic['profiles'] as $profile => $assessment) {
+		print '<tr class="oddeven"><td>'.msmText('MSMProfile'.$profile).'</td><td>'.msmText('MSMProfileCheck'.array_shift($assessment));
+		foreach ($assessment as $hint) { print '<br>'.msmText($hint); }
+		print '</td></tr>';
+	}
+	$configured = 'MSMProfileCheckUnverified';
+	if ($current !== null) {
+		$configured = !$current['configured'] ? 'MSMProfileCheckNotConfigured'
+			: ($current['profile'] ? 'MSMProfile'.$current['profile'] : 'MSMProfileInvalid');
+	}
+	$recommended = $diagnostic['recommended'];
+	print '<tr class="oddeven"><td>'.msmText('MSMProfileCheckConfigured').'</td><td>'.msmText($configured).'</td></tr>';
+	print '<tr class="oddeven"><td>'.msmText('MSMProfileCheckRecommendation').'</td><td>'
+		.msmText($recommended ? 'MSMProfile'.$recommended : 'MSMProfileCheckNoRecommendation').'</td></tr></table>';
+	if ($recommended && $current !== null && $current['configured'] && $current['profile'] && $current['profile'] !== $recommended) {
+		print '<p>'.msmText('MSMProfileCheckMismatch').'</p>';
+	}
+	if ($diagnostic['family'] === 'mysql') { print '<p>'.msmText('MSMProfileCheckOracleBoundary').'</p>'; }
+	print '<p>'.msmText('MSMProfileCheckLimits').'</p>';
+}
+
 $limits = msmBatchLimits();
 print load_fiche_titre($langs->trans('MSMBatchSetup'));
 if ($batchMessage) { print '<div class="'.($batchSaved ? 'ok' : 'error').'">'.msmText($batchMessage).'</div>'; }
@@ -89,7 +136,7 @@ print '</td></tr><tr class="oddeven"><td>'.msmText('MSMBatchSetupEffective').'</
 print '<p>'.msmText('MSMBatchSetupCapacity').'</p>';
 print '<button type="submit" class="button" name="action" value="save_batch">'.msmText('Save').'</button></form>';
 
-llxFooter(); if (isset($databaseContext)) {
+llxFooter(); if (!$check && isset($databaseContext)) {
 	try { $databaseContext->requireCurrent(); $db->close(); }
 	catch (MsmDatabaseContextChanged $ignored) {} // Never close a replacement handler.
 }
