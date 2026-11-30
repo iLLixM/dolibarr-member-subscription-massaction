@@ -17,12 +17,18 @@ import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, unquote, urlsplit
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("release_workflow", ROOT / "tools/release.py")
-release = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = release
-spec.loader.exec_module(release)
+def load_helper(root, name):
+    spec = importlib.util.spec_from_file_location(name, root / "tools/release.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+release = load_helper(ROOT, "release_workflow")
 
 CI = {"id": 41, "attempt": 2}
 PREPARATION = {"id": 99, "attempt": 1}
@@ -38,6 +44,12 @@ class Remote(release.GitHub):
         self.jobs = [self.job(name, index, CI) for index, name in enumerate(names, 1)]
         self.runs = [self.run(CI, release.CI, 10, "push", 11)]
         self.preparation_job = self.job("Prepare and verify draft", 50, PREPARATION)
+        self.preparation_job["steps"] = [
+            {"name": release.PERSIST_STEP, "status": "completed", "conclusion": "success"},
+            {"name": release.READY_STEP, "status": "completed", "conclusion": "success"},
+        ]
+        self.artifacts = []
+        self.archives = {}
         self.releases = []
         self.tags = {}
         self.uploads = {}
@@ -45,7 +57,7 @@ class Remote(release.GitHub):
         self.failure = None
 
     def run(self, reference, path, workflow, event, number):
-        repository = {"full_name": release.REPOSITORY}
+        repository = {"full_name": release.REPOSITORY, "id": 234}
         return dict(id=reference["id"], run_attempt=reference["attempt"], path=path, workflow_id=workflow,
                     event=event, head_branch="main", head_sha=self.source, repository=repository,
                     head_repository=repository, run_number=number, status="completed", conclusion="success")
@@ -59,6 +71,22 @@ class Remote(release.GitHub):
         page_number = int(parse_qs(url.query)["page"][0])
         result = rows[(page_number - 1) * 100:page_number * 100]
         return {"total_count": len(rows), key: result} if key else result
+
+    def persist(self, record_bytes, extra_files=()):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr(release.RECORD, record_bytes)
+            for name in extra_files:
+                archive.writestr(name, b"unexpected")
+        zipped = data.getvalue()
+        artifact = {
+            "id": 71, "name": "verified-release-preparation-attempt-1", "expired": False,
+            "size_in_bytes": len(zipped), "digest": "sha256:" + release.builder.sha256(zipped),
+            "workflow_run": {"id": PREPARATION["id"], "repository_id": 234, "head_repository_id": 234,
+                             "head_branch": "main", "head_sha": self.source},
+        }
+        self.artifacts = [artifact]
+        self.archives[artifact["id"]] = zipped
 
     def request(self, path, *, data=None, upload=False, binary_size=None, allow_missing=False):
         url = urlsplit(path)
@@ -104,9 +132,13 @@ class Remote(release.GitHub):
             return self.page([self.preparation_job], url, "jobs")
         if endpoint == "/releases":
             return self.page(self.releases, url)
-        if endpoint == f"/releases/{RELEASE_ID}":
-            return copy.deepcopy(self.releases[0])
-        if endpoint == f"/releases/{RELEASE_ID}/assets":
+        if endpoint == f"/actions/runs/{PREPARATION['id']}/artifacts":
+            return self.page(self.artifacts, url, "artifacts")
+        if endpoint == "/actions/artifacts/71/zip":
+            return self.archives[71]
+        if re.fullmatch(r"/releases/[0-9]+", endpoint):
+            return copy.deepcopy(next(row for row in self.releases if row["id"] == int(endpoint.split("/")[-1])))
+        if re.fullmatch(r"/releases/[0-9]+/assets", endpoint):
             return self.page([asset for asset, _ in self.uploads.values()], url)
         if endpoint.startswith("/releases/assets/"):
             if self.failure == "download":
@@ -131,6 +163,7 @@ class ReleaseTests(unittest.TestCase):
         # The production builder subprocess should also read from the isolated Git fixture.
         fixture_builder = cls.fixture / "tools/build-release.py"
         shutil.copyfile(ROOT / "tools/build-release.py", fixture_builder)
+        shutil.copyfile(ROOT / "tools/release.py", cls.fixture / "tools/release.py")
         cls.builder_override = patch.object(release, "BUILDER", fixture_builder)
         cls.builder_override.start()
         cls.addClassCleanup(cls.test_dir.cleanup)
@@ -250,6 +283,7 @@ class ReleaseTests(unittest.TestCase):
         for procedure, reference in (("standard", ""), ("extended", REF)):
             api = Remote(self.stable, self.names)
             api.jobs.pop()
+            self.assertEqual(api.runs[0]["conclusion"], "success")
             selection = release.Selection("0.1.1", self.stable, procedure, reference, False)
             with self.subTest(procedure=procedure), self.assertRaisesRegex(ValueError, "Incomplete"):
                 release.prepare(api, selection, self.files, self.identity, PREPARATION)
@@ -286,6 +320,16 @@ class ReleaseTests(unittest.TestCase):
             sent = request.call_args_list
             self.assertTrue(sent[0].args[0].has_header("Authorization"))
             self.assertFalse(sent[1].args[0].has_header("Authorization"))
+        redirect.headers["Location"] = "https://productionresultssa.blob.core.windows.net/signed"
+        with patch.object(api.opener, "open", side_effect=[redirect, Response(b"zip")]) as request:
+            self.assertEqual(api.request("/actions/artifacts/71/zip", binary_size=3), b"zip")
+            self.assertTrue(request.call_args_list[0].args[0].has_header("Authorization"))
+            self.assertFalse(request.call_args_list[1].args[0].has_header("Authorization"))
+        redirect.headers["Location"] = "https://blob.core.windows.net.attacker.invalid/signed"
+        with patch.object(api.opener, "open", side_effect=redirect) as request:
+            with self.assertRaisesRegex(ValueError, "Unexpected GitHub download redirect"):
+                api.request("/actions/artifacts/71/zip", binary_size=3)
+            self.assertEqual(request.call_count, 1)
 
     def test_transfer_rejects_checksum_files_and_report(self):
         bad_inputs = [
@@ -321,8 +365,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.api.posts, [])
 
     def test_verified_draft(self):
-        identifier, url = release.prepare(self.api, self.release, self.files, self.identity, PREPARATION)
-        self.assertEqual(identifier, RELEASE_ID)
+        record, url = release.prepare(self.api, self.release, self.files, self.identity, PREPARATION)
+        self.assertEqual(record["release_id"], RELEASE_ID)
+        self.assertEqual(record["provenance"]["package"], self.report)
+        self.assertEqual(record["assets"], [
+            {"id": asset["id"], "name": asset["name"], "size": len(data), "sha256": release.builder.sha256(data)}
+            for asset, data in sorted(self.api.uploads.values(), key=lambda item: item[0]["name"])
+        ])
         self.assertTrue(url.endswith("/untagged-test"))
         create = self.api.posts[0][1]
         self.assertIs(create["draft"], True)
@@ -352,8 +401,23 @@ class ReleaseTests(unittest.TestCase):
                                        ("bytes altered", "Downloaded release asset differs", 3)):
             api = Remote(self.stable, self.names)
             api.failure = failure
-            with self.subTest(failure=failure), self.assertRaisesRegex(ValueError, reason):
-                release.prepare(api, self.release, self.files, self.identity, PREPARATION)
+            with self.subTest(failure=failure), patch("builtins.print") as log:
+                actual_request = api.request
+
+                def check_logging(path, **kwargs):
+                    if kwargs.get("upload"):
+                        log.assert_called_once()
+                        self.assertIn(f"Release ID: {RELEASE_ID}", log.call_args.args[0])
+                        self.assertEqual(log.call_args.kwargs, {"flush": True})
+                    return actual_request(path, **kwargs)
+
+                with patch.object(api, "request", side_effect=check_logging), self.assertRaisesRegex(ValueError, reason):
+                    release.prepare(api, self.release, self.files, self.identity, PREPARATION)
+                if failure == "create response lost":
+                    log.assert_not_called()
+                else:
+                    self.assertIn("VERIFICATION INCOMPLETE", log.call_args.args[0])
+                    self.assertNotIn("READY TO PUBLISH", log.call_args.args[0])
             self.assertEqual(len(api.posts), posts)
             self.assertTrue(api.releases[0]["draft"])
 
@@ -369,36 +433,165 @@ class ReleaseTests(unittest.TestCase):
         with patch.object(api, "request", side_effect=colliding_tag), self.assertRaisesRegex(ValueError, "tag resolved"):
             release.prepare(api, self.release, self.files, self.identity, PREPARATION)
 
-    def test_published_verification_and_read_only_failures(self):
-        release.prepare(self.api, self.release, self.files, self.identity, PREPARATION)
-        self.api.tags[self.release.version] = self.stable
-        publication = self.api.releases[0]
-        publication.update(draft=False, published_at="2027-01-01T00:00:00Z")
-        event = {"action": "published", "release": {"id": RELEASE_ID, "tag_name": self.release.version}}
-        env = {"GITHUB_EVENT_NAME": "release", "GITHUB_SHA": self.stable, "GITHUB_REF": "refs/tags/0.1.1"}
+    def publish_fixture(self, selection=None):
+        selection = selection or self.release
+        record, _ = release.prepare(self.api, selection, self.files, self.identity, PREPARATION)
+        self.api.persist(json.dumps(record).encode())
+        self.api.tags[selection.version] = self.stable
+        self.api.releases[0].update(draft=False, published_at="2027-01-01T00:00:00Z")
         self.api.posts.clear()
-        report = release.verify_publication(self.api, event, env)
+        event = {"action": "published", "release": {"id": RELEASE_ID, "tag_name": selection.version}}
+        env = {"GITHUB_EVENT_NAME": "release", "GITHUB_SHA": self.stable, "GITHUB_REF": "refs/tags/0.1.1"}
+        return record, event, env
+
+    def source_a(self):
+        root = Path(self.test_dir.name) / "source-a"
+        subprocess.run(["git", "clone", "-q", "--shared", "--no-tags", str(self.fixture), str(root)], check=True)
+        subprocess.run(["git", "-C", str(root), "checkout", "-q", "--detach", self.stable], check=True)
+        self.addCleanup(shutil.rmtree, root)
+        return load_helper(root, "release_source_a")
+
+    def test_published_verification_and_read_only_failures(self):
+        _, event, env = self.publish_fixture()
+        source_a = self.source_a()
+        report = source_a.verify_publication(self.api, event, env)
         self.assertEqual(report["zip_sha256"], self.report["zip_sha256"])
         self.api.tags[self.release.version] = OTHER
         with self.assertRaisesRegex(ValueError, "tag and prepared source"):
-            release.verify_publication(self.api, event, env)
+            source_a.verify_publication(self.api, event, env)
         self.api.tags[self.release.version] = self.stable
-        saved = publication["body"]
-        publication["body"] = saved.replace(self.report["zip_sha256"], "a" * 64)
-        with self.assertRaisesRegex(ValueError, "reproduced package"):
-            release.verify_publication(self.api, event, env)
-        publication["body"] = saved
         self.api.preparation_job["conclusion"] = "skipped"
         with self.assertRaisesRegex(ValueError, "did not succeed"):
-            release.verify_publication(self.api, event, env)
+            source_a.verify_publication(self.api, event, env)
         self.api.preparation_job["conclusion"] = "success"
         self.api.failure = "bytes altered"
         with self.assertRaisesRegex(ValueError, "Downloaded"):
-            release.verify_publication(self.api, event, env)
+            source_a.verify_publication(self.api, event, env)
         self.api.uploads.popitem()
         with self.assertRaisesRegex(ValueError, "missing release assets"):
-            release.verify_publication(self.api, event, env)
+            source_a.verify_publication(self.api, event, env)
         self.assertEqual(self.api.posts, [])
+
+    def test_published_release_and_asset_replacements_are_rejected(self):
+        _, event, env = self.publish_fixture()
+        source_a = self.source_a()
+        self.api.releases.append({**self.api.releases[0], "id": RELEASE_ID + 1})
+        copied = {**event, "release": {**event["release"], "id": RELEASE_ID + 1}}
+        with self.assertRaisesRegex(ValueError, "release identity or technical provenance"):
+            source_a.verify_publication(self.api, copied, env)
+        replaced, bytes_ = self.api.uploads.pop(1)
+        self.api.uploads[17] = ({**replaced, "id": 17}, bytes_)
+        with self.assertRaisesRegex(ValueError, "asset identities differ"):
+            source_a.verify_publication(self.api, event, env)
+        self.assertEqual(self.api.posts, [])
+
+    def test_editorial_notes_and_protected_provenance(self):
+        extended = release.Selection("0.1.1", self.stable, "extended", REF, False)
+        record, event, env = self.publish_fixture(extended)
+        source_a = self.source_a()
+        publication = self.api.releases[0]
+        saved = publication["body"]
+        marker = release.PROVENANCE
+        block = marker + saved.split(marker, 1)[1]
+        editorial = "## Revised editorial notes\n\nMinor wording changes.\n\n" + block + "\nSee the manual.\n"
+        publication["body"] = editorial.replace("\n", "\r\n")
+        self.assertEqual(source_a.verify_publication(self.api, event, env)["release_id"], RELEASE_ID)
+        for notes in ("Only editorial notes", f"{saved}\n{block}"):
+            publication["body"] = notes
+            with self.assertRaisesRegex(ValueError, "Missing or ambiguous"):
+                source_a.verify_publication(self.api, event, env)
+        original = record["provenance"]
+        changes = (
+            {**original, "procedure": "standard", "qualification": ""},
+            {**original, "qualification": f"{REF}#issuecomment-123"},
+            {**original, "procedure": "standard"},
+            {**original, "ci": {"id": 42, "attempt": 1}},
+            {**original, "package": {**self.report, "zip_sha256": "a" * 64}},
+        )
+        for changed in changes:
+            with self.subTest(changed=changed):
+                publication["body"] = release.release_body(extended, changed)
+                with self.assertRaisesRegex(ValueError, "release identity or technical provenance"):
+                    source_a.verify_publication(self.api, event, env)
+        publication["body"] = saved.replace(REF, "")
+        with self.assertRaises(ValueError):
+            source_a.verify_publication(self.api, event, env)
+        self.assertEqual(self.api.posts, [])
+
+    def test_preparation_record_missing_expired_malformed_or_substituted(self):
+        record, event, env = self.publish_fixture()
+        source_a = self.source_a()
+        data = json.dumps(record).encode()
+        for change, reason in (
+            ("missing", "missing or ambiguous"), ("ambiguous", "missing or ambiguous"),
+            ("expired", "expired"), ("other run", "another source, repository or run"),
+            ("other attempt", "execution identity differs"), ("extra file", "ZIP contents"),
+            ("malformed", "Expecting value"), ("archive digest", "artifact digest or size"),
+            ("persistence failed", "did not succeed"),
+        ):
+            with self.subTest(change=change):
+                self.api.persist(data)
+                artifact = self.api.artifacts[0]
+                self.api.preparation_job["steps"][0]["conclusion"] = "success"
+                if change == "missing":
+                    self.api.artifacts.clear()
+                elif change == "ambiguous":
+                    self.api.artifacts.append({**artifact, "id": 72})
+                elif change == "expired":
+                    artifact["expired"] = True
+                elif change == "other run":
+                    artifact["workflow_run"]["id"] += 1
+                elif change == "other attempt":
+                    alternate = copy.deepcopy(record)
+                    alternate["provenance"]["preparation"]["attempt"] += 1
+                    self.api.persist(json.dumps(alternate).encode())
+                elif change == "extra file":
+                    self.api.persist(data, ("other.json",))
+                elif change == "malformed":
+                    self.api.persist(b"not-json")
+                elif change == "archive digest":
+                    artifact["digest"] = "sha256:" + "a" * 64
+                else:
+                    self.api.preparation_job["steps"][0]["conclusion"] = "failure"
+                with self.assertRaisesRegex(ValueError, reason):
+                    source_a.verify_publication(self.api, event, env)
+        self.assertEqual(self.api.posts, [])
+
+    def test_ready_requires_persisted_record(self):
+        record, _ = release.prepare(self.api, self.release, self.files, self.identity, PREPARATION)
+        env = {"GITHUB_RUN_ID": str(PREPARATION["id"]), "GITHUB_RUN_ATTEMPT": str(PREPARATION["attempt"])}
+        with tempfile.TemporaryDirectory() as temp, patch.object(release, "summary") as summary:
+            directory = Path(temp)
+            (directory / release.RECORD).write_text(json.dumps(record))
+            with self.assertRaisesRegex(ValueError, "not persisted"):
+                release.report_ready(directory, env)
+            summary.assert_not_called()
+            ready = {**env, "PREPARATION_ARTIFACT_ID": "71", "PREPARATION_ARTIFACT_DIGEST": "a" * 64}
+            release.report_ready(directory, ready)
+            self.assertEqual(summary.call_args.args[0], "READY TO PUBLISH")
+
+    def test_release_source_a_qualifies_after_builder_changes_in_main_b(self):
+        _, event, env = self.publish_fixture()
+        source_a = self.source_a()
+        source_b = Path(self.test_dir.name) / "source-b"
+        subprocess.run(["git", "clone", "-q", "--shared", "--no-tags", str(self.fixture), str(source_b)], check=True)
+        self.addCleanup(shutil.rmtree, source_b)
+        git = ["git", "-C", str(source_b)]
+        subprocess.run([*git, "switch", "-q", "-C", "main", self.stable], check=True)
+        builder_b = source_b / "tools/build-release.py"
+        content = builder_b.read_text()
+        changed = content.replace('    "COPYING",', '    "CHANGELOG.md",\n    "COPYING",')
+        self.assertNotEqual(changed, content)
+        builder_b.write_text(changed)
+        subprocess.run([*git, "add", "tools/build-release.py"], check=True)
+        subprocess.run([*git, "-c", "user.name=Test Fixture", "-c", "user.email=test@example.invalid",
+                        "commit", "-qm", "Change inventory on fixture main B"], check=True)
+        helper_b = load_helper(source_b, "release_source_b")
+        _, output_b = helper_b.builder.build(self.stable)
+        self.assertEqual(output_b["files"], self.report["files"] + 1)
+        with self.assertRaisesRegex(ValueError, "tooling checkout differs"):
+            helper_b.verify_publication(self.api, event, env)
+        self.assertEqual(source_a.verify_publication(self.api, event, env)["zip_sha256"], self.report["zip_sha256"])
 
     def test_workflow_write_surface(self):
         workflow = (ROOT / release.WORKFLOW).read_text()
@@ -415,11 +608,18 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("digest-mismatch: error", jobs["draft"])
         self.assertNotIn("pull_request", workflow)
         self.assertNotIn("${{ inputs.", workflow)
-        self.assertEqual(len(re.findall(r"uses: actions/[a-z-]+@[0-9a-f]{40} ", workflow)), 5)
+        self.assertEqual(len(re.findall(r"uses: actions/[a-z-]+@[0-9a-f]{40} ", workflow)), 6)
         self.assertEqual(workflow.count("persist-credentials: false"), 3)
         commands = re.findall(r"(?m)^        run: (.+)$", jobs["draft"])
-        self.assertEqual(commands, ['python3 tools/release.py draft "$RUNNER_TEMP/release-assets"'])
-        self.assertIn("ref: ${{ github.sha }}", jobs["draft"])
+        self.assertEqual(commands, ['python3 tools/release.py draft "$RUNNER_TEMP/release-assets" "$RUNNER_TEMP/release-record"',
+                                    'python3 tools/release.py ready "$RUNNER_TEMP/release-record"'])
+        for name in ("draft", "published"):
+            self.assertIn("ref: ${{ github.sha }}", jobs[name])
+        self.assertIn("verified-release-preparation-attempt-${{ github.run_attempt }}", jobs["draft"])
+        self.assertLess(jobs["draft"].index(release.PERSIST_STEP), jobs["draft"].index(release.READY_STEP))
+        self.assertIn("if-no-files-found: error", jobs["draft"])
+        self.assertNotIn("continue-on-error", jobs["draft"])
+        self.assertNotIn("always()", jobs["draft"])
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ Prioritize the module's core business purpose, practical usability and necessary
 | Booking, profiles, permissions, checkpoints or post-commit effects | [Core-first ADR](docs/adr/ADR-0001-core-first-transaction-profiles.md#active-authority) and [profile observation and continuation](docs/adr/ADR-0001-risk-register.md#profile-specific-observation-and-continuation) |
 | Invoice, customer, VAT or PDF behavior | [O1–O7 invoice decisions](docs/phase4-invoice-architecture.md#9-architecture-choices-and-owner-decisions) and the relevant invoice/profile contract |
 | Validation, real environments or evidence | [Test strategy](docs/test-strategy.md), plus [environment matrix](docs/dolienv-environments.md), [operator prerequisites](docs/cf03-operator-runbook.md) and [privacy rules](docs/privacy-sanitization.md) for real cases |
-| Packaging, versioning or publication | [Release procedure](CONTRIBUTING.md#release-procedure) and the [applicable release record](docs/release-qualification-v0.1.0.md) |
+| Packaging, versioning or publication | [Release procedure](CONTRIBUTING.md#release-procedure) and the [historical 0.1.0 release record](docs/release-qualification-v0.1.0.md) |
 
 Read the affected sections and rows. The [documentation guide](docs/documentation-guide.md) locates additional authority and dated evidence when needed.
 

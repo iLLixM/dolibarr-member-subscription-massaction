@@ -29,6 +29,10 @@ SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 REFERENCE = re.compile(rf"{re.escape(WEB)}/(?:issues|pull)/[1-9][0-9]*(?:#(?:issuecomment|pullrequestreview)-[1-9][0-9]*)?")
 PROVENANCE = "## Verified release provenance"
+RECORD = "verified-preparation.json"
+RECORD_LIMIT = 64 * 1024
+PERSIST_STEP = "Persist verified preparation record"
+READY_STEP = "Report readiness"
 BUILDER = Path(__file__).with_name("build-release.py")
 spec = importlib.util.spec_from_file_location("release_builder", BUILDER)
 builder = importlib.util.module_from_spec(spec)
@@ -72,9 +76,10 @@ class GitHub:
     def request(self, path, *, data=None, upload=False, binary_size=None, allow_missing=False):
         url = (UPLOAD if upload else API) + path
         method = "POST" if data is not None else "GET"
+        artifact_zip = bool(re.fullmatch(r"/actions/artifacts/[1-9][0-9]*/zip", path))
         headers = {
             "Authorization": f"Bearer {self.token}",
-            "Accept": "application/vnd.github+json" if binary_size is None else "application/octet-stream",
+            "Accept": "application/vnd.github+json" if binary_size is None or artifact_zip else "application/octet-stream",
             "X-GitHub-Api-Version": "2022-11-28",
         }
         if data is not None:
@@ -100,14 +105,14 @@ class GitHub:
                 raise ValueError(f"GitHub {method} {path} returned HTTP {error.code}") from None
             location = error.headers.get("Location", "")
             target = urlsplit(location)
+            storage = (".githubusercontent.com", ".blob.core.windows.net") if artifact_zip else (".githubusercontent.com",)
             require(target.scheme == "https" and target.netloc == target.hostname
-                    and (target.hostname or "").endswith(".githubusercontent.com"),
-                    "Unexpected GitHub asset download redirect")
+                    and (target.hostname or "").endswith(storage), "Unexpected GitHub download redirect")
             # The signed storage URL does not need the API token. Never forward it.
             try:
                 result = read(Request(location))
             except OSError:
-                raise ValueError("GitHub asset storage download failed") from None
+                raise ValueError("GitHub storage download failed") from None
         if binary_size is not None:
             return result
         document = parse_json(result)
@@ -266,6 +271,7 @@ def recorded_run(api, reference, workflow, path, event, source):
     require(run["id"] == reference["id"] and run["run_attempt"] == reference["attempt"],
             "Unexpected workflow attempt")
     success(run)
+    return run
 
 
 def verify_ci(api, source, reference=None):
@@ -375,10 +381,28 @@ def release_body(selection, provenance):
     return (f"{notes}\n\n"
             f"See the [changelog]({WEB}/blob/{selection.source}/CHANGELOG.md). "
             "Use the module ZIP and SHA256SUMS below to install.\n\n"
-            f"{PROVENANCE}\n\n"
-            f"Standard CI: {action_url(provenance['ci'])}\n"
-            f"Preparation: {action_url(provenance['preparation'])}\n\n"
+            f"{PROVENANCE}\n\n{provenance_links(provenance)}\n\n"
             "```json\n" + json.dumps(provenance, indent=2, sort_keys=True) + "\n```\n")
+
+
+def provenance_links(provenance):
+    return (f"Standard CI: {action_url(provenance['ci'])}\n"
+            f"Preparation: {action_url(provenance['preparation'])}")
+
+
+def read_provenance(body):
+    body = body.replace("\r\n", "\n")
+    pattern = (rf"(?ms)^{re.escape(PROVENANCE)}\n\n"
+               r"(Standard CI: [^\n]+\nPreparation: [^\n]+)\n\n```json\n(.*?)^```$")
+    blocks = re.findall(pattern, body)
+    require(len(blocks) == 1 and body.count(PROVENANCE) == 1, "Missing or ambiguous release provenance")
+    links, encoded = blocks[0]
+    provenance = parse_json(encoded)
+    require(isinstance(provenance, dict) and
+            set(provenance) == {"package", "ci", "preparation", "procedure", "qualification"},
+            "Invalid provenance fields")
+    require(links == provenance_links(provenance), "Technical provenance links differ")
+    return provenance
 
 
 def draft_identity(release, selection, draft):
@@ -400,16 +424,20 @@ def verify_assets(api, release_id, files):
     assets = api.pages(path)
     require(len(assets) == len(files) and {asset["name"] for asset in assets} == set(files),
             "Unexpected or missing release assets")
+    verified = []
     for asset in assets:
         data = files[asset["name"]]
         require(asset["state"] == "uploaded" and type(asset["size"]) is int and asset["size"] == len(data),
                 "Release asset metadata differs")
         actual = api.request(f"/releases/assets/{asset['id']}", binary_size=len(data))
-        require(actual == data and builder.sha256(actual) == builder.sha256(data), "Downloaded release asset differs")
+        digest = builder.sha256(actual)
+        require(actual == data and digest == builder.sha256(data), "Downloaded release asset differs")
+        verified.append({"id": asset["id"], "name": asset["name"], "size": len(actual), "sha256": digest})
     keys = ("id", "name", "state", "size")
     inventory = {tuple(asset[key] for key in keys) for asset in assets}
     after = {tuple(asset[key] for key in keys) for asset in api.pages(path)}
     require(after == inventory, "Release assets changed during verification")
+    return sorted(verified, key=lambda asset: asset["name"])
 
 
 def prepare(api, selection, files, verified, preparation):
@@ -420,6 +448,7 @@ def prepare(api, selection, files, verified, preparation):
     provenance = {**verified, "procedure": selection.procedure,
                   "qualification": selection.qualification, "preparation": preparation}
     body = release_body(selection, provenance)
+    workflow = workflow_id(api, WORKFLOW)
     no_collision(api, selection)
     main_source(api, selection.source)
     release_id = None
@@ -437,6 +466,8 @@ def prepare(api, selection, files, verified, preparation):
                 rf"{re.escape(WEB)}/releases/(?:tag|edit)/[A-Za-z0-9._+%-]+", created["html_url"]
             ):
                 release_url = created["html_url"]
+            print(f"DRAFT CREATED — VERIFICATION INCOMPLETE\nRelease ID: {release_id}\nDraft URL: {release_url}",
+                  flush=True)
         draft_identity(created, selection, True)
         for name, data in files.items():
             uploaded = api.request(f"/releases/{release_id}/assets?{urlencode({'name': name})}",
@@ -446,7 +477,7 @@ def prepare(api, selection, files, verified, preparation):
         release = api.request(f"/releases/{release_id}")
         draft_identity(release, selection, True)
         require(release["id"] == release_id and release["body"] == body, "Draft metadata changed")
-        verify_assets(api, release_id, files)
+        assets = verify_assets(api, release_id, files)
         tag = tag_source(api, selection.version, allow_missing=True)
         require(tag is None or tag == selection.source, "Draft tag resolved to a different commit")
         alias = f"v{selection.version}"
@@ -455,12 +486,66 @@ def prepare(api, selection, files, verified, preparation):
         require(len(collisions) == 1 and collisions[0]["id"] == release_id,
                 "Draft listing does not have a unique release identity")
         require(release_fields(api.request(f"/releases/{release_id}")) == release_fields(release), "Draft changed during verification")
-        return release_id, release_url
+        record = {
+            "schema": 1, "repository": REPOSITORY, "workflow": WORKFLOW, "workflow_id": workflow,
+            "result": "verified_draft", "release_id": release_id, "tag": selection.version,
+            "provenance": provenance, "assets": assets,
+        }
+        return record, release_url
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
         known = f"{release_id} ({release_url})" if release_id else "unknown"
         # A failed POST can have had an effect even when no response ID was received.
         raise ValueError(f"Draft preparation incomplete. Release ID/URL: {known}. "
                          f"Reconcile GitHub state before taking any further action. {error}") from None
+
+
+def preparation_record(api, preparation, source):
+    workflow = workflow_id(api, WORKFLOW)
+    run = recorded_run(api, preparation, workflow, WORKFLOW, "workflow_dispatch", source)
+    run_id = preparation["id"]
+    attempt = preparation["attempt"]
+    jobs = api.pages(f"/actions/runs/{run_id}/attempts/{attempt}/jobs", "jobs")
+    draft_jobs = [job for job in jobs if job["name"] == "Prepare and verify draft"]
+    require(len(draft_jobs) == 1, "Draft verification job missing or ambiguous in preparation attempt")
+    job = draft_jobs[0]
+    require(job["run_id"] == run_id and job["run_attempt"] == attempt and job["head_sha"] == source,
+            "Unexpected draft verification job identity")
+    success(job)
+    for name in (PERSIST_STEP, READY_STEP):
+        steps = [step for step in job["steps"] if step["name"] == name]
+        require(len(steps) == 1, "Preparation persistence or readiness step missing or ambiguous")
+        success(steps[0])
+
+    name = f"verified-release-preparation-attempt-{attempt}"
+    artifacts = api.pages(f"/actions/runs/{run_id}/artifacts", "artifacts", name=name)
+    require(len(artifacts) == 1 and artifacts[0]["name"] == name, "Preparation record missing or ambiguous")
+    artifact = artifacts[0]
+    binding = artifact["workflow_run"]
+    require(binding["id"] == run_id and binding["head_sha"] == source and binding["head_branch"] == "main"
+            and binding["repository_id"] == run["repository"]["id"]
+            and binding["head_repository_id"] == run["head_repository"]["id"],
+            "Preparation artifact belongs to another source, repository or run")
+    require(artifact["expired"] is False, "Preparation record expired")
+    size = artifact["size_in_bytes"]
+    require(positive(size) and size <= RECORD_LIMIT, "Invalid preparation artifact size")
+    data = api.request(f"/actions/artifacts/{artifact['id']}/zip", binary_size=size)
+    require(len(data) == size and artifact["digest"] == "sha256:" + builder.sha256(data),
+            "Preparation artifact digest or size differs")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        require(archive.namelist() == [RECORD] and archive.getinfo(RECORD).file_size <= RECORD_LIMIT,
+                "Unexpected preparation record ZIP contents")
+        record = parse_json(archive.read(RECORD))
+    require(isinstance(record, dict) and
+            set(record) == {"schema", "repository", "workflow", "workflow_id", "result", "release_id",
+                            "tag", "provenance", "assets"}
+            and type(record["schema"]) is int and record["schema"] == 1
+            and record["repository"] == REPOSITORY and record["workflow"] == WORKFLOW
+            and record["workflow_id"] == workflow and record["result"] == "verified_draft"
+            and positive(record["release_id"]) and isinstance(record["assets"], list)
+            and record["provenance"]["preparation"] == preparation
+            and record["provenance"]["package"]["source_commit"] == source,
+            "Preparation record schema, source or execution identity differs")
+    return record
 
 
 def verify_publication(api, event, env):
@@ -471,12 +556,7 @@ def verify_publication(api, event, env):
     release = api.request(f"/releases/{release_id}")
     require(release["id"] == release_id and release["tag_name"] == event["release"]["tag_name"],
             "Published event and release differ")
-    body = release["body"]
-    blocks = re.findall(r"(?ms)^" + re.escape(PROVENANCE) + r"\n.*?^```json\n(.*?)^```\n?", body)
-    require(len(blocks) == 1 and body.count(PROVENANCE) == 1, "Missing or ambiguous release provenance")
-    provenance = parse_json(blocks[0])
-    require(set(provenance) == {"package", "ci", "preparation", "procedure", "qualification"},
-            "Invalid provenance fields")
+    provenance = read_provenance(release["body"])
     package = provenance["package"]
     selection = Selection(package["version"], package["source_commit"], provenance["procedure"],
                           provenance["qualification"], False)
@@ -484,22 +564,17 @@ def verify_publication(api, event, env):
     tag = tag_source(api, selection.version)
     require(tag == selection.source == env.get("GITHUB_SHA")
             and env.get("GITHUB_REF") == f"refs/tags/{selection.version}", "Published tag and prepared source differ")
-    require(body == release_body(selection, provenance), "Release provenance or notes differ")
+    require(builder.git("rev-parse", "HEAD").decode().strip() == tag,
+            "Publication tooling checkout differs from the tagged source")
+    record = preparation_record(api, provenance["preparation"], tag)
+    require(record["release_id"] == release_id and record["tag"] == selection.version
+            and record["provenance"] == provenance, "Published release identity or technical provenance differs from preparation")
     tree = source_tree(selection)
-    verify_ci(api, tag, provenance["ci"])
-    preparation = provenance["preparation"]
-    recorded_run(api, preparation, workflow_id(api, WORKFLOW), WORKFLOW, "workflow_dispatch", tag)
-    jobs = api.pages(f"/actions/runs/{preparation['id']}/attempts/{preparation['attempt']}/jobs", "jobs")
-    draft_jobs = [job for job in jobs if job["name"] == "Prepare and verify draft"]
-    require(len(draft_jobs) == 1, "Draft verification job missing or ambiguous in preparation attempt")
-    job = draft_jobs[0]
-    require(job["run_id"] == preparation["id"] and job["run_attempt"] == preparation["attempt"]
-            and job["head_sha"] == tag, "Unexpected draft verification job identity")
-    success(job)
+    verify_ci(api, tag, record["provenance"]["ci"])
     with tempfile.TemporaryDirectory() as temp:
         files, reproduced = build_package(selection, tree, Path(temp) / "published")
-        require(package == reproduced, "Published provenance does not match the reproduced package")
-        verify_assets(api, release_id, files)
+        require(record["provenance"]["package"] == reproduced, "Preparation record does not match the reproduced package")
+        require(verify_assets(api, release_id, files) == record["assets"], "Published asset identities differ from preparation")
     require(release_fields(api.request(f"/releases/{release_id}")) == release_fields(release) and tag_source(api, selection.version) == tag,
             "Publication changed during verification")
     return {"release_id": release_id, "tag": selection.version, **package}
@@ -512,11 +587,28 @@ def summary(title, data):
         stream.write(result)
 
 
+def report_ready(directory, env):
+    artifact_id = env.get("PREPARATION_ARTIFACT_ID", "")
+    digest = env.get("PREPARATION_ARTIFACT_DIGEST", "")
+    require(re.fullmatch(r"[1-9][0-9]*", artifact_id) and DIGEST.fullmatch(digest),
+            "Verified preparation record was not persisted successfully")
+    record = parse_json((directory / RECORD).read_bytes())
+    preparation = record["provenance"]["preparation"]
+    require(preparation == {"id": int(env["GITHUB_RUN_ID"]), "attempt": int(env["GITHUB_RUN_ATTEMPT"])},
+            "Local preparation record refers to a different execution")
+    summary("READY TO PUBLISH", {**record, "preparation_url": action_url(preparation),
+                                "record_artifact_id": int(artifact_id), "record_archive_sha256": digest})
+
+
 def main():
     env = os.environ
     command = sys.argv[1]
     event = parse_json(Path(env["GITHUB_EVENT_PATH"]).read_bytes())
     repository_event(event, env)
+    if command == "ready":
+        require(not dispatch(event, env).dry_run, "Dry-run cannot report draft readiness")
+        report_ready(Path(sys.argv[2]), env)
+        return
     api = GitHub(env["GH_TOKEN"])
     if command == "published":
         summary("PUBLISHED RELEASE VERIFIED", verify_publication(api, event, env))
@@ -532,10 +624,12 @@ def main():
     elif command == "draft":
         preparation = {"id": int(env["GITHUB_RUN_ID"]), "attempt": int(env["GITHUB_RUN_ATTEMPT"])}
         verified = parse_json(env["VERIFIED_IDENTITY"])
-        release_id, release_url = prepare(api, selection, load_assets(directory), verified, preparation)
-        summary("READY TO PUBLISH", {**verified, "release_id": release_id,
-                                    "draft_url": release_url,
-                                    "preparation_url": action_url(preparation)})
+        record, _ = prepare(api, selection, load_assets(directory), verified, preparation)
+        target = Path(sys.argv[3])
+        target.mkdir()
+        with (target / RECORD).open("x", encoding="utf-8") as stream:
+            json.dump(record, stream, sort_keys=True)
+            stream.write("\n")
     else:
         raise ValueError("Unknown release command")
 

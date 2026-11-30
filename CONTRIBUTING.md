@@ -47,8 +47,10 @@ Both procedures enforce the same technical checks.
    manually merges the versioning PR.
 2. Confirm the integrated commit and successful Standard CI for the latest
    run and attempt of the push to `main`, including the complete expected
-   matrix. Any required additional exact-source Full or Hosted CI can use the
-   existing manual workflows. Record its tested source and results.
+   matrix in one attempt. If the latest attempt is a partial re-run with
+   missing jobs, use **Re-run all jobs**. The gate requires one complete
+   attempt. Any required additional exact-source Full or Hosted CI can use
+   the existing manual workflows. Record its tested source and results.
 3. In **Actions → Prepare release → Run workflow**, select `main`. Enter the
    committed version, the full integrated `main` SHA and the procedure. For
    Extended Release, enter the repository's issue or PR URL for the accepted
@@ -62,18 +64,31 @@ Both procedures enforce the same technical checks.
    **Dry-run** disabled. The writing job rechecks the current source, CI,
    transferred bytes and remote tag and release state, including drafts
    visible with write access. It creates a draft, uploads exactly the module
-   ZIP and `SHA256SUMS`, and downloads both assets again to verify their bytes.
-5. Check the successful preparation run and its **READY TO PUBLISH** result.
-   Compare the draft, exact target, version, assets and provenance to that
-   run. The Owner's deliberate use of **Publish release** is final
-   publication authorization. Extended Release risk acceptance precedes
-   publication. GitHub may allow manual publication of a failed or edited
-   draft. Publish only a successfully verified, unchanged draft.
+   ZIP and `SHA256SUMS`, and downloads both assets again to verify their
+   bytes. It then saves the verified release, assets and technical provenance
+   in a GitHub Actions artifact named for that run attempt.
+5. Check the successful preparation run, its **READY TO PUBLISH** result
+   and the available preparation record. The workflow requests 30 days of
+   retention, subject to GitHub's effective retention policy. Publish and
+   verify while the record is available. A missing or expired record
+   prevents verification. The artifact supports first-publication verification
+   within its retention period.
+
+   The Owner may edit the human-readable release notes outside the
+   **Verified release provenance** block. Preserve that block and the
+   release ID, tag, target, title, prerelease flag and both verified assets.
+   The Owner's deliberate use of **Publish release** is final publication
+   authorization. Extended Release risk acceptance precedes publication.
+   Publish only after a successful preparation run. For an intended current
+   stable release, select **Set as latest release**. Leave that option
+   unselected for prereleases.
 6. Check the triggered **Verify published release** job. It resolves the
-   actual tag, validates provenance and the recorded preparation and CI
-   attempts, downloads both published assets and reproduces the ZIP from
-   the tagged commit. Investigate a failed or missing verification before
-   treating the release as verified. Publication does not authorize
+   actual tag, loads the exact release-source tooling and checks the
+   published release against the stored record from the successful
+   preparation attempt. It verifies CI and technical provenance, downloads
+   both assets and reproduces the ZIP. Investigate a failed or missing
+   verification. Confirm the intended latest-release status during the
+   first authorized stable publication. Publication does not authorize
    production deployment.
 
 Tags equal the committed module and Composer version without a leading

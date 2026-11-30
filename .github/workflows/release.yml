@@ -84,7 +84,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERIFIED_IDENTITY: ${{ needs.validate.outputs.identity }}
-        run: python3 tools/release.py draft "$RUNNER_TEMP/release-assets"
+        run: python3 tools/release.py draft "$RUNNER_TEMP/release-assets" "$RUNNER_TEMP/release-record"
+      - name: Persist verified preparation record
+        id: record
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-release-preparation-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/release-record/verified-preparation.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Report readiness
+        env:
+          PREPARATION_ARTIFACT_ID: ${{ steps.record.outputs.artifact-id }}
+          PREPARATION_ARTIFACT_DIGEST: ${{ steps.record.outputs.artifact-digest }}
+        run: python3 tools/release.py ready "$RUNNER_TEMP/release-record"
 
   published:
     name: Verify published release
@@ -97,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: refs/heads/main
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Verify published tag, provenance and downloaded assets
