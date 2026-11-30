@@ -221,6 +221,7 @@ MSMProfileCheckEnded=Ein beendetes Transaktionsereignis wurde beobachtet.
 MSMProfileCheckIsolationMet=Der Sitzungsstandard ist REPEATABLE READ.
 MSMProfileCheckIsolationUnavailable=Der Isolationsstandard der Sitzung konnte nicht bestätigt werden.
 MSMProfileCheckGuardedMet=Die Voraussetzungen für PHP-Dateisitzungen und die standardmäßige Dolibarr-Dateiprotokollierung wurden beobachtet.
+MSMProfileCheckGuardedUnverified=Die CoreGuarded-Voraussetzungen konnten nicht vollständig überprüft werden.
 MSMProfileCheckSession=CoreGuarded benötigt PHP-Dateisitzungen in einem beschreibbaren lokalen Verzeichnis.
 MSMProfileCheckLogger=CoreGuarded benötigt die standardmäßige reine Dolibarr-Dateiprotokollierung mit beschreibbarem Ziel.
 MSMProfileCheckMariaMet=MariaDB meldete zum Prüfzeitpunkt keine aktive Transaktion. Daraus lässt sich keine durchgängige Transaktionsidentität ableiten.

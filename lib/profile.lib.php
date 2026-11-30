@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 require_once __DIR__.'/../class/transactionprofile.class.php';
+require_once __DIR__.'/../class/filebookingcheckpoint.class.php';
 /** Sync only unconsumed previews. No observer readiness, BEGIN, SET or row locks. */
 function msmSyncPreviewProfile(array $state, $profiles, $user)
 {
@@ -77,7 +78,7 @@ function msmMysqlProfileGuidance(MsmDatabaseState $observer, array $session)
 	} catch (Throwable $e) {
 		$hints = array('MSMCoreGuardedSessionUnsupported' => 'MSMProfileCheckSession', 'MSMCoreGuardedLoggerUnsupported' => 'MSMProfileCheckLogger');
 		$hint = $hints[$e->getMessage()] ?? '';
-		$guarded = $hint ? array('Unsuitable', $hint) : array('Unverified', 'MSMProfileCheckCommonUnavailable');
+		$guarded = $hint ? array('Unsuitable', $hint) : array('Unverified', 'MSMProfileCheckGuardedUnverified');
 	}
 	return array('EnhancedMySQL' => $enhanced, 'CoreGuarded' => $guarded);
 }

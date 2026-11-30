@@ -221,6 +221,7 @@ MSMProfileCheckEnded=A sampled ended transaction event was observed.
 MSMProfileCheckIsolationMet=The session default is REPEATABLE READ.
 MSMProfileCheckIsolationUnavailable=The session isolation default could not be verified.
 MSMProfileCheckGuardedMet=The PHP file-session and standard Dolibarr file-logger prerequisites were observed.
+MSMProfileCheckGuardedUnverified=The CoreGuarded prerequisites could not be fully verified.
 MSMProfileCheckSession=CoreGuarded requires PHP file sessions in a writable local directory.
 MSMProfileCheckLogger=CoreGuarded requires standard Dolibarr file-only logging with a writable destination.
 MSMProfileCheckMariaMet=MariaDB reported no active transaction in this sample. This does not establish continuous transaction identity.

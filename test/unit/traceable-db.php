@@ -12,9 +12,6 @@ spl_autoload_register(static function ($class) {
 	require_once DOL_DOCUMENT_ROOT.'/includes/maximebf/debugbar/src/'.str_replace('\\', '/', $class).'.php';
 });
 require_once DOL_DOCUMENT_ROOT.'/debugbar/class/DataCollector/DolQueryCollector.php';
-require_once __DIR__.'/../../class/coreguardedtransaction.class.php';
-require_once __DIR__.'/../../lib/booking.lib.php';
-require_once __DIR__.'/../../lib/membersubscriptionmassaction.lib.php';
 
 function dol_syslog(...$unused) {}
 function dol_include_once($file)
@@ -82,7 +79,13 @@ if (!function_exists('isModEnabled')) {
 
 if (($argv[1] ?? '') === '--setup') {
 	function accessforbidden() { throw new RuntimeException('setup-denied'); }
-	function getDolGlobalString($key) { return $GLOBALS['conf']->global->{$key} ?? ''; }
+	function getDolGlobalString($key)
+	{
+		if ($key === 'SYSLOG_FILE' && in_array($GLOBALS['case'], array('unexpected', 'unexpected-de'), true)) {
+			throw new RuntimeException('unexpected logger observation at /private/fixture.log');
+		}
+		return $GLOBALS['conf']->global->{$key} ?? '';
+	}
 	function llxHeader(...$unused) {}
 	function llxFooter() {}
 	function load_fiche_titre($title) { return '<h1>'.dol_escape_htmltag($title).'</h1>'; }
@@ -90,7 +93,7 @@ if (($argv[1] ?? '') === '--setup') {
 	function newToken() { return 'test-csrf'; }
 	$case = $argv[2];
 	$isCheck = ($argv[3] ?? '') === 'check';
-	$locale = $case === 'capped' || $case === 'maria' ? 'de_DE' : 'en_US';
+	$locale = in_array($case, array('capped', 'maria', 'unexpected-de'), true) ? 'de_DE' : 'en_US';
 	$langs = new class($locale) {
 		private $strings = array();
 		public function __construct($locale)
@@ -112,7 +115,7 @@ if (($argv[1] ?? '') === '--setup') {
 	$_SERVER['CONTEXT_DOCUMENT_ROOT'] = dirname(getenv('MSM_WIRE_SOCKET'));
 	$_SERVER['REQUEST_METHOD'] = 'GET';
 	if ($case === 'capped' || $case === 'invalid') {
-		$conf->global->{MSM_BATCH_LIMIT_SETTING} = $case === 'capped' ? '2200' : '<invalid-raw>';
+		$conf->global->MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH = $case === 'capped' ? '2200' : '<invalid-raw>';
 		$conf->global->MAIN_LIMIT_FOR_MASS_ACTIONS = $case === 'capped' ? '25' : 'bad';
 	}
 	if (in_array($case, array('batch-save', 'batch-unconfirmed', 'profile-save', 'profile-extra'), true)) {
@@ -145,7 +148,7 @@ if (($argv[1] ?? '') === '--setup') {
 			if (!session_start()) { throw new RuntimeException('Unable to start setup fixture session'); }
 		}
 		$conf->loghandlers = $case === 'logger' ? array() : array(new mod_syslog_file());
-		$conf->global->{MSM_BATCH_LIMIT_SETTING} = '73';
+		$conf->global->MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH = '73';
 		$_SESSION = array('token' => 'test-csrf', 'msm_previews' => array('fixture' => array('phase' => 'confirm', 'revision' => 4)));
 		if ($sessionFile !== null) { session_write_close(); session_start(); }
 		$_SERVER['REQUEST_METHOD'] = $case === 'get' ? 'GET' : 'POST';
@@ -162,6 +165,10 @@ if (($argv[1] ?? '') === '--setup') {
 	$sessionBytes = $sessionFile !== null ? file_get_contents($sessionFile) : null;
 	$configuration = serialize($conf->global);
 	$denied = false;
+	// The setup controller must load its own module dependencies.
+	if (class_exists('MsmFileBookingCheckpoint', false) || function_exists('msmProcessBooking')) {
+		throw new LogicException('Booking dependencies preloaded in setup fixture');
+	}
 	ob_start();
 	try { require __DIR__.'/../../admin/setup.php'; }
 	catch (RuntimeException $e) {
@@ -177,6 +184,10 @@ if (($argv[1] ?? '') === '--setup') {
 			&& ($sessionFile === null || file_get_contents($sessionFile) === $sessionBytes) && (!$isCheck || !file_exists(DOL_DATA_ROOT.'/dolibarr.log'))));
 	exit;
 }
+
+require_once __DIR__.'/../../class/coreguardedtransaction.class.php';
+require_once __DIR__.'/../../lib/booking.lib.php';
+require_once __DIR__.'/../../lib/membersubscriptionmassaction.lib.php';
 
 $conf = (object) array('entity' => 1, 'global' => (object) array('MAIN_LIMIT_FOR_MASS_ACTIONS' => '25'));
 $admin = (object) array('id' => 1, 'admin' => 1);
@@ -308,6 +319,8 @@ $checkCases = array(
 	'logger' => array('Met', 'EnhancedMySQL', 'Met', 'Unsuitable'),
 	'session' => array('Met', 'EnhancedMySQL', 'Met', 'Unsuitable'),
 	'neither' => array('Met', '', 'Unsuitable', 'Unsuitable'),
+	'unexpected' => array('Met', '', 'Unverified', 'Unverified'),
+	'unexpected-de' => array('Met', '', 'Unverified', 'Unverified'),
 	'invalid-profile' => array('Met', 'CoreGuarded', 'Unverified', 'Met'),
 	'unreadable-profile' => array('Met', 'CoreGuarded', 'Unverified', 'Met'),
 	'maria' => array('Met', 'MariaDBSnapshot', null, null),
@@ -363,6 +376,13 @@ foreach ($checkCases as $case => $expected) {
 		check($check['current']['configured'] && $check['current']['profile'] === 'CoreGuarded'
 			&& $check['current']['revision'] === hash('sha256', 'configured:'.$raw)
 			&& strpos($view['html'], 'The suggested profile differs from the saved profile.') !== false, 'Issue66 mismatch leaves saved profile and revision intact');
+	} elseif (in_array($case, array('unexpected', 'unexpected-de'), true)) {
+		$text = $case === 'unexpected' ? 'The CoreGuarded prerequisites could not be fully verified.'
+			: 'Die CoreGuarded-Voraussetzungen konnten nicht vollständig überprüft werden.';
+		check($check['profiles']['CoreGuarded'] === array('Unverified', 'MSMProfileCheckGuardedUnverified')
+			&& strpos($view['html'], $text) !== false && strpos($view['html'], '/private/fixture.log') === false
+			&& strpos($view['html'], 'unexpected logger observation') === false,
+			'CHECK66 unexpected CoreGuarded observations use the localized sanitized hint '.$case);
 	} elseif ($case === 'non-rr-denied') {
 		check($check['profiles']['EnhancedMySQL'] === array('Unverified', 'MSMProfileCheckPSUnverified', 'MSMProfileCheckIsolation'),
 			'Issue66 denied observation and non-RR default are both reported');
