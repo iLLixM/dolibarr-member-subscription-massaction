@@ -407,7 +407,7 @@ $fixture = new class {
 $preview->profile = $fixture;
 $originalTranslations = $langs->tab_translate;
 try {
-	foreach (array('de_DE', 'en_US') as $language) {
+	foreach (array('de_DE', 'en_US', 'fr_FR') as $language) {
 		$file = dirname(__DIR__, 2).'/langs/'.$language.'/membersubscriptionmassaction.lang';
 		$translations = array();
 		foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {

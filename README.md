@@ -4,7 +4,7 @@ Manage and book membership contributions for multiple members in a single workfl
 
 The module reduces repetitive manual work by combining subscription preview, confirmation, booking, optional invoicing, PDF generation, and email communication. It integrates with Dolibarr's standard business processes without modifying the Dolibarr Core.
 
-The interface is available in German and English. All three transaction profiles support the same business workflow when their runtime requirements are met.
+The interface is available in German, English and French. All three transaction profiles support the same business workflow when their runtime requirements are met.
 
 Visit [GitHub Releases](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases) for available installation packages, or build an installation ZIP directly from source.
 

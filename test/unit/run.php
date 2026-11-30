@@ -173,15 +173,107 @@ check(is_array($runs) && count($runs) === 1 && reset($runs)['ids'] === array(2, 
 foreach (array('core/modules/modMemberSubscriptionMassaction.class.php', 'class/actions_membersubscriptionmassaction.class.php', 'lib/membersubscriptionmassaction.lib.php', 'subscription.php', 'COPYING', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'composer.json', '.github/workflows/ci.yml') as $file) {
 	check(is_file(__DIR__.'/../../'.$file), 'structure '.$file);
 }
-$translations = array();
-foreach (array('en_US', 'de_DE') as $locale) {
-	$keys = array();
-	foreach (file(__DIR__.'/../../langs/'.$locale.'/membersubscriptionmassaction.lang', FILE_IGNORE_NEW_LINES) as $line) {
-		if ($line !== '' && $line[0] !== '#' && strpos($line, '=') !== false) { $keys[] = explode('=', $line, 2)[0]; }
+/** Read the native key=value catalog and retain its ordered format signatures. */
+function parseModuleCatalog($content)
+{
+	if (strncmp($content, "\xEF\xBB\xBF", 3) === 0 || preg_match('//u', $content) !== 1) {
+		throw new InvalidArgumentException('encoding');
 	}
-	sort($keys); $translations[] = $keys;
+	$entries = array();
+	$signatures = array();
+	foreach (preg_split('/\r\n|\n|\r/', $content) as $line) {
+		if (trim($line) === '' || $line[0] === '#') { continue; }
+		if (!preg_match('/^([A-Za-z][A-Za-z0-9_]*)=(.*)$/D', $line, $parts) || trim($parts[2]) === '') {
+			throw new InvalidArgumentException('definition');
+		}
+		list(, $key, $value) = $parts;
+		if (isset($entries[$key])) { throw new InvalidArgumentException('duplicate: '.$key); }
+		preg_match_all('/%.?/', $value, $formats);
+		if (array_diff($formats[0], array('%s', '%%'))) { throw new InvalidArgumentException('format: '.$key); }
+		$signatures[$key] = $formats[0];
+		$entries[$key] = $value;
+	}
+	ksort($signatures);
+	return array($entries, $signatures);
 }
-check($translations[0] === $translations[1], 'language key parity');
+
+/** Account for production literals and the renderer's finite computed keys. */
+function requiredModuleTranslations($root)
+{
+	$tokens = array();
+	$paths = array($root.'/subscription.php');
+	foreach (array('admin', 'class', 'core', 'lib') as $directory) {
+		foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root.'/'.$directory, FilesystemIterator::SKIP_DOTS)) as $file) {
+			if ($file->isFile() && $file->getExtension() === 'php') { $paths[] = $file->getPathname(); }
+		}
+	}
+	foreach ($paths as $path) {
+		foreach (token_get_all(file_get_contents($path)) as $token) {
+			if (is_array($token) && $token[0] === T_CONSTANT_ENCAPSED_STRING
+				&& preg_match('/^(?:MSM|SubscriptionBulk)[A-Za-z0-9_]+$/D', $key = substr($token[1], 1, -1))) {
+				$tokens[$key] = true; // Includes propagated notices and preserved reason-code contracts.
+			}
+		}
+	}
+	$families = array(
+		'MSMProfile' => array('CoreGuarded', 'EnhancedMySQL', 'MariaDBSnapshot'),
+		'MSMProfileCheck' => array('Met', 'Unsuitable', 'Unverified'),
+		'MSMStatus_' => array('success', 'skipped', 'failed', 'unknown', 'not_processed'),
+		'MSMMail_' => array('not_selected', 'transport', 'hook', 'failed', 'missing', 'disabled', 'denied', 'unknown', 'attachment_missing', 'not_processed'),
+		'MSMAttachment_' => array('verified_for_transport', 'verified_before_hook', 'missing', 'not_sent', 'not_selected', 'not_required', 'not_processed', 'unknown'),
+		'MSMCompletion_' => array('nonterminal_acknowledged', 'terminal_acknowledged', 'unknown'),
+	);
+	foreach ($families as $prefix => $suffixes) {
+		check(isset($tokens[$prefix]), 'production translation family '.$prefix);
+		unset($tokens[$prefix]);
+		foreach ($suffixes as $suffix) { $tokens[$prefix.$suffix] = true; }
+	}
+	unset($tokens['MSMMailUnknown']); // Internal exception mapped to MSMMail_unknown.
+	$tokens['ModuleMemberSubscriptionMassactionName'] = true; // DolibarrModules::getName().
+	return array_keys($tokens);
+}
+
+function validateModuleCatalogs(array $catalogs, array $required)
+{
+	$reference = null;
+	foreach ($catalogs as $catalog) {
+		[$entries, $signatures] = parseModuleCatalog($catalog);
+		$missing = array_diff($required, array_keys($entries));
+		$orphaned = array_diff(array_keys($entries), $required);
+		if ($missing) { throw new InvalidArgumentException('missing: '.implode(', ', $missing)); }
+		if ($orphaned) { throw new InvalidArgumentException('orphaned: '.implode(', ', $orphaned)); }
+		if ($reference !== null && $signatures !== $reference) { throw new InvalidArgumentException('placeholder parity'); }
+		if (preg_match_all('/\{[^{}]+\}/', $entries['SubscriptionBulkDescriptionHelp'], $tokens) !== 3
+			|| $tokens[0] !== array('{Member type}', '{Start date}', '{End date}')) {
+			throw new InvalidArgumentException('template tokens');
+		}
+		$reference = $signatures;
+	}
+	return count($reference);
+}
+
+$catalogs = array();
+foreach (array('en_US', 'de_DE', 'fr_FR') as $locale) {
+	$catalogs[$locale] = file_get_contents(__DIR__.'/../../langs/'.$locale.'/membersubscriptionmassaction.lang');
+}
+$required = requiredModuleTranslations(dirname(__DIR__, 2));
+$catalogCount = validateModuleCatalogs($catalogs, $required);
+check($catalogCount > 0, 'DE/EN/FR catalog parity and production references');
+$negativeCatalogs = array(
+	'missing: MSMSessionFailure' => array_map(static function ($source) { return preg_replace('/^MSMSessionFailure=.*\n/m', '', $source); }, $catalogs),
+	'orphaned: MSMOrphanFixture' => array_map(static function ($source) { return $source."\nMSMOrphanFixture=Orphan\n"; }, $catalogs),
+	'duplicate: MSMTitle' => array_replace($catalogs, array('fr_FR' => $catalogs['fr_FR']."\nMSMTitle=Duplicate\n")),
+	'definition' => array_replace($catalogs, array('fr_FR' => $catalogs['fr_FR']."\nBroken definition\n")),
+	'placeholder parity' => array_replace($catalogs, array('fr_FR' => preg_replace('/(%s)/', '', $catalogs['fr_FR'], 1))),
+	'encoding' => array_replace($catalogs, array('fr_FR' => "\xEF\xBB\xBF".$catalogs['fr_FR'])),
+	'template tokens' => array_replace($catalogs, array('fr_FR' => str_replace('{Member type}', '{Type d’adhérent}', $catalogs['fr_FR']))),
+);
+foreach ($negativeCatalogs as $expected => $fixture) {
+	$failure = '';
+	try { validateModuleCatalogs($fixture, $required); } catch (InvalidArgumentException $error) { $failure = $error->getMessage(); }
+	check($failure === $expected, 'catalog regression '.$expected);
+}
+echo "DE/EN/FR catalog validation passed ($catalogCount keys each, ".count($negativeCatalogs)." negative fixtures).\n";
 require_once __DIR__.'/../../class/corecompatibility.class.php';
 foreach (array('21.0.0', '22.0.0', '22.0.5', '23.0.4', '24.0.0', '24.0.1', '24.0.2', '24.0.3', '24.0.99', '25.0.0-alpha', '99.0.0') as $version) {
 	check(is_array(MsmCoreCompatibility::profile($version)), 'open admission '.$version);

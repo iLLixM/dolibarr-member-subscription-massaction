@@ -657,3 +657,20 @@ F51-02 test refinement on `3bea1dc755d6d3e08b84fb272c1c4ca77faec70e`: original c
 The previously accepted A/B/C mixed runs remain on
 `042c917bd5d8844c33758f8c26170fd7eb7ecb87`. There is no new live
 qualification, Hosted D operation or release-package evidence in this follow-up.
+
+## Issue #73 French localization
+
+The standalone catalog gate checks syntax, UTF-8, exact template tokens,
+ordered formats and production references. Negative fixtures cover shared
+omissions and orphans as well as invalid entries. The pinned Core
+`Translate` loader and module descriptor are exercised in `booking.php`
+for DE, EN and FR, with synthetic preview, confirmation, processing and
+result states. `invoiceprofile.php` maps safe diagnostics through catalog
+fixtures. `traceable-db.php` uses the actual setup controller with a stub
+translator and the scripted mysqli peer for French presentation checks.
+
+The distribution inventory contains 34 files. Builder tests check all three
+catalogs against committed blobs. One Standard job builds the committed ZIP
+twice and compares its bytes. This qualification covers synthetic rendering
+and packaging. Live UI verification and independent native-speaker review
+remain unperformed.
