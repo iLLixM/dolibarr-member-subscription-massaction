@@ -91,9 +91,13 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual(report["version"], self.version)
         self.assertEqual(package.parent, self.repo / "build-output" / self.version / self.source)
         with ZipFile(package) as archive:
-            self.assertEqual(report["files"], 33)
-            self.assertEqual(len(archive.namelist()), 33)
+            self.assertEqual(report["files"], 34)
+            self.assertEqual(len(archive.namelist()), 34)
             self.assertEqual(archive.read(f"{MODULE}/README.md"), readme)
+            self.assertIsNone(archive.testzip())
+            for locale in ("de_DE", "en_US", "fr_FR"):
+                path = f"langs/{locale}/membersubscriptionmassaction.lang"
+                self.assertEqual(archive.read(f"{MODULE}/{path}"), (self.repo / path).read_bytes())
         for file in (package, package.parent / "SHA256SUMS"):
             relative = file.relative_to(self.repo).as_posix()
             self.assertEqual(self.git("check-ignore", "--", relative), relative)

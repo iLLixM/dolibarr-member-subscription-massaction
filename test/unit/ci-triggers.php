@@ -20,6 +20,7 @@ $required = array(
 	'admin/setup.php',
 	'langs/de_DE/membersubscriptionmassaction.lang',
 	'langs/en_US/membersubscriptionmassaction.lang',
+	'langs/fr_FR/membersubscriptionmassaction.lang',
 	'class/period.class.php',
 	'lib/preview_renderer.lib.php',
 	'subscription.php',

@@ -2,24 +2,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 MSMAction=Mitgliedsbeiträge gesammelt anlegen
 MSMBack=Zurück zur Mitgliederliste
-MSMCancel=Abbrechen und zur Mitgliederliste zurückkehren
 MSMCounts=%s ausgewählt · %s geeignet · %s fehlerhaft · %s mit Warnungen · unverbindliche Summe geeigneter Zeilen: %s
 MSMDescription=Vorschau, Bestätigung und Buchung von Mitgliedsbeiträgen.
 MSMDetails=Hinweise und Beschreibung
-MSMDevelopmentStatus=Vorschau, Bestätigung und Buchung von Mitgliedsbeiträgen.
 MSMInvalidForm=Ungültiges oder veraltetes Formular. Prüfen Sie die aktuelle Vorschau und senden Sie erneut.
 MSMInvalidRun=Diese Auswahl ist nicht verfügbar oder abgelaufen. Beginnen Sie erneut in der Mitgliederliste.
 MSMInvalidSelection=Wählen Sie eindeutige positive Mitglieds-IDs innerhalb der Grenze für Massenaktionen.
-MSMMemberId=Mitglieds-ID
 MSMOptions=Vorschauoptionen
 MSMPlanInvoice=Rechnungserstellung
 MSMPlanMail=Bestätigungs-E-Mail versenden
 MSMPlanThirdParty=Fehlenden Geschäftspartner automatisch anlegen
 MSMPreviewNotice=Nur Vorschau. Prüfen Sie Beitragsdaten, Rechnungseinstellungen und Geschäftspartneroptionen, bevor Sie zur gesonderten Buchungsbestätigung wechseln.
 MSMProductUnavailable=Das konfigurierte Beitragsprodukt oder die Dienstleistung fehlt oder ist nicht zugänglich.
-MSMSelectedCount=Ausgewählte Mitglieder: %s
 MSMSelectionUnavailable=Die Auswahl ist ungültig oder enthält nicht zugängliche Mitglieder. Wählen Sie zugängliche Mitglieder innerhalb der Grenze für Massenaktionen.
-MSMTechnicalNotice=Die Vorschau ist schreibfrei. Zum Buchen ist eine gesonderte Bestätigung erforderlich.
 MSMTitle=Mitgliedsbeiträge gesammelt — Vorschau
 ModuleMemberSubscriptionMassactionName=Mitgliedsbeiträge gesammelt anlegen
 SubscriptionBulkAmountMissing=Am Mitgliedstyp oder letzten Beitrag ist kein gültiger, nichtnegativer Betrag verfügbar.
@@ -51,7 +46,6 @@ SubscriptionBulkThirdPartyMissing=Die geplante Rechnung benötigt einen zugängl
 SubscriptionBulkThirdPartyPlanned=Geschäftspartneranlage geplant; es wurde nichts angelegt.
 MSMThirdPartyInaccessible=Das Mitglied hat einen verknüpften Geschäftspartner, dieser ist im aktuellen Entity- und Berechtigungskontext jedoch nicht zugänglich.
 SubscriptionBulkWarning=Warnung — Prüfung erforderlich
-MSMLaterPhase=In einer späteren Phase verfügbar
 MSMOneDay=Ein-Tages-Standard: Ende am Folgetag. Tatsächlich zu speicherndes Ende (einschließlich manueller Anpassungen): %s.
 MSMReviewBooking=Buchungsbestätigung prüfen
 MSMBook=Bestätigte Beiträge jetzt buchen
@@ -74,6 +68,7 @@ MSMTransactionUnknown=Transaktionsergebnis ungeklärt. Verarbeitung gestoppt; vo
 MSMTransactionUnsupported=Buchung benötigt den unterstützten MySQL/MariaDB-Treiber und InnoDB-Tabellen. MySQL benötigt außerdem REPEATABLE READ für die tatsächliche Transaktion.
 MSMUnsupportedAction=Die angeforderte Rechnungs- oder Geschäftspartneraktion ist im bestätigten Zustand nicht verfügbar.
 MSMInterrupted=Verarbeitung läuft oder wurde unterbrochen. Offene Ergebnisse sind ungeklärt; keine automatische Wiederholung oder erneuter Mailversand.
+MSMSessionFailure=Der Sitzungsstatus konnte nicht zuverlässig gespeichert oder überprüft werden. Die Verarbeitung wurde gestoppt. Prüfen Sie die bereits ausgeführten Vorgänge vor einem neuen Versuch. Keine automatische Wiederholung oder erneuter E-Mail-Versand.
 MSMBatchStopped=Wegen Batch-Abbruch nicht verarbeitet.
 MSMNotConfirmed=Nicht buchbar oder Überschneidung nicht bestätigt.
 MSMBatchLimit=Die Auswahl überschreitet die aktuelle Bulk-Grenze.
@@ -114,7 +109,6 @@ MSMInvoiceFailed=Die Rechnungsverarbeitung ist fehlgeschlagen. Vor einem manuell
 MSMInvoiceUnavailable=Die Rechnungserstellung ist mit den aktuellen Modulen oder Berechtigungen nicht verfügbar.
 MSMInvoiceMailPdfRequired=Für die ausgewählte Standard-Bestätigungs-E-Mail ist die geprüfte Rechnungs-PDF zwingend erforderlich.
 MSMInvoicePlanDetails=Rechnungsbetrag: %s · Ausstellungsdatum: %s · USt.: %s · Produkt/Dienstleistung: %s · Zahlungsbedingungen: %s
-MSMInvoicePlanModels=Nummernmodell: %s · PDF-Modell: %s
 MSMInvoiceProductNone=Kein Produkt/keine Dienstleistung konfiguriert
 MSMThirdPartyContactMayBeCreated=Abhängig von der Dolibarr-Konfiguration kann beim Anlegen des Geschäftspartners auch ein Kontakt angelegt werden.
 MSMInvoiceTotals=Rechnungen: %s validiert · %s Geschäftspartner angelegt · %s PDFs geprüft · %s PDF-Warnungen
@@ -136,7 +130,7 @@ MSMDatabaseObservationUnavailable=Der Datenbank-Transaktionszustand kann nicht s
 MSMDatabaseBootstrapUnavailable=Für die Bereitschaftsprüfung wird ein vorhandener InnoDB-Mitgliedsdatensatz benötigt. Es wurden keine Daten angelegt.
 MSMBatchLimitDetail=Sie haben %s Mitglieder ausgewählt. Aktuell sind höchstens %s pro Bulk-Durchlauf zulässig. Kehren Sie zur Mitgliederliste zurück und wählen Sie weniger Mitglieder aus.
 
-// CF-01 profile selection and readiness
+# CF-01 profile selection and readiness
 MSMProfileSetup=Transaktionsprofil
 MSMProfileSetupHelp=Wählen Sie das Datenbankprofil für diesen Mandanten ausdrücklich aus. Core-Guarded erfordert einen unterstützten lokalen PHP-Dateisitzungscheckpoint und Core-Dateiprotokollierung. Enhanced MySQL erfordert ein einsatzbereites Performance Schema. Beim Speichern werden bisherige Bestätigungen ungültig. Es gibt keinen automatischen Profilwechsel.
 MSMProfileSelect=Profil auswählen
@@ -178,7 +172,6 @@ MSMCompletion_nonterminal_acknowledged=Bestätigter nichtterminaler Core-Abschlu
 MSMCompletion_terminal_acknowledged=Bestätigter terminaler Core-Abschluss; keine weiteren Buchungen, PDF- oder Mailaktionen.
 MSMCompletion_unknown=Transaktionsabschluss ungeklärt; STOP ohne Folgeschritte.
 
-MSMCoreFinanceUnqualified=CoreGuarded-Finanzfunktion ist für diese Dolibarr-Version, Trigger-Konfiguration oder den vorgefundenen Rechnungsdateipfad nicht sicher qualifiziert. Vorgang gestoppt; Konfiguration prüfen.
 MSMDebugBarDatabaseUnsupported=Die Massenaktion kann diese DebugBar-Datenbankverbindung nicht sicher verwenden. Deaktivieren Sie DebugBar und öffnen Sie die Seite erneut.
 
 MSMBatchSetup=Stapelverarbeitung
