@@ -431,9 +431,10 @@ native mysqli against a scripted local peer. DE/EN rendering uses the module
 translation catalogs. The peer verifies statement scope and models save and
 readback outcomes. Live administrative save/readback/restore: **NOT EXECUTED**.
 
-Core loads entity constants into the request-local configuration. An ordinary
-admin save changes the setting for later requests. It does not update an
-already running booking request or trigger a limit reload. `request.php`
+Configuration changes apply to subsequent requests through Dolibarr's normal
+configuration loading. Deployment-level environment overrides retain their
+Core-defined precedence. An already running booking request keeps the
+settings it loaded. `request.php`
 preserves the conservative rejection of an in-request decrease before readiness
 and at orchestration, including the stored consumed state and replay refusal.
 Issues #17 and #18 remain separate. Administrative admission checks actual
@@ -476,7 +477,20 @@ contexts, strict CHECK routing, and the SQL, configuration and confirmation
 boundaries. CHECK reads only connection and server observations, baseline
 table metadata, the optional current Performance Schema event, and the saved
 profile when the context permits. The existing CoreGuarded runtime helper is
-reused without opening or writing a session checkpoint. Live CHECK **NOT EXECUTED**.
+reused without opening or writing a session checkpoint. Live CHECK was
+**NOT EXECUTED** by the implementation agent. The Owner later reported the
+following observations on the intended corrected source
+`4ce2dc5082a0e2b138a3931d844c07b6e56df031`, accepted as supplementary evidence
+in [PR #72 (D72-03)](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/72).
+
+| Environment | Owner-reported observation |
+| --- | --- |
+| A | MariaDBSnapshot recommended. |
+| B | CoreGuarded recommended. EnhancedMySQL was not fully verified. |
+| C | EnhancedMySQL recommended. CoreGuarded prerequisites were also met. |
+
+The actual deployed source and database identity, authenticated HTTP trace and
+database/session non-mutation were not independently attested.
 
 The observation does not establish physical transaction absence on Oracle
 MySQL when event evidence is unavailable, or prove a future event's isolation
