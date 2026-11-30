@@ -180,3 +180,21 @@ MSMCompletion_unknown=Transaction completion uncertain; STOP without further eff
 
 MSMCoreFinanceUnqualified=CoreGuarded finance is not qualified for this Dolibarr version, enabled trigger configuration or provisional invoice file path. Processing stopped; review the configuration.
 MSMDebugBarDatabaseUnsupported=Massaction cannot safely use this DebugBar database connection. Disable DebugBar and open the page again.
+
+MSMBatchSetup=Batch processing
+MSMBatchSetupMaximum=Maximum members per batch
+MSMBatchSetupRange=Enter a whole number from 1 to %s. Leave the field empty to save the default of %s.
+MSMBatchSetupCurrent=Current module setting
+MSMBatchSetupDefault=Using the default of %s.
+MSMBatchSetupInvalid=The stored setting is invalid. Using the default of %s.
+MSMBatchSetupCapped=The stored setting is %s. The module caps it at %s.
+MSMBatchSetupCore=Dolibarr mass-action limit
+MSMBatchSetupCoreDefault=No Core limit is set. Using %s.
+MSMBatchSetupCoreInvalid=The Core limit is invalid. Batch processing is blocked (limit 0).
+MSMBatchSetupCoreRestricts=This lower Core limit takes precedence.
+MSMBatchSetupEffective=Effective batch limit
+MSMBatchSetupCapacity=Choose a batch size your hosting can handle. Generating PDFs and sending emails takes additional time.
+MSMBatchSetupInvalidInput=Enter a whole number within the displayed range or leave the field empty to use the default.
+MSMBatchSetupUnavailable=The batch limit cannot be saved with the current database context.
+MSMBatchSetupUnconfirmed=Saving the batch limit could not be confirmed. Reload the setup and check the stored value before submitting again.
+MSMBatchSetupSaved=Batch limit saved.

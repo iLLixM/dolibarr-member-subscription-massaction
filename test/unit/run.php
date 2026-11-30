@@ -262,10 +262,10 @@ foreach (array(null, '', 'bad', '1.5', '1e2', '-2', '0', 0, -1, true, array(), (
 	$conf->global = (object) array('MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH' => $bad);
 	check(msmBatchLimit() === 100, 'Issue8 invalid module value defaults to100');
 }
-foreach (array(25,100,150) as $max) {
+foreach (array(1,25,100,150,1000) as $max) {
 	$conf->global = (object) array('MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH' => (string)$max);
 	check(msmBatchLimit() === $max, 'Issue8 configured boundary');
-	foreach (array($max-1,$max) as $n) { msmRequireBatchSize(range(1,$n)); check(true,'Issue8 within boundary'); }
+	foreach (array($max-1,$max) as $n) { msmRequireBatchSize(array_slice(range(1,$max), 0, $n)); check(true,'Issue8 within boundary'); }
 	rejects(static function () use ($max) { msmRequireBatchSize(range(1,$max+1)); }, 'Issue8 boundary exceeded');
 }
 $conf->global = (object) array('MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH'=>'150','MAIN_LIMIT_FOR_MASS_ACTIONS'=>'25');
@@ -274,7 +274,24 @@ $conf->global = new stdClass();
 exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' oversized-entry', $noticeOutput, $noticeExit);
 $notice=json_decode(implode("\n",$noticeOutput),true);
 check($noticeExit===0 && ($notice['msm_batch_limit']['count']??0)===101 && !isset($notice['membersubscriptionmassaction']), 'Issue8 oversized hook exits before object fetch, retains count only');
-echo "Issue8 limit and early-hook contracts passed.\n";
+foreach (array('1001', (string) PHP_INT_MAX) as $legacy) {
+	$conf->global = (object) array(MSM_BATCH_LIMIT_SETTING => $legacy, 'MAIN_LIMIT_FOR_MASS_ACTIONS' => '2500');
+	check(msmBatchLimit() === 1000 && msmBatchLimits()['configured'] === (int) $legacy, 'Issue67 cap without rewriting legacy configuration');
+	check($conf->global->{MSM_BATCH_LIMIT_SETTING} === $legacy, 'Issue67 resolution leaves stored representation alone');
+}
+$conf->global = (object) array(MSM_BATCH_LIMIT_SETTING => '000025');
+check(msmBatchLimit() === 25 && msmBatchLimits()['core'] === 1000, 'Issue67 positive decimals and missing Core fallback');
+foreach (array('', 'bad', '-1', '0', (string) PHP_INT_MAX.'0') as $coreLimit) {
+	$conf->global->MAIN_LIMIT_FOR_MASS_ACTIONS = $coreLimit;
+	check(msmBatchLimit() === 0, 'Issue67 explicit invalid Core limit fails closed');
+}
+foreach (array('' => '100', '0001' => '1', '0100' => '100', '01000' => '1000') as $input => $expected) {
+	check(msmSubmittedBatchLimit($input) === $expected, 'Issue67 canonical submitted value');
+}
+foreach (array(null, 100, array(), '1001', '0', '-1', '1.5', '1e2', ' 1', "1\n", (string) PHP_INT_MAX.'0') as $bad) {
+	rejects(static function () use ($bad) { msmSubmittedBatchLimit($bad); }, 'Issue67 invalid submitted value');
+}
+echo "Issue8/67 limit and early-hook contracts passed.\n";
 
 $conf->global=(object)array('MAIN_LIMIT_FOR_MASS_ACTIONS'=>'0');
 check(msmBatchLimit()===0,'Issue8 configured global zero fails closed');

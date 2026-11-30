@@ -20,11 +20,24 @@ if (empty($user->admin) || !empty($user->socid) || !isModEnabled('membersubscrip
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if (!in_array($method, array('GET', 'POST'), true)) { http_response_code(405); header('Allow: GET, POST'); exit; }
 $error = ''; $saved = false; $current = null;
+$saveBatch = $method === 'POST' && ($_POST['action'] ?? null) === 'save_batch';
+$batchMessage = $saveBatch ? 'MSMBatchSetupUnavailable' : '';
+$batchSaved = false;
 try {
 	$databaseContext = new MsmDatabaseContext($db);
 	$moduleDb = $databaseContext->driver();
+	if ($saveBatch) {
+		try {
+			msmConfigureBatchLimit($_POST, $_SESSION, $user, $method, $databaseContext);
+			$batchMessage = 'MSMBatchSetupSaved';
+			$batchSaved = true;
+		} catch (Throwable $e) {
+			if (in_array($e->getMessage(), array('NotEnoughPermissions', 'MSMInvalidForm',
+				'MSMBatchSetupInvalidInput', 'MSMBatchSetupUnconfirmed'), true)) { $batchMessage = $e->getMessage(); }
+		}
+	}
 	$profiles = new MsmTransactionProfile($moduleDb, new MsmDatabaseState($moduleDb, $databaseContext), (int) $conf->entity);
-	if ($method === 'POST') { $profiles->configure($_POST, $_SESSION, $user, $method); $saved = true; }
+	if ($method === 'POST' && !$saveBatch) { $profiles->configure($_POST, $_SESSION, $user, $method); $saved = true; }
 	$current = $profiles->current();
 } catch (Throwable $e) {
 	$error = msmProfileError($e->getMessage()) || in_array($e->getMessage(), array('MSMInvalidForm', 'NotEnoughPermissions', 'MSMDatabaseUnsupported'), true) ? $e->getMessage() : 'MSMProfileUnavailable';
@@ -45,6 +58,37 @@ if ($current !== null) {
 	}
 	print '</select></label> <button class="button" name="action" value="save">'.msmText('Save').'</button></form>';
 }
+$limits = msmBatchLimits();
+print load_fiche_titre($langs->trans('MSMBatchSetup'));
+if ($batchMessage) { print '<div class="'.($batchSaved ? 'ok' : 'error').'">'.msmText($batchMessage).'</div>'; }
+print '<form method="post"><input type="hidden" name="token" value="'.dol_escape_htmltag(newToken()).'">';
+print '<table class="noborder centpercent"><tr class="liste_titre"><th>'.msmText('Parameter').'</th><th>'.msmText('Value').'</th></tr>';
+print '<tr class="oddeven"><td><label for="batch_limit">'.msmText('MSMBatchSetupMaximum').'</label></td><td>';
+print '<input type="number" name="batch_limit" id="batch_limit" min="1" max="'.MSM_BATCH_LIMIT_MAX.'" step="1" value="'.$limits['module'].'">';
+print '<br><span class="opacitymedium">'.msmText('MSMBatchSetupRange', MSM_BATCH_LIMIT_MAX, MSM_BATCH_LIMIT_DEFAULT).'</span></td></tr>';
+print '<tr class="oddeven"><td>'.msmText('MSMBatchSetupCurrent').'</td><td>';
+if ($limits['defaulted']) {
+	print msmText('MSMBatchSetupDefault', $limits['module']);
+} elseif ($limits['configured'] === null) {
+	print msmText('MSMBatchSetupInvalid', $limits['module']);
+} elseif ($limits['configured'] > $limits['module']) {
+	print msmText('MSMBatchSetupCapped', $limits['configured'], $limits['module']);
+} else {
+	print $limits['configured'];
+}
+print '</td></tr><tr class="oddeven"><td>'.msmText('MSMBatchSetupCore').'</td><td>';
+if (!$limits['core_configured']) {
+	print msmText('MSMBatchSetupCoreDefault', $limits['core']);
+} elseif (!$limits['core']) {
+	print msmText('MSMBatchSetupCoreInvalid');
+} else {
+	print $limits['core'];
+	if ($limits['core'] < $limits['module']) { print ' '.msmText('MSMBatchSetupCoreRestricts'); }
+}
+print '</td></tr><tr class="oddeven"><td>'.msmText('MSMBatchSetupEffective').'</td><td>'.$limits['effective'].'</td></tr></table>';
+print '<p>'.msmText('MSMBatchSetupCapacity').'</p>';
+print '<button type="submit" class="button" name="action" value="save_batch">'.msmText('Save').'</button></form>';
+
 llxFooter(); if (isset($databaseContext)) {
 	try { $databaseContext->requireCurrent(); $db->close(); }
 	catch (MsmDatabaseContextChanged $ignored) {} // Never close a replacement handler.
