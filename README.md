@@ -53,7 +53,7 @@ For technical details, see the [transaction architecture](https://github.com/iLL
 
 1. Verify the SHA-256 of the installation ZIP against its `SHA256SUMS`, then check your Dolibarr installation for a collision with the unreserved module ID `584620`.
 2. Import the verified ZIP via **Setup → Modules/Applications → Deploy/install external module**. For a manual installation, extract the archive’s `membersubscriptionmassaction/` directory into your configured Dolibarr custom modules directory.
-3. Enable **Members** and **Member Subscription Massaction**. Open the module setup and select the matching transaction profile.
+3. Enable **Members** and **Member Subscription Massaction**. In module setup, use **Check profile prerequisites** for a read-only suggestion, then select and save the profile separately. The check samples database and hosting prerequisites. Booking still performs the runtime checks for the chosen options.
 4. Use internal Dolibarr accounts with permission to read members and create subscriptions. Grant the applicable third-party and invoice permissions for invoicing, including creation, validation, and sending where required by the selected options and Dolibarr’s permission settings.
 5. For invoicing, enable **Third Parties** and **Customer Invoices**, configure invoice numbering and a PDF model, and ensure Dolibarr can write to its document storage. For email, configure Dolibarr’s mail transport and a valid sender, and verify the intended recipients.
 

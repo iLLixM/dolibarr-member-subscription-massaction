@@ -12,9 +12,6 @@ spl_autoload_register(static function ($class) {
 	require_once DOL_DOCUMENT_ROOT.'/includes/maximebf/debugbar/src/'.str_replace('\\', '/', $class).'.php';
 });
 require_once DOL_DOCUMENT_ROOT.'/debugbar/class/DataCollector/DolQueryCollector.php';
-require_once __DIR__.'/../../class/coreguardedtransaction.class.php';
-require_once __DIR__.'/../../lib/booking.lib.php';
-require_once __DIR__.'/../../lib/membersubscriptionmassaction.lib.php';
 
 function dol_syslog(...$unused) {}
 function dol_include_once($file)
@@ -74,18 +71,29 @@ if (($argv[1] ?? '') === '--hook') {
 }
 
 if (!function_exists('isModEnabled')) {
-	function isModEnabled($name) { return $name === 'membersubscriptionmassaction' && ($GLOBALS['batchModuleEnabled'] ?? true); }
+	function isModEnabled($name)
+	{
+		return in_array($name, array('membersubscriptionmassaction', 'syslog'), true) && ($GLOBALS['batchModuleEnabled'] ?? true);
+	}
 }
 
-if (($argv[1] ?? '') === '--batch-setup') {
-	function accessforbidden() { throw new RuntimeException('Unexpected setup access denial'); }
+if (($argv[1] ?? '') === '--setup') {
+	function accessforbidden() { throw new RuntimeException('setup-denied'); }
+	function getDolGlobalString($key)
+	{
+		if ($key === 'SYSLOG_FILE' && in_array($GLOBALS['case'], array('unexpected', 'unexpected-de'), true)) {
+			throw new RuntimeException('unexpected logger observation at /private/fixture.log');
+		}
+		return $GLOBALS['conf']->global->{$key} ?? '';
+	}
 	function llxHeader(...$unused) {}
 	function llxFooter() {}
 	function load_fiche_titre($title) { return '<h1>'.dol_escape_htmltag($title).'</h1>'; }
 	function dol_escape_htmltag($text) { return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8'); }
 	function newToken() { return 'test-csrf'; }
 	$case = $argv[2];
-	$locale = $case === 'capped' ? 'de_DE' : 'en_US';
+	$isCheck = ($argv[3] ?? '') === 'check';
+	$locale = in_array($case, array('capped', 'maria', 'unexpected-de'), true) ? 'de_DE' : 'en_US';
 	$langs = new class($locale) {
 		private $strings = array();
 		public function __construct($locale)
@@ -107,7 +115,7 @@ if (($argv[1] ?? '') === '--batch-setup') {
 	$_SERVER['CONTEXT_DOCUMENT_ROOT'] = dirname(getenv('MSM_WIRE_SOCKET'));
 	$_SERVER['REQUEST_METHOD'] = 'GET';
 	if ($case === 'capped' || $case === 'invalid') {
-		$conf->global->{MSM_BATCH_LIMIT_SETTING} = $case === 'capped' ? '2200' : '<invalid-raw>';
+		$conf->global->MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH = $case === 'capped' ? '2200' : '<invalid-raw>';
 		$conf->global->MAIN_LIMIT_FOR_MASS_ACTIONS = $case === 'capped' ? '25' : 'bad';
 	}
 	if (in_array($case, array('batch-save', 'batch-unconfirmed', 'profile-save', 'profile-extra'), true)) {
@@ -119,13 +127,67 @@ if (($argv[1] ?? '') === '--batch-setup') {
 			if ($case === 'profile-extra') { $_POST['batch_limit'] = '1'; }
 		}
 	}
+	$sessionFile = null;
+	if ($isCheck) {
+		define('DOL_VERSION', $case === 'core-old' ? '20.0.5' : (getenv('DOLIBARR_TEST_VERSION') ?: '24.0.3'));
+		define('DOL_DATA_ROOT', dirname(getenv('MSM_WIRE_SOCKET')));
+		require_once DOL_DOCUMENT_ROOT.'/core/modules/syslog/mod_syslog_file.php';
+		$driver = $db;
+		$db->query('TEST CHECK '.$case);
+		if ($case === 'both' || $case === 'unsupported-wrapper') {
+			$collector = new DolQueryCollector();
+			if ($case === 'unsupported-wrapper') { $db->prefix_db = 'other_'; }
+		}
+		if ($case === 'prefix') { $driver->prefix_db = 'other_'; }
+		if ($case === 'schema') { $driver->query('TEST SCHEMA MISMATCH'); }
+		if ($case === 'depth') { $driver->transaction_opened = 1; }
+		if (!in_array($case, array('session', 'neither'), true)) {
+			session_save_path(DOL_DATA_ROOT);
+			session_id('profilecheck'.$thread);
+			$sessionFile = DOL_DATA_ROOT.'/sess_'.session_id();
+			if (!session_start()) { throw new RuntimeException('Unable to start setup fixture session'); }
+		}
+		$conf->loghandlers = $case === 'logger' ? array() : array(new mod_syslog_file());
+		$conf->global->MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH = '73';
+		$_SESSION = array('token' => 'test-csrf', 'msm_previews' => array('fixture' => array('phase' => 'confirm', 'revision' => 4)));
+		if ($sessionFile !== null) { session_write_close(); session_start(); }
+		$_SERVER['REQUEST_METHOD'] = $case === 'get' ? 'GET' : 'POST';
+		$_POST = array('action' => $case === 'wrong-action' ? 'CHECK' : 'check', 'token' => newToken());
+		if ($case === 'bad-csrf') { $_POST['token'] = 'forged'; }
+		if ($case === 'extra') { $_POST['entity'] = '1'; }
+		if ($case === 'bad-entity') { $conf->entity = 0; }
+		if ($case === 'bad-actor') { $user->id = -1; }
+		if ($case === 'external') { $user->socid = 11; }
+		if ($case === 'disabled-module') { $batchModuleEnabled = false; }
+	}
+	$sessionBefore = $_SESSION;
+	$sessionStatus = session_status();
+	$sessionBytes = $sessionFile !== null ? file_get_contents($sessionFile) : null;
+	$configuration = serialize($conf->global);
+	$denied = false;
+	// The setup controller must load its own module dependencies.
+	if (class_exists('MsmFileBookingCheckpoint', false) || function_exists('msmProcessBooking')) {
+		throw new LogicException('Booking dependencies preloaded in setup fixture');
+	}
 	ob_start();
-	require __DIR__.'/../../admin/setup.php';
+	try { require __DIR__.'/../../admin/setup.php'; }
+	catch (RuntimeException $e) {
+		if ($e->getMessage() !== 'setup-denied') { throw $e; }
+		$denied = true;
+	}
 	$html = ob_get_clean();
-	echo json_encode(array('html' => $html, 'profile_error' => $error, 'profile_notice' => $current['reason'] ?? '',
-		'batch_message' => $batchMessage, 'inserts' => array_values(preg_grep('/^INSERT INTO /', wireQueries($thread)))));
+	$sql = array_values(preg_grep('/^TEST /', wireQueries($thread), PREG_GREP_INVERT));
+	echo json_encode(array('html' => $html, 'profile_error' => $error ?? '', 'profile_notice' => $current['reason'] ?? '',
+		'batch_message' => $batchMessage ?? '', 'inserts' => array_values(preg_grep('/^INSERT INTO /', $sql)),
+		'check_error' => $checkError ?? '', 'diagnostic' => $diagnostic ?? null, 'denied' => $denied, 'sql' => $sql,
+		'unchanged' => $_SESSION === $sessionBefore && session_status() === $sessionStatus && serialize($conf->global) === $configuration
+			&& ($sessionFile === null || file_get_contents($sessionFile) === $sessionBytes) && (!$isCheck || !file_exists(DOL_DATA_ROOT.'/dolibarr.log'))));
 	exit;
 }
+
+require_once __DIR__.'/../../class/coreguardedtransaction.class.php';
+require_once __DIR__.'/../../lib/booking.lib.php';
+require_once __DIR__.'/../../lib/membersubscriptionmassaction.lib.php';
 
 $conf = (object) array('entity' => 1, 'global' => (object) array('MAIN_LIMIT_FOR_MASS_ACTIONS' => '25'));
 $admin = (object) array('id' => 1, 'admin' => 1);
@@ -202,14 +264,22 @@ foreach (array('missing', 'array', 'entity', 'constant', 'wrong-action', 'csrf',
 	}
 }
 
-foreach (array('default', 'capped', 'invalid', 'batch-save', 'batch-unconfirmed', 'profile-save', 'profile-extra') as $case) {
-	$cmd = escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' --batch-setup '.escapeshellarg($case);
+function setupFixture($case, $check = false)
+{
+	$cmd = escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' --setup '.escapeshellarg($case).($check ? ' check' : '');
 	$output = array();
 	exec($cmd, $output, $status);
 	$view = json_decode(implode("\n", $output), true);
-	check($status === 0 && is_array($view), 'Issue67 production setup request '.$case);
+	check($status === 0 && is_array($view), 'production setup request '.$case);
+	return $view;
+}
+
+foreach (array('default', 'capped', 'invalid', 'batch-save', 'batch-unconfirmed', 'profile-save', 'profile-extra') as $case) {
+	$view = setupFixture($case);
+	check(!$view['check_error'] && !$view['diagnostic'] && !preg_grep('/@@session.transaction_isolation/', $view['sql']),
+		'Issue66 SAVE and GET do not run diagnostics');
 	$html = $view['html'];
-	check(substr_count($html, '<form method="post">') === ($case === 'profile-extra' ? 1 : 2)
+	check(substr_count($html, '<form method="post">') === ($case === 'profile-extra' ? 2 : 3)
 		&& strpos($html, 'type="number" name="batch_limit" id="batch_limit" min="1" max="1000" step="1"') !== false
 		&& strpos($html, 'name="action" value="save_batch"') !== false, 'Issue67 native independent form '.$case);
 	if ($case === 'default') {
@@ -236,6 +306,125 @@ foreach (array('default', 'capped', 'invalid', 'batch-save', 'batch-unconfirmed'
 			'Issue67 missing profile never blocks batch SAVE '.$case);
 	}
 }
+
+$checkCases = array(
+	'both' => array('Met', 'EnhancedMySQL', 'Met', 'Met'),
+	'mismatch' => array('Met', 'EnhancedMySQL', 'Met', 'Met'),
+	'off' => array('Met', 'CoreGuarded', 'Unsuitable', 'Met'),
+	'denied' => array('Met', 'CoreGuarded', 'Unverified', 'Met'),
+	'missing' => array('Met', 'CoreGuarded', 'Unverified', 'Met'),
+	'bad-event' => array('Met', 'CoreGuarded', 'Unverified', 'Met'),
+	'non-rr' => array('Met', 'CoreGuarded', 'Unverified', 'Met'),
+	'non-rr-denied' => array('Met', 'CoreGuarded', 'Unverified', 'Met'),
+	'logger' => array('Met', 'EnhancedMySQL', 'Met', 'Unsuitable'),
+	'session' => array('Met', 'EnhancedMySQL', 'Met', 'Unsuitable'),
+	'neither' => array('Met', '', 'Unsuitable', 'Unsuitable'),
+	'unexpected' => array('Met', '', 'Unverified', 'Unverified'),
+	'unexpected-de' => array('Met', '', 'Unverified', 'Unverified'),
+	'invalid-profile' => array('Met', 'CoreGuarded', 'Unverified', 'Met'),
+	'unreadable-profile' => array('Met', 'CoreGuarded', 'Unverified', 'Met'),
+	'maria' => array('Met', 'MariaDBSnapshot', null, null),
+	'maria-active' => array('Unsuitable', '', null, null),
+	'maria-unavailable' => array('Unverified', '', null, null),
+	'maria-old' => array('Unsuitable', '', null, null),
+	'mysql-old' => array('Unsuitable', '', null, null),
+	'core-old' => array('Unsuitable', '', null, null),
+	'unknown-family' => array('Unsuitable', '', null, null),
+	'engine-unavailable' => array('Unverified', '', null, null),
+	'engine-invalid' => array('Unsuitable', '', null, null),
+	'active' => array('Unsuitable', '', null, null),
+	'sample-cid' => array('Unsuitable', '', null, null),
+	'sample-ac' => array('Unsuitable', '', null, null),
+	'sample-schema' => array('Unsuitable', '', null, null),
+	'wrong-event' => array('Unsuitable', '', null, null),
+	'schema' => array('Unsuitable', '', null, null),
+	'prefix' => array('Unsuitable', '', null, null),
+	'depth' => array('Unsuitable', '', null, null),
+	'autocommit' => array('Unsuitable', '', null, null),
+);
+foreach ($checkCases as $case => $expected) {
+	$view = setupFixture($case, true);
+	$check = $view['diagnostic'];
+	check($check !== null && !$view['profile_error'] && !$view['batch_message'] && !$view['check_error'], 'Issue66 independently routed '.$case);
+	check(array($check['common'], $check['recommended'], $check['profiles']['EnhancedMySQL'][0] ?? null,
+		$check['profiles']['CoreGuarded'][0] ?? null) === $expected, 'Issue66 observed guidance '.$case);
+	check($view['unchanged'] && !preg_grep('/^(?!SELECT )/', $view['sql']), 'Issue66 no writes, transaction controls or confirmation changes '.$case);
+	$reads = array_values(preg_grep('/ FROM /', $view['sql']));
+	$allowed = "/^SELECT (ENGINE AS engine FROM information_schema\.TABLES.*TABLE_NAME = 'llx_(adherent|adherent_type|subscription)'|THREAD_ID, .*FROM performance_schema\.events_transactions_current WHERE THREAD_ID = PS_CURRENT_THREAD_ID\(\)|value AS value FROM llx_const WHERE name = 'MEMBERSUBSCRIPTIONMASSACTION_TRANSACTION_PROFILE' AND entity = 1)$/D";
+	check(!preg_grep($allowed, $reads, PREG_GREP_INVERT), 'Issue66 only baseline engine, current event and fixed profile reads '.$case);
+	check((bool) preg_grep('/ FROM llx_const /', $reads) === ($expected[0] === 'Met'), 'Issue66 profile reads only after common admission '.$case);
+	if (in_array($case, array('maria-active', 'maria-unavailable', 'schema', 'prefix', 'depth', 'autocommit', 'mysql-old', 'maria-old', 'core-old', 'unknown-family'), true)) {
+		check(!$reads, 'Issue66 stops before further probes '.$case);
+	}
+	if (in_array($case, array('off', 'neither', 'maria', 'sample-cid', 'sample-ac', 'sample-schema'), true)) {
+		check(!preg_grep('/FROM performance_schema/', $reads), 'Issue66 no event query without an admissible sample path '.$case);
+	}
+	check(strpos($view['html'], 'private synthetic fork') === false && strpos($view['html'], 'unsafe-profile-data') === false
+		&& strpos($view['html'], dirname(getenv('MSM_WIRE_SOCKET'))) === false, 'Issue66 sanitized output '.$case);
+	if ($case === 'both') {
+		check($check['family'] === 'mysql' && $check['version'] === '8.4.13' && $check['current']['configured'] === false
+			&& substr_count($view['html'], '<form method="post">') === 3
+			&& strpos($view['html'], 'Oracle MySQL 8.4.13 (mysqli)') !== false
+			&& strpos($view['html'], 'Observed prerequisites met') !== false && strpos($view['html'], 'No profile saved') !== false,
+			'Issue66 EN wrapped setup and independent actions with no selected profile');
+	} elseif ($case === 'maria') {
+		check($check['family'] === 'mariadb' && $check['version'] === '10.11.19' && $check['profiles']['MariaDBSnapshot'][0] === 'Met'
+			&& $check['current']['configured'] === false && strpos($view['html'], 'Profilvoraussetzungen prüfen') !== false
+			&& strpos($view['html'], 'Kein Profil gespeichert') !== false, 'Issue66 DE MariaDB normalizes compatibility prefix, labels unsaved default');
+	} elseif ($case === 'mismatch') {
+		$raw = '{"version": 1, "family": "mysql", "profile": "CoreGuarded", "nonce": "'.str_repeat('a', 32).'"}';
+		check($check['current']['configured'] && $check['current']['profile'] === 'CoreGuarded'
+			&& $check['current']['revision'] === hash('sha256', 'configured:'.$raw)
+			&& strpos($view['html'], 'The suggested profile differs from the saved profile.') !== false, 'Issue66 mismatch leaves saved profile and revision intact');
+	} elseif (in_array($case, array('unexpected', 'unexpected-de'), true)) {
+		$text = $case === 'unexpected' ? 'The CoreGuarded prerequisites could not be fully verified.'
+			: 'Die CoreGuarded-Voraussetzungen konnten nicht vollständig überprüft werden.';
+		check($check['profiles']['CoreGuarded'] === array('Unverified', 'MSMProfileCheckGuardedUnverified')
+			&& strpos($view['html'], $text) !== false && strpos($view['html'], '/private/fixture.log') === false
+			&& strpos($view['html'], 'unexpected logger observation') === false,
+			'CHECK66 unexpected CoreGuarded observations use the localized sanitized hint '.$case);
+	} elseif ($case === 'non-rr-denied') {
+		check($check['profiles']['EnhancedMySQL'] === array('Unverified', 'MSMProfileCheckPSUnverified', 'MSMProfileCheckIsolation'),
+			'Issue66 denied observation and non-RR default are both reported');
+	} elseif ($case === 'invalid-profile') {
+		check($check['current']['configured'] && $check['current']['reason'] === 'MSMProfileInvalid', 'Issue66 invalid saved profile remains separate');
+	} elseif ($case === 'unreadable-profile') {
+		check($check['current'] === null, 'Issue66 unreadable saved profile leaves bounded recommendation unchanged');
+	} elseif (in_array($case, array('missing', 'denied', 'bad-event', 'non-rr', 'session', 'logger'), true)) {
+		$hints = array('missing' => 'MSMProfileCheckEventMissing', 'non-rr' => 'MSMProfileCheckIsolation',
+			'denied' => 'MSMProfileCheckPSUnverified', 'bad-event' => 'MSMProfileCheckPSUnverified',
+			'session' => 'MSMProfileCheckSession', 'logger' => 'MSMProfileCheckLogger');
+		$profile = in_array($case, array('session', 'logger'), true) ? 'CoreGuarded' : 'EnhancedMySQL';
+		check(in_array($hints[$case], array_slice($check['profiles'][$profile], 1), true), 'Issue66 specific remediation '.$case);
+	}
+}
+
+foreach (array('get', 'wrong-action', 'bad-csrf', 'extra', 'bad-entity', 'bad-actor', 'external', 'disabled-module', 'unsupported-wrapper') as $case) {
+	$view = setupFixture($case, true);
+	check($view['unchanged'] && !$view['diagnostic'] && !$view['inserts']
+		&& !preg_grep('/@@autocommit|information_schema|performance_schema/', $view['sql']), 'Issue66 no CHECK diagnostics for '.$case);
+	if ($case === 'get') {
+		check(!$view['check_error'] && strpos($view['html'], 'name="action" value="check"') !== false, 'Issue66 GET only renders CHECK control');
+	} elseif ($case === 'wrong-action') {
+		check(!$view['check_error'] && $view['profile_error'] === 'MSMInvalidForm', 'Issue66 an unknown action cannot route CHECK');
+	} elseif (in_array($case, array('external', 'disabled-module'), true)) {
+		check($view['denied'] && !$view['sql'], 'Issue66 ordinary setup access denial '.$case);
+	} else {
+		$error = array('bad-actor' => 'NotEnoughPermissions', 'unsupported-wrapper' => 'MSMDebugBarDatabaseUnsupported');
+		check($view['check_error'] === ($error[$case] ?? 'MSMInvalidForm') && !$view['sql'], 'Issue66 rejected CHECK performs no SQL '.$case);
+	}
+}
+$adminCheck = (object) array('id' => 1, 'admin' => 1);
+refusal(static function () use ($adminCheck) {
+	msmValidateProfileCheck(array('action' => 'check', 'token' => 't'), array('token' => 't'), $adminCheck, 'PUT', 1);
+}, 'MSMInvalidForm');
+
+list($driver, $wrapper, $context) = wrappedFixture();
+$thread = $driver->db->thread_id;
+$db = new TraceableDB($driver);
+$check = msmAssessTransactionProfiles($context, 1);
+check($check['common'] === 'Unsuitable' && !$check['recommended'] && !$check['current']
+	&& !wireQueries($thread), 'Issue66 refuses replacement before any probe');
 
 foreach (array('direct', 'prebound', 'wrapped', 'same-handle', 'other-connection',
 	'nested', 'unsupported', 'replace-wrapper', 'replace-driver') as $topology) {

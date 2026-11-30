@@ -467,6 +467,23 @@ POST tests and later manual HTTP100 are distinct evidence levels. No general
 HTTP load/replay/parallel-booking/PDF/SMTP or production/release approval. Draft,
 merge decision and Issue #8 closure remain with the Owner; no merge performed.
 
+## Issue #66 advisory profile check
+
+`traceable-db.php` executes the setup controller against the pinned Core driver,
+native mysqli and the scripted Unix-socket peer. It checks DE/EN display,
+profile recommendation and mismatch, refusal of active or contradictory
+contexts, strict CHECK routing, and the SQL, configuration and confirmation
+boundaries. CHECK reads only connection and server observations, baseline
+table metadata, the optional current Performance Schema event, and the saved
+profile when the context permits. The existing CoreGuarded runtime helper is
+reused without opening or writing a session checkpoint. Live CHECK **NOT EXECUTED**.
+
+The observation does not establish physical transaction absence on Oracle
+MySQL when event evidence is unavailable, or prove a future event's isolation
+or SAVEPOINT continuity. MariaDB observations remain sampled. Business
+option checks and durable checkpoints remain in the booking path. D71-02 and
+D71-03 remain separate release-preparation obligations.
+
 ## CF-01 profile/readiness regression (2026-11-18)
 
 `CF01` assertions in `test/unit/profile.php` run through the existing request runner.

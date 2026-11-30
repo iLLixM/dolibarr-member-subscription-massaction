@@ -64,7 +64,7 @@ class MsmTransactionProfile
 		// All downstream runtime admission, guards, rights and checkpoint
 		// requirements still apply; F36-02 remains OPEN and unqualified.
 		$extended = $enabled && ($profile !== 'CoreGuarded' || $this->coreGuardedFinanceQualified());
-		return array('family' => $family, 'profile' => $profile, 'revision' => self::revision($raw),
+		return array('family' => $family, 'profile' => $profile, 'revision' => self::revision($raw), 'configured' => $raw !== null,
 			'features' => array('booking' => $enabled, 'invoice' => $extended, 'autocreate' => $extended, 'sendmail' => $extended), 'reason' => $reason);
 	}
 	public function binding(array $current, $user, $revision)
