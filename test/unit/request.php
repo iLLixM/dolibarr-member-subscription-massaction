@@ -116,8 +116,18 @@ fails(static function () use($state,$post){msmConsumeConfirmation($state,$post);
 $observer=new RequestObserver();$service=new RequestBookingService();
 fails(static function () use($state,$observer,$service){msmRequireBookingDatabase($state,$observer,$service, new RequestProfiles(), new PreviewUser());},'MSMBatchLimit');
 verify(!$observer->calls&&!$service->books,'Issue8 reduced limit blocks before DB readiness');
-fails(static function () use($ready,$service){msmProcessBooking($ready,$service,new RequestMailFence(),new PreviewUser(),static function($x){});},'MSMBatchLimit');
-verify(!$service->books,'Issue8 reduced processing limit zero business calls');
+$persisted = $ready;
+$saves = 0;
+fails(static function () use ($persisted, $service, &$saves) {
+	msmProcessBooking($persisted, $service, new RequestMailFence(), new PreviewUser(), static function ($state) use (&$saves) { $saves++; });
+}, 'MSMBatchLimit');
+verify(!$service->books && !$saves && $persisted === $ready
+	&& count($persisted['results']) === 100 && $persisted['results'][100]['status'] === 'unknown',
+	'Issue18 reduced processing limit preserves the stored consumed checkpoint and all unresolved results');
+$replay = array_replace($post, array('revision' => (string) $persisted['revision']));
+fails(static function () use ($persisted, $replay) { msmConsumeConfirmation($persisted, $replay); }, 'MSMInvalidForm');
+msmRequireBookingDatabase($persisted, $observer, $service, new RequestProfiles(), new PreviewUser());
+verify(!$observer->calls && !$service->books, 'Issue18 consumed state remains readable without admission or new effects');
 $conf->global->MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH='100';
 $state['ids']=range(1,101);fails(static function () use($state,$post){msmConsumeConfirmation($state,$post);},'MSMBatchLimit');
 verify(count($state['ids'])===101&&$state['phase']==='confirm','Issue8 no truncation or consumption on rejection');

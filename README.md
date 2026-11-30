@@ -13,7 +13,7 @@ Visit [GitHub Releases](https://github.com/iLLixM/dolibarr-member-subscription-m
 - Select members and preview their contribution amounts, membership periods, and any overlaps before confirming. Approve each overlapping period individually. Dolibarr applies its normal membership end-date rules, including retaining a later end date when applicable, and records configured Agenda events.
 - Optionally create and validate a customer invoice. Reuse the linked third party, or allow the module to create and link one from member data when invoicing requires it and the operator has permission.
 - Generate invoice PDFs after confirmed booking. Send optional confirmation emails with or without an invoice. When both options are selected, the email requires a verified invoice PDF attachment.
-- See separate booking, invoice, PDF, email, and attachment outcomes for each member, with links to saved contributions and invoices. The default batch limit is 100 members. Administrators can configure it, and a lower Dolibarr mass-action limit takes precedence.
+- See separate booking, invoice, PDF, email, and attachment outcomes for each member, with links to saved contributions and invoices.
 
 ## Compatibility
 
@@ -56,6 +56,8 @@ For technical details, see the [transaction architecture](https://github.com/iLL
 3. Enable **Members** and **Member Subscription Massaction**. Open the module setup and select the matching transaction profile.
 4. Use internal Dolibarr accounts with permission to read members and create subscriptions. Grant the applicable third-party and invoice permissions for invoicing, including creation, validation, and sending where required by the selected options and Dolibarr’s permission settings.
 5. For invoicing, enable **Third Parties** and **Customer Invoices**, configure invoice numbering and a PDF model, and ensure Dolibarr can write to its document storage. For email, configure Dolibarr’s mail transport and a valid sender, and verify the intended recipients.
+
+Under **Batch processing** in module setup, administrators can set a maximum of 1–1000 members per batch. An empty field saves the default of 100. The effective limit is the lowest of the module setting, the Dolibarr mass-action limit and 1000. The setup shows the effective value. Changes apply to new requests. A booking request already running keeps the settings it loaded.
 
 ## Book subscriptions
 

@@ -180,3 +180,21 @@ MSMCompletion_unknown=Transaktionsabschluss ungeklärt; STOP ohne Folgeschritte.
 
 MSMCoreFinanceUnqualified=CoreGuarded-Finanzfunktion ist für diese Dolibarr-Version, Trigger-Konfiguration oder den vorgefundenen Rechnungsdateipfad nicht sicher qualifiziert. Vorgang gestoppt; Konfiguration prüfen.
 MSMDebugBarDatabaseUnsupported=Die Massenaktion kann diese DebugBar-Datenbankverbindung nicht sicher verwenden. Deaktivieren Sie DebugBar und öffnen Sie die Seite erneut.
+
+MSMBatchSetup=Stapelverarbeitung
+MSMBatchSetupMaximum=Maximale Mitgliederzahl pro Stapel
+MSMBatchSetupRange=Geben Sie eine ganze Zahl von 1 bis %s ein. Lassen Sie das Feld leer, um den Standardwert %s zu speichern.
+MSMBatchSetupCurrent=Aktuelle Moduleinstellung
+MSMBatchSetupDefault=Der Standardwert %s gilt.
+MSMBatchSetupInvalid=Der gespeicherte Wert ist ungültig. Der Standardwert %s gilt.
+MSMBatchSetupCapped=Der gespeicherte Wert ist %s. Das Modul begrenzt ihn auf %s.
+MSMBatchSetupCore=Dolibarr-Limit für Massenaktionen
+MSMBatchSetupCoreDefault=Es ist kein Core-Limit gesetzt. Es gilt %s.
+MSMBatchSetupCoreInvalid=Das Core-Limit ist ungültig. Die Stapelverarbeitung ist gesperrt (Limit 0).
+MSMBatchSetupCoreRestricts=Dieses niedrigere Core-Limit hat Vorrang.
+MSMBatchSetupEffective=Wirksames Stapellimit
+MSMBatchSetupCapacity=Wählen Sie eine Stapelgröße, die Ihr Hosting bewältigen kann. PDF-Erstellung und E-Mail-Versand benötigen zusätzliche Zeit.
+MSMBatchSetupInvalidInput=Geben Sie eine ganze Zahl im angezeigten Bereich ein oder lassen Sie das Feld für den Standardwert leer.
+MSMBatchSetupUnavailable=Das Stapellimit kann in der aktuellen Datenbankumgebung nicht gespeichert werden.
+MSMBatchSetupUnconfirmed=Das Speichern des Stapellimits konnte nicht bestätigt werden. Laden Sie die Einrichtung neu und prüfen Sie den gespeicherten Wert, bevor Sie erneut speichern.
+MSMBatchSetupSaved=Stapellimit gespeichert.

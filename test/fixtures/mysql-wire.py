@@ -63,6 +63,8 @@ class Peer(socketserver.StreamRequestHandler):
         self.event = 100
         self.state = None
         self.profile = None
+        self.batch = {0: "47"}
+        self.batch_fault = ""
         self.save = self.release = 0
         while True:
             command = self.receive()
@@ -83,7 +85,8 @@ class Peer(socketserver.StreamRequestHandler):
                 columns, row = response
                 response = (*columns, "msm_schema"), (*row, self.schema)
             if response is None:
-                self.packet(b"\0\x01" + ok[2:] if sql.startswith("INSERT INTO llx_const") else ok, 1)
+                affected = getattr(self, "batch_affected", 1) if "ON DUPLICATE KEY UPDATE" in sql else 1
+                self.packet(b"\0" + bytes([affected]) + ok[2:] if sql.startswith("INSERT INTO llx_const") else ok, 1)
                 if self.completion == 2 and sql in ("COMMIT", "ROLLBACK"):
                     return  # Acknowledge before terminating the native connection.
             elif isinstance(response, int):
@@ -92,7 +95,9 @@ class Peer(socketserver.StreamRequestHandler):
                 self.rows(*response)
 
     def query(self, sql):
-        if sql == "TEST SCHEMA MISMATCH":
+        if sql.startswith("TEST BATCH "):
+            self.batch_fault = sql[11:]
+        elif sql == "TEST SCHEMA MISMATCH":
             self.schema = "other"
         elif sql in ("TEST MARIA", "TEST CHAIN", "TEST RELEASE", "TEST FOREIGN", "TEST LOSE ACK"):
             self.mode = "mariadb" if sql == "TEST MARIA" else self.mode
@@ -125,6 +130,36 @@ class Peer(socketserver.StreamRequestHandler):
             return ("enabled",), (1,)
         elif sql == "SELECT value AS value FROM llx_const WHERE name = 'MEMBERSUBSCRIPTIONMASSACTION_TRANSACTION_PROFILE' AND entity = 1":
             return ("value",), (self.profile,) if self.profile is not None else None
+        elif sql.startswith("SELECT DATABASE() AS msm_schema, @@autocommit AS enabled"):
+            expected = "SELECT DATABASE() AS msm_schema, @@autocommit AS enabled"
+            if self.mode == "mariadb":
+                assert sql == expected + ", @@in_transaction AS active"
+                return ("msm_schema", "enabled", "active"), (self.schema, 1, int(self.active))
+            assert sql == expected
+            return ("msm_schema", "enabled"), (self.schema, int(self.batch_fault != "AUTOCOMMIT"))
+        elif sql.startswith("SELECT entity, value AS value, DATABASE() AS msm_schema FROM llx_const"):
+            match = re.fullmatch(
+                r"SELECT entity, value AS value, DATABASE\(\) AS msm_schema FROM llx_const "
+                r"WHERE name = 'MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH' AND entity = ([0-9]+)", sql)
+            assert match
+            entity = int(match[1])
+            if self.batch_fault == "READBACK":
+                return 1142
+            seen = {"VALUE": "999", "NONCANONICAL": "00077"}.get(self.batch_fault, self.batch.get(entity))
+            if self.batch_fault == "ENTITY":
+                entity = 0
+            return ("entity", "value", "msm_schema"), (entity, seen, self.schema) if seen is not None else None
+        elif sql.endswith(", tms = tms"):
+            match = re.fullmatch(
+                r"INSERT INTO llx_const\(name,value,type,visible,note,entity\) VALUES "
+                r"\('MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH','([1-9][0-9]*)', 'chaine', 0, "
+                r"'Maximum members per batch', ([1-9][0-9]*)\) ON DUPLICATE KEY UPDATE value = '\1', tms = tms", sql)
+            assert match and int(match[1]) <= 1000
+            if self.batch_fault == "WRITE":
+                return 1142
+            entity, value = int(match[2]), match[1]
+            self.batch_affected = 0 if self.batch.get(entity) == value else 2 if entity in self.batch else 1
+            self.batch[entity] = value
         elif sql.startswith("INSERT INTO llx_const"):
             match = re.fullmatch(
                 r"INSERT INTO llx_const\(name,value,type,visible,note,entity\) VALUES "
@@ -146,8 +181,8 @@ class Peer(socketserver.StreamRequestHandler):
             return ("THREAD_ID", "EVENT_ID", "STATE", "END_EVENT_ID", "NUMBER_OF_SAVEPOINTS", "NUMBER_OF_RELEASE_SAVEPOINT",
                     "ISOLATION_LEVEL"), (81, self.event, self.state, None if self.active else self.event + 1,
                                          self.save, self.release, "REPEATABLE READ") if self.state else None
-        elif re.fullmatch(r"SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE\(\) AND TABLE_NAME = '(llx_adherent|test_[a-z_]+)'", sql):
-            return ("engine",), ("InnoDB",)
+        elif re.fullmatch(r"SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE\(\) AND TABLE_NAME = '(llx_adherent|llx_const|test_[a-z_]+)'", sql):
+            return ("engine",), ("MyISAM" if self.batch_fault == "ENGINE" else "InnoDB",)
         elif sql in ("SELECT rowid FROM llx_adherent ORDER BY rowid LIMIT 1", "SELECT rowid FROM test_adherent ORDER BY rowid LIMIT 1"):
             self.event += 1
             self.state = "COMMITTED"
@@ -168,6 +203,7 @@ class Server(socketserver.ThreadingUnixStreamServer):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="msm-wire-") as tmp:
         socket = str(Path(tmp) / "fixture.sock")
+        (Path(tmp) / "main.inc.php").touch()  # Inert setup-controller bootstrap for this fixture.
         with Server(socket, Peer) as server:
             server.counter = 50
             server.lock = threading.Lock()

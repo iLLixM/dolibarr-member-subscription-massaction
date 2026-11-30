@@ -422,6 +422,25 @@ reduction150→25. Temporary module configuration was restored. A small real
 customer/invoice/Agenda path passed separately. See the central Issue8 evidence
 section for exact metrics and CLI-versus-Apache boundaries. No blanket performance claim.
 
+### Issue #67 module setup
+
+`run.php` covers the shared module/Core resolution, the ceiling of 1000 and
+strict submitted-value parsing. The existing `traceable-db.php` suite checks
+the production admin SAVE and both setup actions with pinned Dolibarr Core and
+native mysqli against a scripted local peer. DE/EN rendering uses the module
+translation catalogs. The peer verifies statement scope and models save and
+readback outcomes. Live administrative save/readback/restore: **NOT EXECUTED**.
+
+Core loads entity constants into the request-local configuration. An ordinary
+admin save changes the setting for later requests. It does not update an
+already running booking request or trigger a limit reload. `request.php`
+preserves the conservative rejection of an in-request decrease before readiness
+and at orchestration, including the stored consumed state and replay refusal.
+Issues #17 and #18 remain separate. Administrative admission checks actual
+Core depth, autocommit and InnoDB. MariaDB also reports `@@in_transaction`.
+A hidden Oracle MySQL foreign transaction may remain unobservable at this
+boundary.
+
 ### PR #16 independent review and later Owner acceptance
 
 See the [current finding statuses and evidence separation](phase4-implementation-validation.md#pr-16-documentation-follow-up--2026-11-18).
