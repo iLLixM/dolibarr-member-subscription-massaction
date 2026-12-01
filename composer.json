@@ -10,5 +10,5 @@
     "test": "php test/unit/run.php",
     "test:preview": "php test/unit/preview.php"
   },
-  "version": "0.1.1-beta1"
+  "version": "0.1.1"
 }
