@@ -22,6 +22,21 @@ The issue and PR normally provide the development record. Use a separate ADR onl
 
 Use English for code identifiers, comments and PR text. Follow Dolibarr conventions and reuse its APIs, hooks and translation keys. Preserve PHP compatibility, GPL-3.0-or-later and source attribution. Follow the [technical contracts](docs/adr/ADR-0001-core-first-transaction-profiles.md) and [privacy rules](docs/privacy-sanitization.md). Real business writes, destructive tests, external SMTP and environment changes require explicit authorization.
 
+## Development CI
+
+Use the [development CI strategy](docs/test-strategy.md#development-ci-and-packaging)
+to assess automatic and manual qualification.
+
+If the risk assessment requires additional Full or Hosted qualification,
+successful completion on the exact candidate source or integration tree
+is a prerequisite for development merge acceptance. Record the required
+escalation and its evidence in the applicable PR or issue. Any proposed
+limitation requires explicit Owner disposition before merge and must
+preserve all mandatory technical gates.
+
+Include two reproducible committed-source builds when the change affects
+the package contract.
+
 ## Release procedure
 
 **Standard Release** is the default. Complete functional qualification in the
@@ -41,8 +56,8 @@ Both procedures enforce the same technical checks.
 
 1. Complete applicable development qualification. Open a small versioning PR
    that updates the module descriptor, Composer version and changelog. Review
-   scope and applicable CI. Full regression and Hosted CF-03 remain applicable
-   according to their existing path filters and the assessed delta. Identify
+   scope and applicable CI. Use the development CI strategy for
+   complementary Full and Hosted CF-03 applicability. Identify
    PR results by the actual tested checkout or integration tree. The Owner
    manually merges the versioning PR.
 2. Confirm the integrated commit and successful Standard CI for the latest

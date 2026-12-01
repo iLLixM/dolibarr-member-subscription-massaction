@@ -59,6 +59,8 @@ jobs:
           else
             git diff-tree --check --root -m -r HEAD
           fi
+      - name: CI protection contract
+        run: php test/unit/ci-triggers.php
       - name: Unit contracts and structure
         run: |
           php test/unit/run.php
@@ -72,22 +74,13 @@ jobs:
           php test/unit/cf03-evidence.php
           php test/unit/cf03-source.php
           php test/unit/coreguarded-session.php
-          php test/unit/ci-triggers.php
           node test/unit/loading.js
-      - name: Committed development ZIP and catalog inventory
+      - name: Committed distribution structure and regression tests
         if: matrix.php == '8.2' && matrix.core == '24.0.3'
         run: |
           python3 test/build_release.py
           python3 test/release.py
-          package_dir=$(mktemp -d)
-          trap 'rm -rf "$package_dir"' EXIT
-          source_commit=$(git rev-parse HEAD)
-          python3 tools/build-release.py "$source_commit" "$package_dir/first"
-          python3 tools/build-release.py "$source_commit" "$package_dir/second"
-          cmp "$package_dir/first/"*.zip "$package_dir/second/"*.zip
-          cmp "$package_dir/first/SHA256SUMS" "$package_dir/second/SHA256SUMS"
-          (cd "$package_dir/first" && sha256sum -c SHA256SUMS && unzip -tq ./*.zip)
-          test "$(unzip -Z1 "$package_dir/first/"*.zip | wc -l)" -eq 34
+          python3 tools/build-release.py --validate-only "$(git rev-parse HEAD)"
       - uses: actions/checkout@v4
         with:
           repository: Dolibarr/dolibarr

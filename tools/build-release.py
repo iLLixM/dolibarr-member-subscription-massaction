@@ -150,7 +150,7 @@ def module_version(payload):
     return version
 
 
-def build(revision):
+def read_distribution(revision):
     origin_ref = git("rev-parse", "--symbolic-full-name", "--verify", "--end-of-options", revision).decode().strip()
     head = git("rev-parse", "--verify", "--end-of-options", (origin_ref or revision) + "^{commit}").decode().strip()
     tree = git("rev-parse", head + "^{tree}").decode().strip()
@@ -188,6 +188,18 @@ def build(revision):
         if re.match(r"v?[0-9]+\.[0-9]+(?:\.|$)", tag) and tag_version != version:
             raise ValueError("Release tag and module version must match")
 
+    return payload, {
+        "source_commit": head,
+        "source_tree": tree,
+        "module": MODULE,
+        "module_id": MODULE_ID,
+        "version": version,
+        "files": len(payload),
+    }
+
+
+def build(revision):
+    payload, report = read_distribution(revision)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive:
         for name, data in sorted(payload.items()):
@@ -203,17 +215,7 @@ def build(revision):
         for name, data in payload.items():
             if archive.read(f"{MODULE}/{name}") != data:
                 raise ValueError(f"Packaged data differs: {name}")
-    report = {
-        "source_commit": head,
-        "source_tree": tree,
-        "module": MODULE,
-        "module_id": MODULE_ID,
-        "version": version,
-        "files": len(payload),
-        "zip_bytes": len(zip_data),
-        "zip_sha256": sha256(zip_data),
-    }
-    return zip_data, report
+    return zip_data, {**report, "zip_bytes": len(zip_data), "zip_sha256": sha256(zip_data)}
 
 
 def write_artifacts(output, name, archive, digest):
@@ -257,10 +259,17 @@ def main():
     parser.add_argument(
         "-o", "--output-dir", type=Path, help="Output directory (default: build-output/<version>/<commit>/)"
     )
+    parser.add_argument("--validate-only", action="store_true", help="Validate the committed distribution without building a ZIP")
     args = parser.parse_args()
     if args.output is not None and args.output_dir is not None:
         parser.error("Specify the output directory only once")
+    if args.validate_only and (args.output is not None or args.output_dir is not None):
+        parser.error("--validate-only does not accept an output directory")
     try:
+        if args.validate_only:
+            _, report = read_distribution(args.source)
+            print(json.dumps({"status": "STRUCTURAL PASS", **report}, sort_keys=True))
+            return
         archive, report = build(args.source)
         output = args.output_dir if args.output_dir is not None else args.output
         if output is None:
