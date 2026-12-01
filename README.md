@@ -6,7 +6,7 @@ The module reduces repetitive manual work by combining subscription preview, con
 
 The interface is available in German, English and French. All three transaction profiles support the same business workflow when their runtime requirements are met.
 
-Visit [GitHub Releases](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases) for available installation packages, or build an installation ZIP directly from source.
+Visit [GitHub Releases](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases) for verified installation packages. Prefer the latest stable release for normal use; pre-releases are intended for testing and evaluation. You can also build an installation ZIP directly from source.
 
 ## What it does
 
@@ -37,7 +37,7 @@ Choose the transaction profile that matches your database system and hosting cap
 
 Compatibility and qualification details for individual releases are available in the corresponding release and project documentation.
 
-The development version supports the standard Dolibarr DebugBar database wrapper with all three transaction profiles when it uses the original mysqli driver and the site's database and table prefix. This configuration has synthetic coverage. If Massaction rejects the DebugBar connection, disable DebugBar before opening the workflow again. Restrict DebugBar access to trusted operators. Its captures may contain sensitive SQL, request or session data, and full tracing can increase memory use and processing time. Some Massaction SQL bypasses the collector, so its output is incomplete.
+This module supports the standard Dolibarr DebugBar database wrapper with all three transaction profiles when it uses the original mysqli driver and the site's database and table prefix. This configuration has synthetic coverage. If Massaction rejects the DebugBar connection, disable DebugBar before opening the workflow again. Restrict DebugBar access to trusted operators. Its captures may contain sensitive SQL, request or session data, and full tracing can increase memory use and processing time. Some Massaction SQL bypasses the collector, so its output is incomplete.
 
 ## Transaction safety
 
@@ -83,7 +83,7 @@ cd dolibarr-member-subscription-massaction
 python3 tools/build-release.py
 ```
 
-The builder uses committed files at `HEAD`. For a release, download the published ZIP, check out its local release tag before building, or pass that tag to the builder with `python3 tools/build-release.py TAG`. The builder checks explicitly selected versioned tags against the module metadata, including versions ending in `-dev` or `-beta`. Builds from development commits may contain unreleased changes.
+The builder uses committed files at `HEAD`. For a release, download the published ZIP, check out its local release tag before building, or pass that tag to the builder with `python3 tools/build-release.py TAG`. The builder checks explicitly selected versioned tags against the module metadata, including pre-release versions such as `0.1.1-beta1` and development versions such as `0.1.1-dev`. Builds from development commits may contain unreleased changes.
 
 The default output is `build-output/<module-version>/<full-source-commit-sha>/` under the repository root. Git ignores this directory. The builder creates the directory when needed and replaces the versioned module ZIP and `SHA256SUMS` on subsequent builds in the same directory. The JSON report on standard output includes the exact source and output path. From that directory, run `sha256sum -c SHA256SUMS` before installing the ZIP.
 

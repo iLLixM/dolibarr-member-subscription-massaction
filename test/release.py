@@ -169,6 +169,8 @@ class ReleaseTests(unittest.TestCase):
         cls.addClassCleanup(cls.test_dir.cleanup)
         cls.addClassCleanup(cls.root_override.stop)
         cls.addClassCleanup(cls.builder_override.stop)
+        # Bind the development fixture independently of the checked-out module version.
+        cls.set_version("0.1.1-dev", "0.1.1-dev")
         cls.dev_source = cls.commit()
         cls.set_version("0.1.1", "0.1.1")
         cls.stable = cls.commit()

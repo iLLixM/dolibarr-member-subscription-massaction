@@ -31,10 +31,13 @@ The [Issue #77 closeout](https://github.com/iLLixM/dolibarr-member-subscription-
 records unchanged tag and visible release inventories. Issue #77 is closed
 and the nonmutating dry-run path is operationally qualified.
 
-Actual draft creation, asset upload and re-download, preparation-record
-persistence and retrieval, manual Owner publication, post-publication
-verification and latest stable status confirmation remain first-use checks
-under separate authorization. Release `0.1.1` remains NO-GO.
+[Issue #79](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/79) is closed after [PR #80](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/80) integrated at `9a91111fb2a551637901319f437c64dc3fef76d4` (tree `2937b420924068a995252ab4c3a85bbf04a01fec`). [Standard push CI 46608053378, attempt 1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/46608053378/attempts/1) passed 9/9; all 34 distribution inputs and the development ZIP remained unchanged.
+
+The Owner selected [Issue #81](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/81) for a one-time `0.1.1-beta1` prerelease under Standard Release. The versioning delta is restricted to metadata and documentation. Actual beta dry-run, draft creation, asset re-download, preparation-record persistence/retrieval, manual Owner publication and publication verification remain pending until the respective gates are satisfied. Version 0.1.0 must remain latest stable.
+
+[Issue #73](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/73) closed French localization with accepted native-loader and synthetic qualification (215 keys per DE/EN/FR catalog); actual French UI and independent human native-speaker certification were not performed. Exact published beta installation and a compact French UI smoke are planned in a separately authorized isolated test environment, without business booking or external mail. Issue #75's four release-preparation obligations are closed within their recorded limits. No new financial or A–D campaign is required solely for versioning.
+
+Functional Freeze remains active. Stable release `0.1.1` remains NO-GO until successful beta closeout and separate authorization. Stable latest-release transition remains a first-use check for the stable publication.
 
 <a id="next-deliverables-and-release-gates"></a>
 
