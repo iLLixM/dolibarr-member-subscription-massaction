@@ -1538,7 +1538,7 @@ Neither Draft has Owner merge authorization from this follow-up task.
 
 | Finding | Change and concrete evidence | Status for independent review |
 | --- | --- | --- |
-| F27-01 BLOCKER | Pinned call chain/configuration envelope below; `tools/audit-coreguarded-path.py` and `docs/evidence/f27/core-path-source.json` | Static boundary documented. Actual selected runtime callback closure/new real path test NOT EXECUTED; no self-closure. Reviewer must decide whether the bounded source/configuration argument suffices or require the limited lab follow-up. |
+| F27-01 BLOCKER | Pinned call chain/configuration envelope below; [archived `tools/audit-coreguarded-path.py`](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/tools/audit-coreguarded-path.py) and `docs/evidence/f27/core-path-source.json` | Static boundary documented. Actual selected runtime callback closure/new real path test NOT EXECUTED; no self-closure. Reviewer must decide whether the bounded source/configuration argument suffices or require the limited lab follow-up. |
 | F27-02 BLOCKER | `msmProcessBooking()` in `lib/booking.lib.php`, fixed file checkpoint, renderer, `test/unit/terminal.php` | Non-DML patch and actual-orchestrator spy tests implemented; targeted independent verification pending. |
 | F27-03 MEDIUM | Dated E02 erratum in PR #27; original UNKNOWN JSON untouched | Interpretation corrected; independent erratum verification pending. No new Core-Guarded SET-entry adapter implemented here. |
 | F27-04 MEDIUM | `MsmFileBookingCheckpoint::requireRuntime()`, controller binding and actual-orchestrator admission | Server-side preparation enforced before service calls; negative tests pass. Scope: supported file session/logger only; no full Core-Guarded booking admission enabled. |
@@ -1760,7 +1760,8 @@ binding; it does not relabel source inspection as a real contribution transactio
 
 ### Stage A — actual protected configuration, read-only
 
-The Owner executed `tools/f27-runtime-read.php --read-only` as www-data after the
+The Owner executed the [archived runtime reader](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/tools/f27-runtime-read.php)
+with `--read-only` as www-data after the
 agent's noninteractive sudo preflight required a password. Sanitized original
 result: `docs/evidence/f27/f27-runtime-readonly.json`, observed
 `2026-11-19T10:04:33+00:00`. The reader loaded actual protected I105 configuration
@@ -1794,7 +1795,7 @@ continuous config monitoring. It must not be promoted to arbitrary future instal
 
 ### Selected and reached guards — source plus no-DML execution
 
-`tools/f27-callback-guards.php` checks the observed callback hashes, loads the actual
+[archived `tools/f27-callback-guards.php`](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/tools/f27-callback-guards.php) checks the observed callback hashes, loads the actual
 pinned methods and supplies observed flags, ordinary synthetic objects and a
 DoliDB-typed **DB-rejecting spy with no native connection**. Its five recorded
 cases in `f27-callback-guards.json` each return 0 with 0 DB calls:
@@ -1847,15 +1848,17 @@ Performance-Schema requirement, session normalization or second transaction mana
 is introduced. CF03 real business/HTTP/Agenda/error/regression and release gates stay
 separate. Production CoreGuarded booking remains disabled.
 
-### Reproduction and current gate handoff
+### Historical reproduction and gate handoff
 
 The Stage-A reader was executed once with `sudo -u www-data php -d xdebug.mode=off`
 and external mail/network transport functions disabled. Its fixed destination
 refuses overwriting the preserved result. A deliberately new snapshot needs a new
 reviewed output destination; do not delete or silently replace the original. The
 reader may perform normal Core file logging but no business/configuration writes.
-Protected credentials remain only in process memory. To reproduce the no-DML
-guard probe against pinned source and the published observed flag inputs:
+Protected credentials remain only in process memory. The historical no-DML guard command and its observed flag inputs are shown below.
+The [archived guard](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/tools/f27-callback-guards.php) and the original
+[F27 checksum list](evidence/f27/SHA256SUMS) retain their separate source-specific roles.
+The historical command conveys no current execution authorization.
 
 ```bash
 php -d xdebug.mode=off tools/f27-callback-guards.php --check /path/to/pinned-core /tmp/new-f27-guards.json

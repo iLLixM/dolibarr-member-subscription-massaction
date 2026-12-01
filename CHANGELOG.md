@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Archived completed experiments and obsolete tools. Consolidated repository navigation and Git ignore rules.
+
 - Added risk-based release procedures and GitHub Actions verification of draft and published packages.
 
 - Added a French interface and strict validation of all three language catalogs.
