@@ -75,7 +75,9 @@ Both procedures enforce the same technical checks.
    within its retention period.
 
    The Owner may edit the human-readable release notes outside the
-   **Verified release provenance** block. Preserve that block and the
+   **Verified release provenance** block. The exact phrase is reserved
+   for its single technical marker while the block is required. Preserve
+   that block and the
    release ID, tag, target, title, prerelease flag and both verified assets.
    The Owner's deliberate use of **Publish release** is final publication
    authorization. Extended Release risk acceptance precedes publication.
@@ -91,6 +93,35 @@ Both procedures enforce the same technical checks.
    verification. Confirm the intended latest-release status during the
    first authorized stable publication. Publication does not authorize
    production deployment.
+7. Optional Owner editorial cleanup: keep the complete original **Verified
+   release provenance** block, including its links and JSON, until the
+   actual publication verification of this exact release has completed
+   successfully and its acceptance is recorded. Do not remove it before
+   or during verification, or after a failed or missing verification.
+   The Owner may then manually remove the entire block, leaving the
+   remaining release notes unchanged. Do not change the release ID,
+   title, tag, target/source, prerelease flag, intended latest status or
+   either verified asset. This is not an automated workflow action.
+
+   Before editing, retain the source/tree, CI, preparation and publication
+   verification run/attempt identities, preparation artifact identity and
+   digest, and asset IDs, names, sizes and digests in the release issue.
+   Optionally retain the full preparation record in a protected Owner
+   archive. After editing, read back the release and tag identities,
+   classification, latest status and both asset metadata records; record
+   the actual edit and comparison in the issue. Stop and reconcile any
+   discrepancy. Metadata equality alone is not a new byte verification.
+
+   The successful publication workflow remains historical evidence of
+   the state verified at publication. The current workflow triggers on
+   publication, not release-note edits. Removing the block prevents a
+   later run of the unchanged source-bound verifier from locating the
+   preparation record (Missing or ambiguous release provenance).
+   The Owner accepts this limitation; no automatic re-verification of
+   the edited release is implied. Record retention remains finite even
+   if the block is kept. Any later technical check is a separate task,
+   not a claim of indefinite re-verifiability. See [Issue #85](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/85)
+   for the accepted procedure and its boundaries.
 
 Tags equal the committed module and Composer version without a leading
 `v`, for example `0.1.1` or `0.2.0-beta`. Release titles use a leading
