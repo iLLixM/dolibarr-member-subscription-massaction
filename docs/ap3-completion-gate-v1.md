@@ -1,5 +1,11 @@
 # AP3 — D-01 Completion, checkpoint and logger evidence v1
 
+> **Archive navigation (2026-12-01).** The links below open the pinned pseudonymized
+> snapshot. The [pre-cleanup report](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/docs/ap3-completion-gate-v1.md) remains
+> available alongside the archived manifests. Original checksums retain
+> their source-specific scope. This link update supplies no renewed integrity
+> result. See the [experiment archive](../experiments/README.md).
+
 Status: **EVIDENCE PREPARED — INDEPENDENT COMPLETION GATE REVIEW PENDING**.
 No independent acceptance, CF-02 contribution implementation or release approval.
 
@@ -40,9 +46,9 @@ See the [ADR contract](adr/ADR-0001-core-first-transaction-profiles.md).
 | HTTP logger | Actual configured pinned `mod_syslog_file`, SYSLOG_LEVEL4 |
 | CLI logger | Same genuine pinned file exporter, explicit DEBUG7 to exercise post-end export |
 
-[Inspection](../experiments/ap3/evidence/inspection.json),
-[HTTP profile](../experiments/ap3/evidence/HTTP-R1-profile.json) and
-[Core pins](../experiments/ap3/core-pins.json) record the exact sources and rights.
+[Inspection](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/ap3/evidence/inspection.json),
+[HTTP profile](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/ap3/evidence/HTTP-R1-profile.json) and
+[Core pins](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/ap3/core-pins.json) record the exact sources and rights.
 No administrator credentials, additional grants, global settings or existing
 application-session settings were used/changed by the adapter. Owner separately
 approved the **initial** NO_CHAIN/CHAIN/RELEASE assignment once on each new lab
@@ -52,7 +58,7 @@ connection. This test stimulus is outside the adapter; there is no normalization
 
 24 controlled cases passed:13 CLI cases,2 real Lost-ACK cases,9 authenticated HTTP
 cases. These are experimental cases, not24 product business integration tests.
-The [machine-readable matrix](../experiments/ap3/evidence/TEST-MATRIX.json) includes
+The [machine-readable matrix](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/ap3/evidence/TEST-MATRIX.json) includes
 case-level evidence and honest aggregate limits:
 
 | Gate group | Result | Observations and limits |
@@ -113,7 +119,7 @@ adapter does not turn these readbacks into success, retry or compensation.
 
 ## Preservation, failures and provenance
 
-Final independent [audit](../experiments/ap3/evidence/audit-final.json):81 old
+Final independent [audit](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/ap3/evidence/audit-final.json):81 old
 SH-01/D-01 rows unchanged,70 new artificial AP3 rows; grants/source pins unchanged;
 P_S denial remains1142. CLI rows6000–6036, HTTP6200–6217/6220–6228 and Lost-ACK
 6400–6405 are disjoint. No contribution/customer/invoice/Agenda API, mail or PDF
@@ -159,16 +165,16 @@ current source only corrects the final printed path. No old result is overwritte
 
 ## Reproduction and integrity
 
-Use [reproduction instructions](../experiments/ap3/README.md). Existing numeric
+The [archived instructions](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/ap3/README.md) describe the original execution. Existing numeric
 ranges and one-shot markers must **never be reused**. Review first; do not execute
 historical failing starters. A fresh experiment requires separate unused fixtures
 and deliberately regenerated case definitions/baseline, not deleting markers or
 resetting old rows.
 
-`experiments/ap3/MANIFEST.json` lists every payload path, size and SHA-256, including
-this report. `SHA256SUMS` additionally seals the manifest itself. Neither includes
+The archived [manifest](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/ap3/MANIFEST.json) lists every payload path, size and SHA-256, including
+this report. The [SHA-256 list](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/ap3/SHA256SUMS) additionally seals the manifest itself. Neither includes
 credentials, private config, session files, raw packet payloads, HTML, cookies or
-CSRF tokens. `verify.py` checks completeness/hashes plus independent SQL/order,
+CSRF tokens. The [archived verifier](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/ap3/verify.py) checks completeness/hashes plus independent SQL/order,
 terminal-connection, persisted-values, HTTP/readback and historical-state
 consistency offline. Integrity verification is not independent architectural approval.
 

@@ -10,8 +10,11 @@
 | Select tests and trace evidence | [Test strategy](test-strategy.md), [requirements CSV](requirements.csv), [coverage guide](test-coverage.md) and [historical 0.1.0 release-closure interpretation](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation) |
 | Prepare an authorized environment case | [Environment matrix](dolienv-environments.md), [CF03 prerequisites](cf03-qualification-plan.md), [operator runbook](cf03-operator-runbook.md) and [privacy rules](privacy-sanitization.md) |
 | Prepare or audit a release | [Active risk-based release procedure](../CONTRIBUTING.md#release-procedure), [changelog](../CHANGELOG.md), [v0.1.0 release record](release-qualification-v0.1.0.md) and [published assets](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases/tag/0.1.0) |
+| Find active release and integration tools | [Tooling index](../tools/README.md) |
 
 ## Historical index
+
+- The [experiment archive](../experiments/README.md) links to the pre-cleanup AP3 and D-01 snapshots. The [tooling index](../tools/README.md#retained-legacy-cf02-contribution-witness) identifies the retained legacy CF02 witness and retired phase-specific tools.
 
 - The [0.1.0 Git snapshot](https://github.com/iLLixM/dolibarr-member-subscription-massaction/tree/0.1.0) preserves the pre-consolidation instructions, plans and checkpoints. The [development changelog at that tag](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/0.1.0/CHANGELOG.md) indexes the earlier sequence.
 - The [M3.1 review basis](m31-integrated-development-qualification.md), [review sweep](m31-review-status-and-sweep.md), [M3.2 decision](m31-cross-entity-owner-decision.md) and [M3.4 Owner acceptance](m34-integrated-owner-acceptance.md) retain original decisions and evidence.

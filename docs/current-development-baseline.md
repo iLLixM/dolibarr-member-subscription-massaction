@@ -20,7 +20,21 @@ CF03-NORMAL A–D retains its source-specific accepted scope. CF03-SECURITY-BASE
 
 Use the [current environment matrix](dolienv-environments.md), [operator safeguards](cf03-operator-runbook.md) and [test strategy](test-strategy.md) for new work. Follow the [requirements matrix](requirements.csv) when evaluating evidence. Its [0.1.0 closure interpretation](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation) and D-M5-03/D-M5-04 retain their original scope and limits. Publication supplies no production deployment authorization or permission for new live tests.
 
-The [risk-based release procedure](../CONTRIBUTING.md#release-procedure) governs future releases. The `0.1.1` Functional Freeze remains active. [Issue #75's accepted development evidence](evidence/issue-75-release-preparation.md) stays bound to its recorded source and payload. `0.1.1` may use Standard Release if the remaining delta is nonfunctional and that evidence remains applicable. [Issue #77](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/77) qualifies release infrastructure. An actual post-merge dry-run and the first `0.1.1` release preparation require separate authorization.
+The [risk-based release procedure](../CONTRIBUTING.md#release-procedure) governs future releases. The `0.1.1` Functional Freeze remains active. [Issue #75's accepted development evidence](evidence/issue-75-release-preparation.md) stays bound to its recorded source and payload. `0.1.1` may use Standard Release if the remaining delta is nonfunctional and that evidence remains applicable.
+
+[PR #78](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/78) integrated the release infrastructure at
+`04efd7e33761f7285e4bc05ceec80b2559ac2ab6` (tree `f73b5afa58079ba93e8651afd6294db55d042c90`).
+[Standard push CI 46479233302, attempt 1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/46479233302/attempts/1)
+passed 9/9. The actual [dry-run 46481036478, attempt 1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/46481036478/attempts/1)
+validated and built the package. Draft and publication jobs were skipped.
+The [Issue #77 closeout](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/77#issuecomment-7287467976)
+records unchanged tag and visible release inventories. Issue #77 is closed
+and the nonmutating dry-run path is operationally qualified.
+
+Actual draft creation, asset upload and re-download, preparation-record
+persistence and retrieval, manual Owner publication, post-publication
+verification and latest stable status confirmation remain first-use checks
+under separate authorization. Release `0.1.1` remains NO-GO.
 
 <a id="next-deliverables-and-release-gates"></a>
 

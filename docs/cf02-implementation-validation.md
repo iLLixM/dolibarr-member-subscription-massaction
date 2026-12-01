@@ -40,10 +40,9 @@ The pre-CF-02 Completion Gate was independently assessed and Owner accepted with
 
 The counts above are **not additive** where a runner invokes other runners. The original POS01-B witness reports `STOP / CF02SubscriptionPostconditionMismatch` because `note_contains_marker=false`; this is **not** reclassified as PASS. See [Owner disposition](evidence/cf02/pos01-owner-test-acceptance-2026-11-20.md).
 
-Use tools/cf02-run-synthetic.sh for repeatable no-business-DB tests.
-Use tools/cf02-lab-readonly.sh --check-only for a read-only SQL privilege/configuration inspection (no writes).
+The archived [synthetic wrapper](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/tools/cf02-run-synthetic.sh) ran repeatable no-business-DB tests. The archived [read-only inspector](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/tools/cf02-lab-readonly.sh) checked SQL privileges and configuration. See the [tooling index](../tools/README.md) for active runners.
 
-### Example restricted-MySQL operator invocation
+### Historical restricted-MySQL operator invocation
 
     CF02_DB_FAMILY=mysql CF02_DB_NAME=<PRIVATE_MYSQL_SCHEMA> \
     CF02_DB_USER=<RESTRICTED_ACCOUNT> CF02_DB_HOST=127.0.0.1 \
@@ -78,9 +77,9 @@ Historical D-01, AP3 and F27 evidence files are unchanged; a new result must be 
 
 [GitHub PR-CI run #44711013746](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/44711013746) completed **9/9 SUCCESS** for commit `6d220c91c7c72ef86b0207069c86e52be84de124`. This included PHP 7.4 with Dolibarr V22.0.0/V22.0.5, PHP 8.2 with V22.0.5/V23.0.0/V23.0.4/V24.0.0–V24.0.3, all synthetic Core-Guarded adapter/file-session runners, and historical booking, controller, invoice, mail, terminal and request tests. The first two earlier PR-CI runs failed due to incomplete test double wiring (`SyntheticDatabaseState::beginAttempted`, missing `F28Service::coreGuardedReadiness`) and were corrected with follow-up commits; these historical failures are not erased. The new run confirms only the tested synthetic contracts. **Real HTTP, MySQL business DML and MariaDB/Enhanced regressions remain NOT EXECUTED.**
 
-## Operator loaded-Core restricted MySQL empty-transaction gate
+## Historical operator loaded-Core restricted MySQL empty-transaction gate
 
-Added `tools/cf02-loaded-core-entry.php`. It loads genuine pinned Dolibarr Core
+The [archived loaded-Core helper](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/tools/cf02-loaded-core-entry.php) loads genuine pinned Dolibarr Core
 database methods and the existing local MySQL application configuration, without
 HTTP/business bootstrap. The default `--check-only` performs bounded
 read-only admission; `--empty-transaction` additionally requires
@@ -91,15 +90,15 @@ This is a separately limited D-01 loaded-Core gate, **NOT** an authenticated
 HTTP/Agenda contribution integration test. This script has been syntax checked
 locally but has **NOT EXECUTED** against the real database by the author.
 
-Run in the operator's isolated MySQL V24.0.3 installation, as the web-account:
+Historical command for the isolated MySQL V24.0.3 installation and web account.
 
     sudo -u www-data env CF02_DOLIBARR_ROOT=<PRIVATE_MYSQL_INSTALLATION> \
       /usr/bin/php -d xdebug.mode=off tools/cf02-loaded-core-entry.php --check-only
 
-Only after verifying the output and intended target, optionally execute the
-separate empty transaction mode with `CF02_ACK_EMPTY_TRANSACTION=YES`.
-Do not repeat after an unexpected STOP, and never paste the Dolibarr conf.php
-or passwords into the evidence or PR.
+The original procedure required verification of the output and target before
+the separate empty transaction mode with `CF02_ACK_EMPTY_TRANSACTION=YES`.
+The archived command is retained for interpretation. Do not repeat after an
+unexpected STOP or publish configuration or passwords.
 
 ## Direct replay-latch follow-up and final initial CI (2026-11-20)
 

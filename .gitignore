@@ -1,15 +1,20 @@
+# Generated dependencies
 /vendor/
-/.phpunit.result.cache
-/.phpunit.cache/
+
+# Local IDE configuration
 /.idea/
 /.vscode/
-/build-output/
 
+# Release builds and test Core checkouts
+/build-output/
 /.test-core/
+
+# Python bytecode and caches
+__pycache__/
+*.pyc
 
 # Local lab credentials and operator-only deployment bindings
 .env
 .env.*
 *.private.env
-.cf03-private*
 .private/

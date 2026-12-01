@@ -1,5 +1,11 @@
 # D-01 loaded-Core / restricted-MySQL gate — v1
 
+> **Archive navigation (2026-12-01).** The links below open the pinned pseudonymized
+> snapshot. The [pre-cleanup report](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/docs/d01-loaded-core-feasibility-v1.md) remains
+> available alongside the archived manifests. Original checksums retain
+> their source-specific scope. This link update supplies no renewed integrity
+> result. See the [experiment archive](../experiments/README.md).
+
 Date: 2026-11-18. Related to [Issue #22](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/22).
 Authority: Owner's separate D-01 execution instruction, after CF-00 acceptance.
 Architecture/source baseline: `6247704815cf532ec632616011133c646aa00005` (PR #23
@@ -51,15 +57,15 @@ result. All initialization/configuration/engine queries finish before the critic
 SET→BEGIN pair. Core/bootstrap and logger configuration differences must be covered
 in the later actual adapter/approved installation tests.
 
-Source hashes, method lines, versions and grants: [inspection](../experiments/d01/evidence/inspection.json).
+Source hashes, method lines, versions and grants: [inspection](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/evidence/inspection.json).
 Core/driver sources and all 27 old synthetic SH-01 rows are independently unchanged
-at [final readback](../experiments/d01/evidence/final-read.json). New retained fixtures:
+at [final readback](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/evidence/final-read.json). New retained fixtures:
 4000–4047, 4060–4061, 4080–4081, 4090–4091 (**54 rows**). The tests made no privileged
 changes and never read administrative credentials or application conf.php.
 
 ## 2. Test matrix and observations
 
-The [machine matrix](../experiments/d01/evidence/TEST-MATRIX.json) lists all individual
+The [machine matrix](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/evidence/TEST-MATRIX.json) lists all individual
 case IDs, fixtures, expected/observed results and evidence pointers. PASS below means
 that a measurement/negative control met its stated objective, not blanket safety.
 The main runner ends with a retained harness STOP, not an all-green campaign.
@@ -80,11 +86,11 @@ The main runner ends with a retained harness STOP, not an all-green campaign.
 
 Totals: **37 completed measurements/controls and one partial case**, not 37 proofs
 of safety. The six completion measurements include the restrictive actual outcomes.
-[Main trace](../experiments/d01/evidence/core-cases.json),
-[lock traces](../experiments/d01/evidence/locks.json),
-[factory controls](../experiments/d01/evidence/factory.json),
-[lost COMMIT](../experiments/d01/evidence/lost-COMMIT.json),
-[lost ROLLBACK](../experiments/d01/evidence/lost-ROLLBACK.json).
+[Main trace](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/evidence/core-cases.json),
+[lock traces](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/evidence/locks.json),
+[factory controls](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/evidence/factory.json),
+[lost COMMIT](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/evidence/lost-COMMIT.json),
+[lost ROLLBACK](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/evidence/lost-ROLLBACK.json).
 
 Session-default/completion/timeout SETs are **test stimuli on newly opened,
 disposable lab connections**, before preflight/entry. They are not production
@@ -138,18 +144,18 @@ this report neither revises Owner decisions nor self-approves a CF-02 adapter.
 - Initial read-only helper attempts needed native-vs-Core error-number correction
   and `label` column correction before any fixture/write case. The first main run's
   last assertion mistakenly counted its own independent reader SELECT as unexpected
-  extra trace. [Read-only reconciliation](../experiments/d01/evidence/stop-reconciled.json)
+  extra trace. [Read-only reconciliation](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/evidence/stop-reconciled.json)
   preserves the distinction; the original STOP/result and first helper source remain.
   No real write case was rerun.
 
 ## 5. Reproduction and integrity
 
-[Lab instructions](../experiments/d01/README.md) describe separate fresh lab
+[Archived lab instructions](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/README.md) describe separate fresh lab
 provisioning, the exact commands, no-rerun markers, tracing seam, failure handling
 and private config boundary. Do not execute this again against the retained IDs.
-[Manifest](../experiments/d01/MANIFEST.json) and
-[SHA-256 list](../experiments/d01/SHA256SUMS) cover the report, helpers and sanitized
-synthetic evidence; the [read-only verifier](../experiments/d01/verify.py) checks
+[Manifest](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/MANIFEST.json) and
+[SHA-256 list](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/SHA256SUMS) cover the report, helpers and sanitized
+synthetic evidence; the [read-only verifier](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/04efd7e33761f7285e4bc05ceec80b2559ac2ab6/experiments/d01/verify.py) checks
 completeness, hashes, SQL order, fixtures, expected outcomes and evidence distinctions.
 
 This is a limited technical feasibility gate with a required completion-contract
