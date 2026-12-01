@@ -24,7 +24,7 @@ function msmCiEscalates(array $patterns, array $changes)
 	return false;
 }
 
-function msmCiExtendedGate($source)
+function msmCiExtendedGate($source, $jobName)
 {
 	msmCiRequire(preg_match('/(?m)^on:\n  workflow_dispatch:\n  pull_request:\n    paths:\n((?:      (?:- |#)[^\n]*\n)+)permissions:$/', $source, $block), 'Missing manual or automatic extended event');
 	$patterns = array();
@@ -55,21 +55,33 @@ function msmCiExtendedGate($source)
 		msmCiRequire(msmCiEscalates($patterns, array($path)), 'Sensitive path does not escalate: '.$path);
 		msmCiRequire(msmCiEscalates($patterns, array_merge($ordinary, array($path))), 'Mixed PR does not escalate: '.$path);
 	}
-	msmCiStaticGate($source);
+	msmCiStaticGate($source, $jobName);
 }
 
-function msmCiStaticGate($source)
+function msmCiStaticGate($source, $jobName)
 {
-	// Require the command in an unconditional run block, not in prose or a comment.
-	$steps = preg_split('/(?m)^      - /', $source);
-	foreach ($steps as $step) {
-		if (preg_match('/(?m)^        run: \|\n((?:          [^\n]+\n)+)/', $step, $run)
-			&& preg_match('/(?m)^          php test\/unit\/ci-triggers\.php$/', $run[1])
-			&& !preg_match('/(?m)^        (?:if|continue-on-error):/', $step)) {
-			return;
-		}
-	}
-	throw new RuntimeException('Missing unconditional executable CI trigger test');
+	// Support the repository's block mapping and sequence indentation only.
+	// Comments cannot end a YAML mapping, even at a smaller indentation.
+	$source = preg_replace('/(?m)^ *(?:#[^\n]*)?\n/', '', rtrim($source, "\n")."\n");
+	preg_match_all('/(?m)^(\S[^:\n]*):/', $source, $workflowKeys);
+	msmCiRequire(!array_diff($workflowKeys[1], array('name', 'on', 'permissions', 'jobs'))
+		&& count($workflowKeys[1]) === count(array_unique($workflowKeys[1])), 'Unexpected workflow execution defaults');
+	msmCiRequire(preg_match('/(?m)^jobs:\n((?: +[^\n]*\n)+)\z/', $source, $jobs), 'Expected one block jobs mapping');
+	$jobPattern = '/(?m)^  '.preg_quote($jobName, '/').':\n((?: {4,}[^\n]*\n|\n)+)/';
+	msmCiRequire(preg_match_all($jobPattern, $jobs[1], $job) === 1, 'Missing or ambiguous CI protection job');
+	preg_match_all('/(?m)^    (\S[^:\n]*):/', $job[1][0], $keys);
+	msmCiRequire(!array_diff($keys[1], array('name', 'runs-on', 'strategy', 'steps'))
+		&& count($keys[1]) === count(array_unique($keys[1])), 'Unexpected CI protection job controls');
+	msmCiRequire(preg_match('/(?m)^    steps:\n((?: {6,}[^\n]*\n|\n)+)/', $job[1][0], $steps), 'Missing executable CI protection steps');
+
+	$command = 'php test/unit/ci-triggers.php';
+	$expected = "name: CI protection contract\n        run: ".$command;
+	$entries = preg_split('/(?m)^      - /', $steps[1]);
+	// Require exactly the name and run keys. Any shell prefix, suffix, or
+	// execution override changes this step's structure and fails validation.
+	$entries = array_map(static function ($entry) { return rtrim($entry, "\n"); }, $entries);
+	msmCiRequire(in_array($expected, $entries, true), 'Missing dedicated unconditional CI protection step');
+	msmCiRequire(substr_count($source, $command) === 1, 'Ambiguous CI protection invocation');
 }
 
 function msmCiLaneMap(array $rows)
@@ -139,11 +151,14 @@ REGEX;
 	return array($standardLanes, $auto, $manual);
 }
 
-function msmCiReject(callable $check)
+function msmCiReject(callable $check, $expectedMessage = null)
 {
 	try {
 		$check();
 	} catch (RuntimeException $error) {
+		if ($expectedMessage !== null && $error->getMessage() !== $expectedMessage) {
+			throw $error;
+		}
 		return;
 	}
 	throw new RuntimeException('CI negative fixture unexpectedly passed');
@@ -153,29 +168,57 @@ $directory = dirname(__DIR__, 2).'/.github/workflows/';
 $standard = file_get_contents($directory.'ci.yml');
 $full = file_get_contents($directory.'ci-full.yml');
 $hosted = file_get_contents($directory.'cf03-php83-hosted.yml');
-msmCiStaticGate($standard);
+msmCiStaticGate($standard, 'checks');
 msmCiRequire(strpos($hosted, "php-version: '8.3'") !== false
 	&& strpos($hosted, "ref: 88ad132763be45e9620128c1830e41493e1cdd05") !== false
 	&& strpos($hosted, "DOLIBARR_TEST_VERSION: '22.0.5'") !== false, 'Hosted PHP/Core pin changed');
-foreach (array($full, $hosted) as $workflow) {
-	msmCiExtendedGate($workflow);
+foreach (array(array($full, 'checks'), array($hosted, 'hosted-php83')) as list($workflow, $jobName)) {
+	msmCiExtendedGate($workflow, $jobName);
 	foreach (array('class/**', '**/*.php', 'docs/adr/ADR-0001-risk-register.md', 'tools/cf03-*', 'test/fixtures/**') as $pattern) {
-		msmCiReject(static function () use ($workflow, $pattern) {
-			msmCiExtendedGate(str_replace("      - '".$pattern."'\n", '', $workflow));
+		msmCiReject(static function () use ($workflow, $pattern, $jobName) {
+			msmCiExtendedGate(str_replace("      - '".$pattern."'\n", '', $workflow), $jobName);
 		});
 	}
-	msmCiReject(static function () use ($workflow) {
-		msmCiExtendedGate(str_replace("  workflow_dispatch:\n", '', $workflow));
+	msmCiReject(static function () use ($workflow, $jobName) {
+		msmCiExtendedGate(str_replace("  workflow_dispatch:\n", '', $workflow), $jobName);
 	});
-	msmCiReject(static function () use ($workflow) {
-		msmCiExtendedGate(str_replace("    paths:\n", "    paths:\n      - 'langs/**'\n", $workflow));
+	msmCiReject(static function () use ($workflow, $jobName) {
+		msmCiExtendedGate(str_replace("    paths:\n", "    paths:\n      - 'langs/**'\n", $workflow), $jobName);
 	});
 }
-foreach (array($standard, $full, $hosted) as $workflow) {
-	foreach (array('', '          # php test/unit/ci-triggers.php') as $replacement) {
-		msmCiReject(static function () use ($workflow, $replacement) {
-			msmCiStaticGate(str_replace('          php test/unit/ci-triggers.php', $replacement, $workflow));
-		});
+$gateCases = 0;
+foreach (array(array($standard, 'checks'), array($full, 'checks'), array($hosted, 'hosted-php83')) as list($workflow, $jobName)) {
+	$runLine = "        run: php test/unit/ci-triggers.php\n";
+	$gate = "      - name: CI protection contract\n".$runLine;
+	$job = "  ".$jobName.":\n";
+	$missing = 'Missing dedicated unconditional CI protection step';
+	$jobControls = 'Unexpected CI protection job controls';
+	$mutations = array(
+		'missing' => array($gate, '', $missing),
+		'comment only' => array($runLine, "        run: true\n        # php test/unit/ci-triggers.php\n", $missing),
+		'unrelated job' => array($gate, '', $missing),
+		'early exit' => array($runLine, "        run: |\n          exit 0\n          php test/unit/ci-triggers.php\n", $missing),
+		'additional command' => array($runLine, "        run: php test/unit/ci-triggers.php; true\n", $missing),
+		'step condition' => array($gate, $gate."        if: false\n", $missing),
+		'job condition' => array($job, $job."    if: false\n", $jobControls),
+		'job condition after comment' => array($job, $job."    name: Case\n# workflow comment\n    if: false\n", $jobControls),
+		'step ignored failure' => array($gate, $gate."        continue-on-error: true\n", $missing),
+		'job ignored failure' => array($job, $job."    continue-on-error: true\n", $jobControls),
+		'workflow shell override' => array("jobs:\n", "defaults:\n  run:\n    shell: bash -c 'exit 0' {0}\njobs:\n", 'Unexpected workflow execution defaults'),
+		'job working directory override' => array($job, $job."    defaults:\n      run:\n        working-directory: other\n", $jobControls),
+		'duplicate' => array($gate, $gate.$gate, 'Ambiguous CI protection invocation'),
+	);
+	foreach ($mutations as $label => list($original, $replacement, $expectedError)) {
+		$mutated = str_replace($original, $replacement, $workflow, $changed);
+		msmCiRequire($changed === 1 && $mutated !== $workflow, 'CI protection mutation not applied: '.$label);
+		if ($label === 'unrelated job') {
+			$mutated .= "  unrelated:\n    runs-on: ubuntu-latest\n    steps:\n".$gate;
+			msmCiStaticGate($mutated, 'unrelated');
+		}
+		msmCiReject(static function () use ($mutated, $jobName) {
+			msmCiStaticGate($mutated, $jobName);
+		}, $expectedError);
+		$gateCases++;
 	}
 }
 $matrices = msmCiMatrices($standard, $full);
@@ -194,4 +237,4 @@ foreach (array(
 	});
 }
 echo 'F38-04 risk-based executable trigger coverage PASS. Standard/PR complement/manual Full '
-	.implode('/', array_map('count', $matrices)).', exact pins and negative fixtures PASS.'.PHP_EOL;
+	.implode('/', array_map('count', $matrices)).', exact pins and negative fixtures PASS. Rejected '.$gateCases.' execution mutations.'.PHP_EOL;

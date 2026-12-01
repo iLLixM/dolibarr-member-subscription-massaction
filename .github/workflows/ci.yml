@@ -59,6 +59,8 @@ jobs:
           else
             git diff-tree --check --root -m -r HEAD
           fi
+      - name: CI protection contract
+        run: php test/unit/ci-triggers.php
       - name: Unit contracts and structure
         run: |
           php test/unit/run.php
@@ -72,7 +74,6 @@ jobs:
           php test/unit/cf03-evidence.php
           php test/unit/cf03-source.php
           php test/unit/coreguarded-session.php
-          php test/unit/ci-triggers.php
           node test/unit/loading.js
       - name: Committed distribution structure and regression tests
         if: matrix.php == '8.2' && matrix.core == '24.0.3'

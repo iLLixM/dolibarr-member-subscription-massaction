@@ -64,6 +64,13 @@ exact-source Full and Hosted escalation when a material architecture or
 security change, a sensitive translation, or another risk exceeds the
 path-based default. Mixed PRs touching protected paths trigger automatically.
 
+If the risk assessment requires additional Full or Hosted qualification,
+successful completion on the exact candidate source or integration tree
+is a prerequisite for development merge acceptance. Record the required
+escalation and its evidence in the applicable PR or issue. Any proposed
+limitation requires explicit Owner disposition before merge and must
+preserve all mandatory technical gates.
+
 For changes to the builder, distribution inventory or layout, version or
 distribution metadata, or release tooling that can affect the package,
 record two actual committed-source builds with identical ZIP and checksum

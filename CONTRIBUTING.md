@@ -25,10 +25,17 @@ Use English for code identifiers, comments and PR text. Follow Dolibarr conventi
 ## Development CI
 
 Use the [development CI strategy](docs/test-strategy.md#development-ci-and-packaging)
-to assess automatic and manual qualification. Record any material risk
-that requires Full or Hosted escalation and bind combined matrix evidence
-to the same tested tree. Include two reproducible committed-source builds
-when the change affects the package contract.
+to assess automatic and manual qualification.
+
+If the risk assessment requires additional Full or Hosted qualification,
+successful completion on the exact candidate source or integration tree
+is a prerequisite for development merge acceptance. Record the required
+escalation and its evidence in the applicable PR or issue. Any proposed
+limitation requires explicit Owner disposition before merge and must
+preserve all mandatory technical gates.
+
+Include two reproducible committed-source builds when the change affects
+the package contract.
 
 ## Release procedure
 

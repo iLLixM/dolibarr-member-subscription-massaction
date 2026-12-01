@@ -67,6 +67,8 @@ jobs:
           ref: 88ad132763be45e9620128c1830e41493e1cdd05
           path: .test-core
           persist-credentials: false
+      - name: CI protection contract
+        run: php test/unit/ci-triggers.php
       - name: PHP 8.3/V22.0.5 business synthetic spot checks
         env:
           DOLIBARR_TEST_ROOT: ${{ github.workspace }}/.test-core
@@ -81,7 +83,6 @@ jobs:
           php test/unit/cf05-core-parity.php
           php test/unit/invoice.php
           python3 test/fixtures/mysql-wire.py php test/unit/cf05-finance.php
-          php test/unit/ci-triggers.php
           php test/unit/maildelivery.php
           php test/unit/invoicepdf.php
           php test/unit/postcommit.php
