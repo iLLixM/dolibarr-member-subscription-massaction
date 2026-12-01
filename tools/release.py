@@ -28,7 +28,9 @@ WORKFLOW = ".github/workflows/release.yml"
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 REFERENCE = re.compile(rf"{re.escape(WEB)}/(?:issues|pull)/[1-9][0-9]*(?:#(?:issuecomment|pullrequestreview)-[1-9][0-9]*)?")
-PROVENANCE = "## Verified release provenance"
+PROVENANCE = "Verified release provenance"
+PROVENANCE_OPEN = f"<details>\n<summary>{PROVENANCE}</summary>"
+PROVENANCE_CLOSE = "</details>"
 RECORD = "verified-preparation.json"
 RECORD_LIMIT = 64 * 1024
 PERSIST_STEP = "Persist verified preparation record"
@@ -381,8 +383,9 @@ def release_body(selection, provenance):
     return (f"{notes}\n\n"
             f"See the [changelog]({WEB}/blob/{selection.source}/CHANGELOG.md). "
             "Use the module ZIP and SHA256SUMS below to install.\n\n"
-            f"{PROVENANCE}\n\n{provenance_links(provenance)}\n\n"
-            "```json\n" + json.dumps(provenance, indent=2, sort_keys=True) + "\n```\n")
+            f"{PROVENANCE_OPEN}\n\n{provenance_links(provenance)}\n\n"
+            "```json\n" + json.dumps(provenance, indent=2, sort_keys=True) +
+            f"\n```\n\n{PROVENANCE_CLOSE}\n")
 
 
 def provenance_links(provenance):
@@ -392,8 +395,9 @@ def provenance_links(provenance):
 
 def read_provenance(body):
     body = body.replace("\r\n", "\n")
-    pattern = (rf"(?ms)^{re.escape(PROVENANCE)}\n\n"
-               r"(Standard CI: [^\n]+\nPreparation: [^\n]+)\n\n```json\n(.*?)^```$")
+    pattern = (rf"(?ms)^{re.escape(PROVENANCE_OPEN)}\n\n"
+               r"(Standard CI: [^\n]+\nPreparation: [^\n]+)\n\n```json\n(.*?)^```\n\n"
+               rf"{re.escape(PROVENANCE_CLOSE)}$")
     blocks = re.findall(pattern, body)
     require(len(blocks) == 1 and body.count(PROVENANCE) == 1, "Missing or ambiguous release provenance")
     links, encoded = blocks[0]

@@ -75,7 +75,9 @@ Both procedures enforce the same technical checks.
    within its retention period.
 
    The Owner may edit the human-readable release notes outside the
-   **Verified release provenance** block. Preserve that block and the
+   **Verified release provenance** section, collapsed by default in newly
+   prepared releases. Preserve the complete section, including its details/summary
+   wrapper, technical links and JSON, and the
    release ID, tag, target, title, prerelease flag and both verified assets.
    The Owner's deliberate use of **Publish release** is final publication
    authorization. Extended Release risk acceptance precedes publication.

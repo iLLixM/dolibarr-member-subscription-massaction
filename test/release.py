@@ -382,6 +382,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(create["tag_name"], "0.1.1")
         self.assertEqual(create["name"], "v0.1.1")
         self.assertEqual(create["make_latest"], "false")
+        self.assertIn(f"\n\n{release.PROVENANCE_OPEN}\n\n", create["body"])
+        self.assertTrue(create["body"].endswith("\n```\n\n</details>\n"))
+        self.assertNotIn("<details open", create["body"])
+        self.assertEqual(release.read_provenance(create["body"]), record["provenance"])
         self.assertEqual(len(self.api.posts), 3)
         self.assertEqual({data["name"] for data, _ in self.api.uploads.values()}, set(self.files))
         self.assertEqual(self.api.tags, {})
@@ -395,6 +399,11 @@ class ReleaseTests(unittest.TestCase):
             release.prepare(api, selection, release.load_assets(output), identity, PREPARATION)
         self.assertIs(api.posts[0][1]["prerelease"], True)
         self.assertEqual(api.posts[0][1]["make_latest"], "false")
+        body = api.posts[0][1]["body"]
+        self.assertIn(f"\n\n{release.PROVENANCE_OPEN}\n\n", body)
+        self.assertTrue(body.endswith("\n```\n\n</details>\n"))
+        self.assertNotIn("<details open", body)
+        self.assertEqual(release.read_provenance(body)["procedure"], "extended")
 
     def test_draft_failure_preserves_known_or_possible_partial_state(self):
         for failure, reason, posts in (("create response lost", "unknown", 1),
@@ -493,15 +502,24 @@ class ReleaseTests(unittest.TestCase):
         source_a = self.source_a()
         publication = self.api.releases[0]
         saved = publication["body"]
-        marker = release.PROVENANCE
+        marker = release.PROVENANCE_OPEN
         block = marker + saved.split(marker, 1)[1]
         editorial = "## Revised editorial notes\n\nMinor wording changes.\n\n" + block + "\nSee the manual.\n"
         publication["body"] = editorial.replace("\n", "\r\n")
         self.assertEqual(source_a.verify_publication(self.api, event, env)["release_id"], RELEASE_ID)
-        for notes in ("Only editorial notes", f"{saved}\n{block}"):
+        for notes in ("Only editorial notes", f"{saved}\n{block}",
+                      saved.replace("<details>", "<details open>"),
+                      saved.replace("</details>", ""),
+                      saved.replace("<details>\n", ""),
+                      saved.replace(release.PROVENANCE_OPEN, "## Verified release provenance"),
+                      saved.replace("<summary>", "<summary class=\"changed\">"),
+                      saved + "\n## Verified release provenance\n"):
             publication["body"] = notes
             with self.assertRaisesRegex(ValueError, "Missing or ambiguous"):
                 source_a.verify_publication(self.api, event, env)
+        publication["body"] = saved.replace("Standard CI: ", "Standard CI: altered-")
+        with self.assertRaisesRegex(ValueError, "Technical provenance links differ"):
+            source_a.verify_publication(self.api, event, env)
         original = record["provenance"]
         changes = (
             {**original, "procedure": "standard", "qualification": ""},
