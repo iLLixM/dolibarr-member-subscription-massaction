@@ -2,7 +2,9 @@
 # Copyright (C) 2026 iLLixM
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from contextlib import redirect_stdout
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
@@ -12,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -117,6 +120,60 @@ class BuildReleaseTest(unittest.TestCase):
                 self.assertEqual(rebuilt.read_bytes(), custom_package.read_bytes())
                 self.assertEqual(notes.read_text(), "keep")
         self.assertEqual(self.git("rev-parse", "HEAD"), self.source)
+
+    def test_validate_only_uses_committed_blobs_without_building(self):
+        (self.repo / "README.md").unlink()
+        status = self.git("status", "--porcelain")
+        output = io.StringIO()
+        with patch.object(sys, "argv", [str(self.repo / BUILDER), "--validate-only", self.source]):
+            with patch.object(zipfile, "ZipFile", side_effect=AssertionError("Validation invoked ZIP construction")):
+                with redirect_stdout(output):
+                    runpy.run_path(str(self.repo / BUILDER), run_name="__main__")
+        self.assertEqual(json.loads(output.getvalue()), {
+            "status": "STRUCTURAL PASS",
+            "source_commit": self.source,
+            "source_tree": self.git("rev-parse", "HEAD^{tree}"),
+            "module": MODULE,
+            "module_id": PACKAGING["MODULE_ID"],
+            "version": self.version,
+            "files": 34,
+        })
+        result = self.run_builder("--validate-only", self.source, "unexpected")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("does not accept an output directory", result.stderr)
+        self.assertEqual(self.git("status", "--porcelain"), status)
+        self.assertEqual(list(self.workspace.iterdir()), [self.repo])
+        self.assertFalse((self.repo / "build-output").exists())
+
+    def test_validate_only_rejects_invalid_committed_distribution(self):
+        for case, reason in (
+            ("missing", "Missing distribution files"),
+            ("unclassified", "Unclassified source files"),
+            ("symlink", "not a regular file"),
+            ("version", "versions must match"),
+        ):
+            with self.subTest(case=case):
+                self.git("switch", "--quiet", "--detach", self.source)
+                readme = self.repo / "README.md"
+                if case == "missing":
+                    readme.unlink()
+                elif case == "unclassified":
+                    (self.repo / "unclassified.php").write_text("<?php\n")
+                elif case == "symlink":
+                    readme.unlink()
+                    readme.symlink_to("COPYING")
+                else:
+                    (self.repo / "composer.json").write_text(
+                        self.composer.replace(f'"{self.version}"', '"9.9.9"'), encoding="utf-8"
+                    )
+                commit = self.commit()
+                result = self.run_builder("--validate-only", commit)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(reason, result.stderr)
+                self.assertEqual(self.git("rev-parse", "HEAD"), commit)
+                self.assertEqual(self.git("status", "--porcelain"), "")
+                self.assertEqual(list(self.workspace.iterdir()), [self.repo])
+                self.assertFalse((self.repo / "build-output").exists())
 
     def test_future_metadata_and_local_tags(self):
         for future in ("2.3.4-dev", "2.3.4-beta", "2.3.4-rc.1"):

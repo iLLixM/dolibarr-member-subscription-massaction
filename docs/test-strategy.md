@@ -39,6 +39,40 @@ For example, use `php test/unit/run.php` for standalone contracts, or `DOLIBARR_
 
 Lint changed PHP, run `git diff --check` and inspect applicable CI on the actual checkout SHA or integration tree. Authorized real integration uses the [operator prerequisites](cf03-operator-runbook.md) and separate case evidence.
 
+## Development CI and packaging
+
+- **Standard** runs nine pinned PHP/Core lanes for every PR and push to
+  `main`. Its PHP 8.2 / Core 24.0.3 lane runs the builder and release
+  regression suites once and validates committed distribution structure
+  with `tools/build-release.py --validate-only`.
+- **Full regression** runs twelve complementary lanes automatically for
+  protected PR paths. Use complete attempts on the same actual integration
+  tree to combine those results with Standard into Full21 coverage. For an
+  independent complete 21-lane run, dispatch Full Regression manually.
+- **Hosted CF03** runs the targeted PHP 8.3 / Core 22.0.5 synthetic lane
+  for protected paths or on manual dispatch. Real hosting qualification
+  has its own scope and evidence.
+
+Automatic extended triggers cover executable module paths, including the
+descriptor, relevant tests and fixtures, workflow code, and specified
+architecture and security contracts. A descriptor-only version edit still
+triggers extended CI because path filters also see permission, dependency
+and hook edits in that file. Pure language catalogs, planning or status
+documents and metadata such as `composer.json` have Standard coverage by
+default. Assess the actual PR delta and record the reason for manual
+exact-source Full and Hosted escalation when a material architecture or
+security change, a sensitive translation, or another risk exceeds the
+path-based default. Mixed PRs touching protected paths trigger automatically.
+
+For changes to the builder, distribution inventory or layout, version or
+distribution metadata, or release tooling that can affect the package,
+record two actual committed-source builds with identical ZIP and checksum
+bytes. Verify the source/tree, package inventory and checksums. Focused
+local execution is sufficient for development evidence. The routine
+structural check reads the committed blobs and metadata without creating a
+package. The release workflow continues to require two actual builds and
+its existing asset and publication checks.
+
 ## Release qualification
 
 The [release procedure](../CONTRIBUTING.md#release-procedure) defines the
