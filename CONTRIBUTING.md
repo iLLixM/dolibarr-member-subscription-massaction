@@ -79,7 +79,8 @@ Both procedures enforce the same technical checks.
    release ID, tag, target, title, prerelease flag and both verified assets.
    The Owner's deliberate use of **Publish release** is final publication
    authorization. Extended Release risk acceptance precedes publication.
-   Publish only after a successful preparation run. For an intended current
+   Publish only after a successful preparation run. GitHub does not enforce successful preparation as a prerequisite for manual publication; the Owner must not publish failed or technically modified drafts.
+   For an intended current
    stable release, select **Set as latest release**. Leave that option
    unselected for prereleases.
 6. Check the triggered **Verify published release** job. It resolves the
