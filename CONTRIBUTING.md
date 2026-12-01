@@ -79,6 +79,17 @@ Both procedures enforce the same technical checks.
    prepared releases. Preserve the complete section, including its details/summary
    wrapper, technical links and JSON, and the
    release ID, tag, target, title, prerelease flag and both verified assets.
+   The exact phrase `Verified release provenance` is reserved for its single
+   summary marker. Keep the section standalone, separated from editorial
+   content by blank lines. Do not enclose it in code fences, HTML comments
+   or other details sections. Editorial fences, standalone comments and
+   standalone details sections must be complete on either side; unsupported
+   raw HTML block containers are rejected. This bounded context check runs
+   before draft creation and during publication verification; it is not a
+   full GitHub Markdown renderer. During readiness inspection confirm that
+   the summary is visible, collapsed by default and expandable, with both
+   links and the complete JSON available and editorial notes outside it.
+   Confirm the same presentation on the public page after publication.
    The Owner's deliberate use of **Publish release** is final publication
    authorization. Extended Release risk acceptance precedes publication.
    Publish only after a successful preparation run. GitHub does not enforce successful preparation as a prerequisite for manual publication; the Owner must not publish failed or technically modified drafts.

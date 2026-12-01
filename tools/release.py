@@ -393,14 +393,80 @@ def provenance_links(provenance):
             f"Preparation: {action_url(provenance['preparation'])}")
 
 
+def check_editorial_context(text):
+    """Check a bounded, standalone Markdown fragment, not arbitrary GFM rendering.
+
+    Fences, comments and details must close within the fragment. Raw HTML
+    block containers outside these supported forms are intentionally unsupported.
+    """
+    fence = None
+    comment = False
+    details = 0
+    for line in text.splitlines():
+        if fence:
+            if re.fullmatch(r" {0,3}" + re.escape(fence[0]) + r"{" +
+                            str(len(fence)) + r",}[ \t]*", line):
+                fence = None
+            continue
+        if comment:
+            if "-->" in line:
+                require(not line.split("-->", 1)[1].strip(),
+                        "Unsupported provenance context")
+                comment = False
+            continue
+        opening = re.match(r"^ {0,3}(\x60{3,}|~{3,})(.*)$", line)
+        if opening:
+            fence = opening[1]
+            require(fence[0] != "\x60" or "\x60" not in opening[2],
+                    "Unsupported provenance context")
+            continue
+        # Standalone comments and details are supported; HTML inside a
+        # completed fence/comment is literal and must not affect the state.
+        stripped = line.strip()
+        if stripped.startswith("<!--"):
+            tail = stripped[4:]
+            if "-->" in tail:
+                require(not tail.split("-->", 1)[1].strip(),
+                        "Unsupported provenance context")
+            else:
+                comment = True
+            continue
+        if re.fullmatch(r"<details(?:[ \t]+open)?>", stripped, re.IGNORECASE):
+            details += 1
+            continue
+        if re.fullmatch(r"</details>", stripped, re.IGNORECASE):
+            require(details > 0, "Unsupported provenance context")
+            details -= 1
+            continue
+        if details and re.fullmatch(r"<summary>[^<>]*</summary>", stripped, re.IGNORECASE):
+            continue
+        # Reject unsupported raw HTML block openings, inline comment starts
+        # and container markup that could carry a context across the boundary.
+        # Ordinary inline Markdown and autolinks remain supported.
+        require("<!--" not in line and "-->" not in line and
+                not re.search(r"</?(?:details|summary)\b", line, re.IGNORECASE) and
+                not re.match(r"^\s*(?:>[ \t]*)*(?:[-+*][ \t]+|\d{1,9}[.)][ \t]+)?"
+                             r"[ \t]*<(?:[!?/]|[A-Za-z][A-Za-z0-9-]*(?=[ \t/>]|$))", line),
+                "Unsupported provenance context")
+    require(not fence and not comment and details == 0,
+            "Unsupported provenance context")
+
+
 def read_provenance(body):
     body = body.replace("\r\n", "\n")
     pattern = (rf"(?ms)^{re.escape(PROVENANCE_OPEN)}\n\n"
                r"(Standard CI: [^\n]+\nPreparation: [^\n]+)\n\n```json\n(.*?)^```\n\n"
                rf"{re.escape(PROVENANCE_CLOSE)}$")
-    blocks = re.findall(pattern, body)
+    blocks = list(re.finditer(pattern, body))
     require(len(blocks) == 1 and body.count(PROVENANCE) == 1, "Missing or ambiguous release provenance")
-    links, encoded = blocks[0]
+    block = blocks[0]
+    before, after = body[:block.start()], body[block.end():]
+    require((not before or before.endswith("\n\n")) and
+            (not after.strip() or after.startswith("\n\n")),
+            "Unsupported provenance context")
+    check_editorial_context(before)
+    check_editorial_context(after)
+    links, encoded = block.groups()
     provenance = parse_json(encoded)
     require(isinstance(provenance, dict) and
             set(provenance) == {"package", "ci", "preparation", "procedure", "qualification"},
@@ -452,6 +518,7 @@ def prepare(api, selection, files, verified, preparation):
     provenance = {**verified, "procedure": selection.procedure,
                   "qualification": selection.qualification, "preparation": preparation}
     body = release_body(selection, provenance)
+    require(read_provenance(body) == provenance, "Generated release provenance differs")
     workflow = workflow_id(api, WORKFLOW)
     no_collision(api, selection)
     main_source(api, selection.source)

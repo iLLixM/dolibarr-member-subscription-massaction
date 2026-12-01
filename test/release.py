@@ -366,6 +366,25 @@ class ReleaseTests(unittest.TestCase):
             release.prepare(self.api, self.release, self.files, self.identity, PREPARATION)
         self.assertEqual(self.api.posts, [])
 
+    def test_invalid_generated_context_precedes_mutation(self):
+        actual_git = release.builder.git
+
+        for notes in ("~~~markdown\nUnclosed fence.", "<!-- Unclosed comment.",
+                      "<details>\n<summary>Outer</summary>\n\nUnclosed details."):
+            api = Remote(self.stable, self.names)
+
+            def git(*args):
+                if args == ("show", f"{self.stable}:CHANGELOG.md"):
+                    return ("# Changelog\n\n## 0.1.1\n\n" + notes + "\n").encode()
+                return actual_git(*args)
+
+            with self.subTest(notes=notes), patch.object(release.builder, "git", side_effect=git):
+                with self.assertRaisesRegex(ValueError, "Unsupported provenance context"):
+                    release.prepare(api, self.release, self.files, self.identity, PREPARATION)
+            self.assertEqual(api.posts, [])
+            self.assertEqual(api.releases, [])
+            self.assertEqual(api.uploads, {})
+
     def test_verified_draft(self):
         record, url = release.prepare(self.api, self.release, self.files, self.identity, PREPARATION)
         self.assertEqual(record["release_id"], RELEASE_ID)
@@ -507,6 +526,32 @@ class ReleaseTests(unittest.TestCase):
         editorial = "## Revised editorial notes\n\nMinor wording changes.\n\n" + block + "\nSee the manual.\n"
         publication["body"] = editorial.replace("\n", "\r\n")
         self.assertEqual(source_a.verify_publication(self.api, event, env)["release_id"], RELEASE_ID)
+        valid_contexts = (
+            "~~~markdown\n<details>\n<!-- literal\n~~~\n\n",
+            "\x60\x60\x60\x60markdown\n\x60\x60\x60\n\x60\x60\x60\x60\n\n",
+            "<!-- completed\n<details>\n-->\n\n",
+            "<details>\n<summary>Other notes</summary>\n\nText.\n\n</details>\n\n",
+        )
+        for context in valid_contexts:
+            with self.subTest(valid=context):
+                publication["body"] = context + saved + "\n" + context
+                self.assertEqual(source_a.verify_publication(self.api, event, env)["release_id"], RELEASE_ID)
+        invalid_contexts = (
+            "~~~markdown\n" + saved + "\n~~~\n",
+            "\x60\x60\x60\x60markdown\n" + saved + "\n\x60\x60\x60\x60\n",
+            "<!--\n" + saved + "\n-->\n",
+            "<details>\n<summary>Outer</summary>\n\n" + saved + "\n</details>\n",
+            "<div>\n\n" + saved + "\n</div>\n",
+            "Editorial paragraph.\n" + block,
+            saved.rstrip() + "\nEditorial paragraph.\n",
+            saved + "\n~~~unclosed\n",
+            saved + "\n<!-- unclosed\n",
+        )
+        for notes in invalid_contexts:
+            with self.subTest(invalid=notes):
+                publication["body"] = notes
+                with self.assertRaisesRegex(ValueError, "Unsupported provenance context"):
+                    source_a.verify_publication(self.api, event, env)
         for notes in ("Only editorial notes", f"{saved}\n{block}",
                       saved.replace("<details>", "<details open>"),
                       saved.replace("</details>", ""),
