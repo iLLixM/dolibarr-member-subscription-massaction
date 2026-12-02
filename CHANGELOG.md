@@ -1,10 +1,26 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
+
+Maintenance and usability update to 0.1.1.
+
+### Improvements
+
+- Improved localization of payment terms, deposit percentages, product and service labels, and existing subscription periods in Preview and Confirmation using native Dolibarr translations and date formatting.
+- Improved handling of oversized member selections by checking the batch limit before individual ID normalization and processing.
+- Improved defensive compatibility checks for inherited Dolibarr Core method signatures.
 
 ### Maintenance
 
+- Corrected completed-transaction isolation diagnostics for EnhancedMySQL without changing transaction admission or control.
 - Removed development test aliases from the installed package's Composer metadata. Source checkouts can run the test suites directly.
+- Optimized development CI through risk-based regression coverage and committed-source distribution validation while retaining the existing release qualification and reproducible packaging requirements.
+
+### Compatibility and operating limits
+
+The existing supported configurations, transaction profile boundaries and qualification limitations remain applicable.
+
+Consumed confirmations remain non-replayable. Uncertain results must be reconciled before further processing; no automatic retry or resend is performed.
 
 ## 0.1.1
 
