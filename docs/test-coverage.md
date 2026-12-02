@@ -744,3 +744,19 @@ failure paths. They verify the existing completion query order and the
 absence of extra transaction control. The CoreGuarded tests cover field
 absence for its acknowledged completion modes. These fixtures do not
 extend the historical I107 live evidence or change business admission.
+
+## Issue #99 concise booking results
+
+The booking runner checks the summary and detail regions independently.
+It covers confirmed links and access fallbacks, unchanged totals, effect
+selection, visible warnings and reconciliation, historical results and the
+native DE/EN/FR translation loader. The controller and post-commit runners
+retain the consumed-result, terminal, checkpoint and effect safeguards.
+The loading runner covers progressive enhancement and the confirmation
+submission state.
+
+The focused browser check uses synthetic results rendered by the production
+renderer with Core Eldy styling. It covers the global toggle, keyboard
+activation, accessible names, narrow widths and the JavaScript-free view.
+This evidence covers presentation only. Historical booking and delivery
+qualification retains its original scope.

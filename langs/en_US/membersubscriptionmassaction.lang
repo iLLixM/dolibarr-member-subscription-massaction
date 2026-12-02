@@ -51,6 +51,7 @@ MSMReviewBooking=Review booking confirmation
 MSMBook=Book confirmed subscriptions now
 MSMEdit=Return to preview
 MSMConfirmNotice=Confirm the displayed values. Overlapping rows require individual consent; unchecked overlaps will be skipped.
+MSMHideDetails=Hide details
 MSMResultNotice=Booking results. Do not repeat uncertain operations without checking the saved subscriptions. Mail transport acceptance does not prove delivery.
 MSMConfirmOverlap=I confirm these displayed overlaps
 MSMConfirmTotals=%s eligible · %s invalid · %s failed · %s unknown · eligible total before overlap consent: %s

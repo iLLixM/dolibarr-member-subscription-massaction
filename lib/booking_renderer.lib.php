@@ -14,6 +14,162 @@ function msmExistingOverlapDay($value)
 	return dol_print_date($timestamp, 'day');
 }
 
+/** Only positive, representable identifiers can become object links. */
+function msmResultId($value)
+{
+	if (!is_int($value) && !is_string($value)) { return 0; }
+	return filter_var($value, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1))) ?: 0;
+}
+
+/** Stored reasons are translation keys. Never show an unknown key or raw diagnostic message. */
+function msmBookingResultReason($message)
+{
+	$reasons = array('MSMBookingFailed', 'MSMNotConfirmed', 'MSMBatchStopped', 'MSMInterrupted', 'MSMSessionFailure',
+		'MSMChangedConfirmation', 'MSMConsistencyError', 'MSMTransactionUnknown', 'MSMTransactionUnsupported',
+		'MSMUnsupportedAction', 'NotEnoughPermissions', 'MSMInvoiceFailed', 'MSMProductUnavailable',
+		'MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported', 'MSMDatabaseObservationUnavailable',
+		'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMCoreGuardedSessionUnsupported',
+		'MSMCoreGuardedLoggerUnsupported', 'MSMCoreGuardedPending', 'MSMProfileChanged', 'MSMProfileInvalid',
+		'MSMProfileUnavailable', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMEnhancedUnavailable',
+		'MSMProfileSaveConflict', 'MSMDebugBarDatabaseUnsupported');
+	return in_array($message, $reasons, true) ? msmText($message) : '';
+}
+
+/** Render the saved evidence only. Access was resolved by the controller. */
+function msmRenderBookingResult($memberId, array $result, array $options, array $access, array &$counts, &$sum)
+{
+	$status = $result['status'] ?? '';
+	$subscription = msmResultId($result['id'] ?? null);
+	if (!in_array($status, array('success', 'failed', 'unknown', 'skipped', 'not_processed'), true)
+		|| ($status === 'success' && !$subscription)) {
+		$status = 'unknown';
+	}
+	$counts[$status]++;
+	$summary = '';
+	$notices = '';
+	$details = '';
+	$message = $result['message'] ?? '';
+	if ($status === 'success') {
+		if (is_numeric($result['amount'] ?? null) && is_finite((float) $result['amount'])) { $sum += $result['amount']; }
+		$label = msmText('Subscription').' #'.$subscription;
+		$memberId = msmResultId($memberId);
+		if ($memberId) {
+			$label = '<a href="'.dol_escape_htmltag(dol_buildpath('/adherents/subscription.php', 1).'?rowid='.$memberId).'">'.$label.'</a>';
+		}
+		$success = msmText('MSMStatus_success');
+		$summary = '<span role="img" aria-label="'.$success.'">'.img_picto('', 'tick', 'aria-hidden="true"').'</span> '.$label;
+		$details = '<div>'.msmText('MSMBooked').'</div>';
+	} else {
+		$reason = msmBookingResultReason($message);
+		$summary = '<div>'.msmText('MSMStatus_'.$status).($reason !== '' ? ': '.$reason : '').'</div>';
+	}
+
+	$completion = $result['completion'] ?? null;
+	if ($completion !== null) {
+		$known = in_array($completion, array('nonterminal_acknowledged', 'terminal_acknowledged', 'unknown'), true);
+		$text = msmText('MSMCompletionStatus').': '.msmText($known ? 'MSMCompletion_'.$completion : 'Unknown');
+		if ($completion === 'nonterminal_acknowledged') { $details .= '<div>'.$text.'</div>'; }
+		else { $notices .= '<div class="warning">'.$text.'</div>'; }
+	}
+	if (!empty($result['stop']) && !in_array($completion, array('terminal_acknowledged', 'unknown'), true)
+		&& !($status !== 'success' && in_array($message, array('MSMTransactionUnknown', 'MSMBatchStopped', 'MSMSessionFailure'), true))) {
+		$notices .= '<div class="warning">'.msmText('MSMTerminalBatchStop').'</div>';
+	}
+
+	if ($status === 'success') {
+		$invoice = is_array($result['invoice'] ?? null) ? $result['invoice'] : array();
+		$invoiceId = msmResultId($invoice['id'] ?? null);
+		$invoiceSelected = !empty($options['invoice']);
+		$mailSelected = !empty($options['sendmail']);
+		if ($invoiceId) {
+			$counts['invoice']++;
+			$ref = is_string($invoice['ref'] ?? null) ? $invoice['ref'] : '';
+			$invoiceLabel = msmText('Invoice').($ref !== '' ? ' '.dol_escape_htmltag($ref).' (#'.$invoiceId.')' : ' #'.$invoiceId);
+			if (!empty($access['invoice'])) { $invoiceLabel = '<a href="'.dol_escape_htmltag(dol_buildpath('/compta/facture/card.php', 1).'?facid='.$invoiceId).'">'.$invoiceLabel.'</a>'; }
+			$summary .= ' · <span>'.$invoiceLabel.'</span>';
+			$customerId = msmResultId($invoice['customer_id'] ?? null);
+			if (!empty($invoice['customer_created']) && $customerId) {
+				$counts['customer']++;
+				$customerLabel = msmText('MSMCreatedThirdParty').' #'.$customerId;
+				if (!empty($access['customer'])) { $customerLabel = '<a href="'.dol_escape_htmltag(dol_buildpath('/societe/card.php', 1).'?socid='.$customerId).'">'.$customerLabel.'</a>'; }
+				$details .= '<div>'.$customerLabel.'</div>';
+			}
+		}
+		$summary .= $notices;
+		if ($invoiceId || $invoiceSelected) {
+			$pdfMessages = array(
+				'verified' => array('MSMPdfVerified'),
+				'failed' => array('MSMPdfGenerationFailed', 'MSMPdfStale', 'MSMPdfUnsafePath', 'MSMPdfInvalid', 'MSMPdfMetadataMismatch', 'MSMPdfIdentityMismatch', 'MSMPdfChanged'),
+				'unknown' => array('MSMPdfInterrupted', 'MSMPdfUnknown'),
+				'not_processed' => array('MSMPdfNotProcessed'),
+			);
+			$pdf = $invoiceId && is_array($invoice['pdf'] ?? null) ? $invoice['pdf'] : array();
+			$pdfStatus = $pdf['status'] ?? '';
+			$keys = is_string($pdfStatus) ? ($pdfMessages[$pdfStatus] ?? $pdfMessages['unknown']) : $pdfMessages['unknown'];
+			$pdfMessage = $pdf['message'] ?? '';
+			$text = msmText('MSMPdfStatus').': '.msmText(in_array($pdfMessage, $keys, true) ? $pdfMessage : $keys[0]);
+			if ($pdfStatus === 'verified') { $counts['pdf']++; $details .= '<div>'.$text.'</div>'; }
+			else {
+				if ($invoiceId) { $counts['pdfwarning']++; }
+				$summary .= '<div class="warning">'.$text.'</div>';
+			}
+		}
+
+		$mail = $result['mail'] ?? null;
+		$mailStates = array('transport', 'hook', 'failed', 'missing', 'disabled', 'denied', 'attachment_missing', 'unknown', 'not_selected', 'not_processed');
+		if (!in_array($mail, $mailStates, true)) { $mail = $mailSelected || $mail !== null ? 'unknown' : null; }
+		if ($mail !== null) {
+			$text = msmText('MSMMail_'.$mail);
+			if ($mail === 'transport' || $mail === 'hook') { $counts[$mail]++; }
+			elseif (!in_array($mail, array('not_selected', 'not_processed'), true)) { $counts['mailwarning']++; }
+			if ($mail === 'failed') {
+				$summary .= '<div class="warning">'.msmText('Email').': '.msmText('MailingStatusError').'</div>';
+				$details .= '<div>'.$text.'</div>';
+			} elseif (in_array($mail, array('transport', 'not_selected'), true) || ($mail === 'not_processed' && !$mailSelected)) {
+				$details .= '<div>'.$text.'</div>';
+			} else {
+				$summary .= '<div class="warning">'.$text.'</div>';
+			}
+		}
+
+		$attachment = $result['attachment_status'] ?? null;
+		if ($attachment === null && $invoiceId && $mail === 'hook') {
+			// Historical hook results have no separate attachment evidence.
+			$attachment = 'unknown';
+		}
+		if ($attachment !== null) {
+			if (!in_array($attachment, array('verified_for_transport', 'verified_before_hook', 'missing', 'not_sent', 'not_selected', 'not_required', 'not_processed', 'unknown'), true)) {
+				$attachment = 'unknown';
+			}
+			$text = msmText('MSMAttachmentStatus').': '.msmText('MSMAttachment_'.$attachment);
+			if (in_array($attachment, array('verified_for_transport', 'not_selected', 'not_required'), true)
+				|| ($attachment === 'not_processed' && !($invoiceSelected && $mailSelected))) {
+				$details .= '<div>'.$text.'</div>';
+			} else {
+				$summary .= '<div class="warning">'.$text.'</div>';
+			}
+		}
+	} else {
+		$summary .= $notices;
+		$diagnostic = is_array($result['diagnostic'] ?? null) ? $result['diagnostic'] : array();
+		$rollback = $result['rollback'] ?? null;
+		if ($rollback !== null || $diagnostic) {
+			$text = msmText($rollback === 'confirmed' ? 'MSMRollbackConfirmed' : 'MSMRollbackUnconfirmed');
+			$summary .= '<div>'.msmText('MSMRollbackStatus').': '.$text.'</div>';
+		}
+		if (is_string($diagnostic['stage'] ?? null) && $diagnostic['stage'] !== '') {
+			$details .= '<div>'.msmText('MSMDiagnosticStage').': '.dol_escape_htmltag($diagnostic['stage']).'</div>';
+		}
+		foreach (array('subscription_id', 'invoice_id', 'customer_id') as $field) {
+			$id = msmResultId($diagnostic[$field] ?? null);
+			if ($id) { $details .= '<div>'.$field.': #'.$id.' ('.msmText('MSMUnconfirmedIdentifier').')</div>'; }
+		}
+	}
+
+	return '<div class="msm-result-summary">'.$summary.'</div>'
+		.($details !== '' ? '<div data-msm-result-detail>'.$details.'</div>' : '');
+}
+
 function msmRenderBooking(array $state, $key, array $access = array())
 {
 	global $conf;
@@ -32,7 +188,13 @@ function msmRenderBooking(array $state, $key, array $access = array())
 		if ($state['options']['invoice'] && $state['options']['sendmail']) { $html .= '<p class="info">'.msmText('MSMInvoiceMailPdfRequired').'</p>'; }
 		if (msmInvoiceMayCreateContact($state)) { $html .= '<p class="warning">'.msmText('MSMThirdPartyContactMayBeCreated').'</p>'; }
 	}
-	$html .= '<div class="div-table-responsive" style="width:0;min-width:100%"><table class="noborder centpercent"><tr class="liste_titre">';
+	if (!$confirm) {
+		$html .= '<style>#msm-result-toggle[hidden],#msm-booking-results [data-msm-result-detail][hidden]{display:none}'
+			.'#msm-booking-results .msm-result-summary,#msm-booking-results [data-msm-result-detail]{overflow-wrap:anywhere}</style>';
+		$html .= '<div><button type="button" class="button" id="msm-result-toggle" aria-controls="msm-booking-results" aria-expanded="true" hidden'
+			.' data-show="'.msmText('ShowDetails').'" data-hide="'.msmText('MSMHideDetails').'">'.msmText('MSMHideDetails').'</button></div>';
+	}
+	$html .= '<div'.($confirm ? '' : ' id="msm-booking-results"').' class="div-table-responsive" style="width:0;min-width:100%"><table class="noborder centpercent"><tr class="liste_titre">';
 	foreach (array('Member', 'Type', 'Amount', 'DateSubscription', 'DateEndSubscription', 'Label', 'Status') as $label) { $html .= '<th>'.msmText($label).'</th>'; }
 	$html .= '</tr>';
 	$counts = array('success' => 0, 'not_processed' => 0, 'skipped' => 0, 'failed' => 0, 'unknown' => 0, 'transport' => 0, 'hook' => 0, 'mailwarning' => 0, 'invoice' => 0, 'pdf' => 0, 'pdfwarning' => 0, 'customer' => 0); $sum = 0;
@@ -57,47 +219,9 @@ function msmRenderBooking(array $state, $key, array $access = array())
 			else { $counts['skipped']++; }
 			if ($row['overlaps'] && !$row['errors']) { $html .= '<label><input type="checkbox" name="overlap['.$id.']" value="1"> '.msmText('MSMConfirmOverlap').'</label>'; }
 		} else {
-			$result = $state['results'][$id]; $counts[$result['status']]++;
-			$html .= msmText('MSMStatus_'.$result['status']).': '.msmText($result['message']);
-			if ($result['status'] === 'success') {
-				if (isset($result['completion'])) {
-					$completion = $result['completion'];
-					if (!in_array($completion, array('nonterminal_acknowledged','terminal_acknowledged'), true)) { $completion = 'unknown'; }
-					$html .= '<div>'.msmText('MSMCompletionStatus').': '.msmText('MSMCompletion_'.$completion).'</div>';
-				}
-				$sum += $result['amount'];
-				$html .= '<div><a href="'.dol_escape_htmltag(dol_buildpath('/adherents/subscription.php', 1).'?rowid='.$id).'">'.msmText('Subscription').' #'.((int) $result['id']).'</a></div>';
-				if (!empty($result['invoice'])) {
-					$counts['invoice']++;
-					$invoiceLabel = msmText('Invoice').' '.dol_escape_htmltag($result['invoice']['ref']).' (#'.((int) $result['invoice']['id']).')';
-					if (!empty($access[$id]['invoice'])) { $invoiceLabel = '<a href="'.dol_escape_htmltag(dol_buildpath('/compta/facture/card.php', 1).'?facid='.((int) $result['invoice']['id'])).'">'.$invoiceLabel.'</a>'; }
-					$html .= '<div>'.$invoiceLabel.'</div>';
-					if (!empty($result['invoice']['customer_created'])) {
-						$counts['customer']++;
-						$customerLabel = msmText('MSMCreatedThirdParty').' #'.((int) $result['invoice']['customer_id']);
-						if (!empty($access[$id]['customer'])) { $customerLabel = '<a href="'.dol_escape_htmltag(dol_buildpath('/societe/card.php', 1).'?socid='.((int) $result['invoice']['customer_id'])).'">'.$customerLabel.'</a>'; }
-						$html .= '<div>'.$customerLabel.'</div>';
-					}
-					$pdf = $result['invoice']['pdf'] ?? null;
-					if (!is_array($pdf)) { $pdf = array('status' => 'unknown', 'message' => 'MSMPdfInterrupted'); }
-					$html .= '<div>'.msmText('MSMPdfStatus').': '.msmText($pdf['message']).'</div>';
-					if ($pdf['status'] === 'verified') { $counts['pdf']++; } else { $counts['pdfwarning']++; }
-				}
-				if (isset($result['attachment_status'])) {
-					$attachment = $result['attachment_status'];
-					if (!in_array($attachment, array('verified_for_transport', 'verified_before_hook', 'missing', 'not_sent', 'not_selected', 'not_required', 'not_processed', 'unknown'), true)) { $attachment = 'unknown'; }
-					$html .= '<div>'.msmText('MSMAttachmentStatus').': '.msmText('MSMAttachment_'.$attachment).'</div>';
-				}
-				$html .= '<div>'.msmText('MSMMail_'.$result['mail']).'</div>';
-				if (in_array($result['mail'], array('transport', 'hook'), true)) { $counts[$result['mail']]++; }
-				elseif (!in_array($result['mail'], array('not_selected', 'not_processed'), true)) { $counts['mailwarning']++; }
-			} elseif (!empty($result['diagnostic'])) {
-				$html .= '<div>'.msmText('MSMRollbackStatus').': '.msmText(($result['rollback'] ?? '') === 'confirmed' ? 'MSMRollbackConfirmed' : 'MSMRollbackUnconfirmed').'</div>';
-				$html .= '<div>'.msmText('MSMDiagnosticStage').': '.dol_escape_htmltag($result['diagnostic']['stage']).'</div>';
-				foreach (array('subscription_id', 'invoice_id', 'customer_id') as $field) {
-					if (!empty($result['diagnostic'][$field])) { $html .= '<div>'.dol_escape_htmltag($field).': #'.((int) $result['diagnostic'][$field]).' ('.msmText('MSMUnconfirmedIdentifier').')</div>'; }
-				}
-			}
+			$result = $state['results'][$id] ?? null;
+			$html .= msmRenderBookingResult($id, is_array($result) ? $result : array(), is_array($state['options'] ?? null) ? $state['options'] : array(),
+				$access[$id] ?? array(), $counts, $sum);
 		}
 		$html .= '</td></tr>';
 	}

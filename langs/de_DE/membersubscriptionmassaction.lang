@@ -51,6 +51,7 @@ MSMReviewBooking=Buchungsbestätigung prüfen
 MSMBook=Bestätigte Beiträge jetzt buchen
 MSMEdit=Zurück zur Vorschau
 MSMConfirmNotice=Bestätigen Sie die angezeigten Werte. Überschneidungen benötigen eine individuelle Zustimmung; ohne Zustimmung werden die Zeilen übersprungen.
+MSMHideDetails=Details ausblenden
 MSMResultNotice=Buchungsergebnisse. Ungeklärte Vorgänge erst nach Prüfung der gespeicherten Beiträge erneut bearbeiten. Eine Mail-Transportübergabe belegt keine Zustellung.
 MSMConfirmOverlap=Ich bestätige diese angezeigten Überschneidungen
 MSMConfirmTotals=%s buchbar · %s ungültig · %s fehlgeschlagen · %s ungeklärt · buchbare Summe vor Überschneidungszustimmung: %s

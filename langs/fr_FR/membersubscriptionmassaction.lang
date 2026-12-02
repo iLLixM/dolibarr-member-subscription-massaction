@@ -51,6 +51,7 @@ MSMReviewBooking=Vérifier la confirmation de l’enregistrement
 MSMBook=Enregistrer les cotisations confirmées
 MSMEdit=Retour à l’aperçu
 MSMConfirmNotice=Confirmez les valeurs affichées. Les lignes avec chevauchement nécessitent un accord individuel ; celles non cochées seront ignorées.
+MSMHideDetails=Masquer les détails
 MSMResultNotice=Résultats de l’enregistrement. Ne répétez pas les opérations incertaines sans vérifier les cotisations enregistrées. L’acceptation par le transport de messagerie ne prouve pas la remise.
 MSMConfirmOverlap=Je confirme les chevauchements affichés
 MSMConfirmTotals=%s admissibles · %s non valides · %s en échec · %s incertains · total admissible avant accord sur les chevauchements : %s
