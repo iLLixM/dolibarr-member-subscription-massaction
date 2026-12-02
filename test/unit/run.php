@@ -429,6 +429,8 @@ $hookCases = array(
 	'required interface prototype' => array('interface Ctor {public function __construct($db);} class CommonHookActions implements Ctor {public function __construct($db) {}}', true),
 	'inherited optional abstract constructor prototype' => array('abstract class Ctor {abstract public function __construct($db = null);} class CommonHookActions extends Ctor {public function __construct($db = null) {}}', false),
 	'relaxed concrete constructor of required abstract prototype' => array('abstract class Ctor {abstract public function __construct($db);} class ParentCtor extends Ctor {public function __construct($db = null) {}} class CommonHookActions extends ParentCtor {}', true),
+	'F93-01 relaxed abstract constructor of required prototype' => array('abstract class Ctor {abstract public function __construct($db);} abstract class CommonHookActions extends Ctor {abstract public function __construct($db = null);}', true),
+	'F93-01 relaxed abstract constructor with optional prototype' => array('abstract class Ctor {abstract public function __construct($db = null);} abstract class CommonHookActions extends Ctor {abstract public function __construct($db = null);}', false),
 	'private optional parent method' => array('class CommonHookActions {private function doMassActions'.$optionalAction.' {}}', true),
 );
 foreach (array('addMoreMassActions', 'doMassActions') as $method) {
@@ -439,6 +441,8 @@ foreach ($hookCases as $label => list($declaration, $accepted)) {
 	inheritanceProbe($declaration, 'actions_membersubscriptionmassaction.class.php', $hookChecks,
 		$accepted ? 'hook: inherited' : 'hook: controlled fallback', $label);
 }
+
+echo "F93-01 relaxed abstract constructor prototype cases passed.\n";
 
 $memberChecks = <<<'PHP'
 try {

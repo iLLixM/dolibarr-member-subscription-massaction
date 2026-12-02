@@ -76,12 +76,15 @@ class MsmCoreCompatibility
 			if ($parameter->isPassedByReference() !== in_array($i, $references, true)) { throw new RuntimeException('MSMCoreContractUnsupported'); }
 		}
 		if ($m->isPrivate()) { return; }
-		if ($m->isConstructor() && !$m->isAbstract()) {
-			// A concrete constructor can change arity unless a prototype binds it.
+		if ($m->isConstructor()) {
+			// A binding prototype also governs a relaxed intermediate abstract constructor.
 			try { $prototype = $m->getPrototype(); }
-			catch (ReflectionException $e) { return; }
-			if (!$prototype->isAbstract()) { return; }
-			$m = $prototype;
+			catch (ReflectionException $e) { $prototype = null; }
+			if ($prototype !== null && $prototype->isAbstract()) {
+				$m = $prototype;
+			} elseif (!$m->isAbstract()) {
+				return;
+			}
 		}
 		if ($requiredArguments > $m->getNumberOfRequiredParameters()) {
 			throw new RuntimeException('MSMCoreContractUnsupported');
