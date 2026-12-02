@@ -52,16 +52,11 @@ function msmInvoicePlanDetails(array $row, array $display = array())
 	$code = (string) ($localized['code'] ?? '');
 	$rawLabel = (string) ($localized['label'] ?? '');
 	if (($localized['id'] ?? null) === (int) $plan['term'] && trim($code.($rawLabel !== '' ? ' - '.$rawLabel : '')) === $term) {
-		$key = 'PaymentCondition'.$code;
-		$label = $code !== '' ? $langs->transnoentities($key) : '';
-		if ($label !== '' && $label !== $key) {
-			if (strpos($label, '__DEPOSIT_PERCENT__') !== false) {
-				$label = isset($localized['deposit']) ? str_replace('__DEPOSIT_PERCENT__', $localized['deposit'], $label) : '';
-			}
-			$term = $label !== '' ? $code.' - '.$label : $code;
-		} elseif (strpos($term, '__DEPOSIT_PERCENT__') !== false) {
-			$term = $code;
+		$label = MsmInvoiceProfile::paymentTermDisplayLabel($code, $rawLabel);
+		if (strpos($label, '__DEPOSIT_PERCENT__') !== false) {
+			$label = isset($localized['deposit']) ? str_replace('__DEPOSIT_PERCENT__', $localized['deposit'], $label) : '';
 		}
+		$term = trim($code.($label !== '' ? ' - '.$label : ''));
 	}
 	// Legacy snapshots can still be displayed without any auxiliary read.
 	if (strpos($term, '__DEPOSIT_PERCENT__') !== false) { $term = ''; }

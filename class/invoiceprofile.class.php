@@ -49,18 +49,47 @@ class MsmInvoiceProfile
 		}
 		return $label;
 	}
+	public static function paymentTermDisplayLabel($code, $dictionaryLabel)
+	{
+		global $langs;
+		if ($code === '') { return $dictionaryLabel; }
+		$key = 'PaymentCondition'.$code;
+		$translated = $langs->transnoentities($key);
+		return $translated !== $key && trim($translated) !== '' ? $translated : $dictionaryLabel;
+	}
+
+	private function fetchDisplayRow($sql, ?MsmDatabaseContext $context)
+	{
+		if ($context !== null) { $context->requireCurrent(); }
+		$result = $this->db->query($sql);
+		try {
+			if ($context !== null) { $context->requireCurrent(); }
+			return $result ? $this->db->fetch_object($result) : null;
+		} finally {
+			if ($result) { $this->db->free($result); }
+		}
+	}
+
 	/** An auxiliary UI read uses only an already admitted driver and object identity. */
 	private function displayRow($columns, $table, $where, ?MsmDatabaseContext $context)
 	{
-		if ($context !== null) { $context->requireCurrent(); }
-		$result = $this->db->query('SELECT '.$columns.($context !== null ? $context->databaseColumn() : '')
-			.' FROM '.$this->db->prefix().$table.' WHERE '.$where);
-		if ($context !== null) { $context->requireCurrent(); }
-		$row = $result ? $this->db->fetch_object($result) : null;
-		if ($result) { $this->db->free($result); }
-		if ($context !== null) {
-			if ($row) { $context->requireDatabase($row); }
-			else { $context->requireCurrent(); }
+		$schemaColumn = $context !== null ? $context->databaseColumn() : '';
+		$row = null;
+		try {
+			$row = $this->fetchDisplayRow('SELECT '.$columns.$schemaColumn
+				.' FROM '.$this->db->prefix().$table.' WHERE '.$where, $context);
+		} finally {
+			if ($context !== null) {
+				$context->requireCurrent();
+				$evidence = $row;
+				try {
+					if (!$row && $schemaColumn !== '') {
+						$evidence = $this->fetchDisplayRow('SELECT DATABASE() AS msm_schema', $context);
+					}
+				} finally {
+					$context->requireDatabase($evidence);
+				}
+			}
 		}
 		return $row;
 	}
@@ -248,8 +277,8 @@ class MsmInvoiceProfile
 		if ($display !== null) {
 			$display = array();
 			if ($termDisplay) {
-				$translation = $langs->transnoentities('PaymentCondition'.$termDisplay['code']);
-				if (strpos($translation, '__DEPOSIT_PERCENT__') !== false) {
+				$label = self::paymentTermDisplayLabel($termDisplay['code'], $termDisplay['label']);
+				if (strpos($label, '__DEPOSIT_PERCENT__') !== false) {
 					$termDisplay['deposit'] = $this->paymentTermDeposit($termDisplay, $context);
 				}
 				$display['term'] = $termDisplay;

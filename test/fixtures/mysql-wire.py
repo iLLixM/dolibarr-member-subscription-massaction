@@ -81,8 +81,10 @@ class Peer(socketserver.StreamRequestHandler):
             with self.server.lock, self.server.log.open("a") as log:
                 log.write(f"{self.thread} {sql}\n")
             schema_column = ", DATABASE() AS msm_schema"
-            response = self.query(sql.removesuffix(schema_column))
-            if sql.endswith(schema_column) and isinstance(response, tuple):
+            inline_schema = sql.startswith("SELECT code, deposit_percent" + schema_column + " FROM test_c_payment_term ")
+            lookup = sql.replace(schema_column, "", 1) if inline_schema else sql.removesuffix(schema_column)
+            response = self.query(lookup)
+            if (inline_schema or sql.endswith(schema_column)) and isinstance(response, tuple):
                 columns, row = response
                 schema = "other" if self.check_mode == "sample-schema" and "PS_CURRENT_THREAD_ID" in sql else self.schema
                 response = (*columns, "msm_schema"), (*row, schema) if row is not None else None
@@ -109,6 +111,22 @@ class Peer(socketserver.StreamRequestHandler):
                 self.profile = "<unsafe-profile-data>"
         elif sql.startswith("TEST BATCH "):
             self.batch_fault = sql[11:]
+        elif sql.startswith("TEST DISPLAY "):
+            self.display = sql[13:]
+        elif sql == "SELECT code, deposit_percent FROM test_c_payment_term WHERE rowid = 7 AND code = 'CUSTOM_DEP'":
+            fault = getattr(self, "display", "row")
+            if fault == "failed":
+                return 1142
+            return ("code", "deposit_percent"), ("CUSTOM_DEP", "27.5") if fault == "row" else None
+        elif sql == "SELECT DATABASE() AS msm_schema":
+            fault = getattr(self, "display", "")
+            if fault == "probe-error":
+                return 1142
+            if fault == "probe-empty":
+                return ("msm_schema",), None
+            if fault == "probe-missing":
+                return ("other_column",), (self.schema,)
+            return ("msm_schema",), ({"probe-null": None, "probe-empty-schema": ""}.get(fault, self.schema),)
         elif sql == "TEST SCHEMA MISMATCH":
             self.schema = "other"
         elif sql in ("TEST MARIA", "TEST CHAIN", "TEST RELEASE", "TEST FOREIGN", "TEST LOSE ACK"):

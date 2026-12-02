@@ -17,10 +17,10 @@ $termDb = new class extends DoliDBMysqli {
 	public function __construct() {}
 	public function query($query, $usesavepoint = 0, $type = 'auto', $result_mode = 0)
 	{
-		if ($query === "SELECT code, deposit_percent FROM test_c_payment_term WHERE rowid = 7 AND code = 'DEP30PCTDEL'") {
+		if (preg_match("/^SELECT code, deposit_percent FROM test_c_payment_term WHERE rowid = 7 AND code = '(DEP30PCTDEL|CUSTOM_DEP)'$/D", $query, $parts)) {
 			$this->displayReads[] = 'deposit';
 			return $this->deposit === false ? false : (object) array('rows' => $this->deposit === null ? array()
-				: array((object) array('code' => 'DEP30PCTDEL', 'deposit_percent' => $this->deposit)));
+				: array((object) array('code' => $parts[1], 'deposit_percent' => $this->deposit)));
 		}
 		if ($query === "SELECT ref, label FROM test_product WHERE rowid = 5 AND entity = 1 AND ref = 'P-5' AND tosell = 1") {
 			$this->displayReads[] = 'base label';
@@ -490,6 +490,28 @@ foreach (array(null, false, 'auto', '101', '100.0000000000000000001', '1e1', '-1
 	$preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Confirmed fee', $display);
 	verify($display['term']['deposit'] === null && strpos(msmInvoicePlanDetails($canonical, $display), 'DEP30PCTDEL (#7)') !== false,
 		'LOC-01 missing/invalid deposit shows only term code and ID');
+}
+foreach (array(
+	array('__DEPOSIT_PERCENT__% deposit', '27.5', 'CUSTOM_DEP - 27.5% deposit', true),
+	array('__DEPOSIT_PERCENT__% deposit', '0', 'CUSTOM_DEP - 0% deposit', true),
+	array('__DEPOSIT_PERCENT__% deposit', '100', 'CUSTOM_DEP - 100% deposit', true),
+	array('__DEPOSIT_PERCENT__% deposit', null, 'CUSTOM_DEP', true),
+	array('__DEPOSIT_PERCENT__% deposit', '100.0000000000000000001', 'CUSTOM_DEP', true),
+	array('30% deposit & <custom>', '27.5', 'CUSTOM_DEP - 30% deposit & <custom>', false)
+) as [$label, $percentage, $expected, $read]) {
+	$setTerm('CUSTOM_DEP', $label);
+	$termDb->deposit = $percentage; $termDb->displayReads = array();
+	$display = array();
+	$row = $preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Confirmed fee', $display);
+	$html = msmInvoicePlanDetails($row, $display);
+	verify($row['invoice']['term_label'] === 'CUSTOM_DEP - '.$label
+		&& $termDb->displayReads === ($read ? array('deposit') : array())
+		&& strpos($html, dol_escape_htmltag($expected.' (#7)')) !== false
+		&& strpos($html, '__DEPOSIT_PERCENT__') === false && strpos($html, '<custom>') === false,
+		'F91-02 custom effective label, exact deposit and escaped fallback');
+	$langs->tab_translate['PaymentConditionCUSTOM_DEP'] = '   ';
+	verify(msmInvoicePlanDetails($row, $display) === $html, 'F91-02 empty native translation uses dictionary label');
+	unset($langs->tab_translate['PaymentConditionCUSTOM_DEP']);
 }
 $setTerm('30D', 'Changed dictionary value');
 $changed = $preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Confirmed fee');

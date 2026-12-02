@@ -470,12 +470,12 @@ try {
   $localizedUi['phase'] = 'confirm';
   $localizedUi['rows'][1]['overlaps'] = array(array('id' => 141, 'start' => '2026-03-29 01:45:00', 'end' => '2026-10-25 23:30:00'));
   $localizedUi['invoice_display'][1]['product'] = array('id' => 7, 'ref' => 'P-<7>', 'locale' => $locale, 'label' => '<Localized & service>');
-  foreach (array('RECEP', '30D', 'PT_5050', 'DEP30PCTDEL', 'LOC_CUSTOM') as $code) {
-   $raw = $code === 'LOC_CUSTOM' ? '<Custom & label>' : 'Dictionary label';
+  foreach (array('RECEP', '30D', 'PT_5050', 'DEP30PCTDEL', 'CUSTOM_DEP', 'LOC_CUSTOM') as $code) {
+   $raw = $code === 'LOC_CUSTOM' ? '<Custom & label>' : ($code === 'CUSTOM_DEP' ? '__DEPOSIT_PERCENT__% deposit & <custom>' : 'Dictionary label');
    $localizedUi['rows'][1]['invoice']['term_label'] = $code.' - '.$raw;
    $localizedUi['invoice_display'][1]['term'] = array('id' => 3, 'code' => $code, 'label' => $raw, 'deposit' => '27.5');
    $key = 'PaymentCondition'.$code;
-   $literal = $code === 'LOC_CUSTOM' ? $raw : str_replace(array('__DEPOSIT_PERCENT__', '%%'), array('27.5', '%'), $langs->tab_translate[$key]);
+   $literal = $code === 'LOC_CUSTOM' ? $raw : str_replace(array('__DEPOSIT_PERCENT__', '%%'), array('27.5', '%'), $code === 'CUSTOM_DEP' ? $raw : $langs->tab_translate[$key]);
    foreach (array(msmRenderPreview($localizedUi, str_repeat('a',32)), msmRenderBooking($localizedUi, str_repeat('a',32))) as $html) {
     verify(strpos($html, dol_escape_htmltag($code.' - '.$literal.' (#3)')) !== false
      && strpos($html, 'P-&lt;7&gt; - &lt;Localized &amp; service&gt; (#7)') !== false
