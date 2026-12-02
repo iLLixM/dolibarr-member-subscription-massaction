@@ -120,14 +120,22 @@ foreach (array('COMMIT','ROLLBACK') as $op) {
 	checkState(strpos($queries[1], 'events_transactions_current') !== false && strpos(implode('\n',array_slice($queries,2)), 'SELECT rowid') !== false && $db->event->EVENT_ID !== $token, 'own completion before new idle '.$op);
 	checkState($s->beforeBegin()['state'] === 'IDLE', 'next member context allowed after confirmed '.$op);
 }
-foreach (array('unacknowledged','wrong-kind','completion-replaced','post-idle-stale','post-idle-empty','post-loss') as $fault) {
+foreach (array('unacknowledged','wrong-kind','invalid-operation','completion-replaced','post-idle-stale','post-idle-empty','post-loss','missing-completion-isolation','invalid-completion-isolation') as $fault) {
 	list($db, $s) = activeFixture(); $db->commit();
 	if ($fault === 'completion-replaced') { $db->modelEvent('COMMITTED'); }
 	if ($fault === 'post-idle-stale') { $db->instrumented = false; }
 	if ($fault === 'post-idle-empty') { $db->membersPresent = false; }
 	if ($fault === 'post-loss') { $db->lost = true; }
-	$r = $s->completed($fault === 'wrong-kind' ? 'ROLLBACK' : 'COMMIT', $fault !== 'unacknowledged');
+	if ($fault === 'missing-completion-isolation') { unset($db->event->ISOLATION_LEVEL); }
+	if ($fault === 'invalid-completion-isolation') { $db->event->ISOLATION_LEVEL = 'REPEATABLE-READ'; }
+	$op = 'COMMIT';
+	if ($fault === 'wrong-kind') { $op = 'ROLLBACK'; }
+	if ($fault === 'invalid-operation') { $op = 'BEGIN'; }
+	$r = $s->completed($op, $fault !== 'unacknowledged');
 	checkState($r['state'] === 'UNKNOWN' && $s->beforeBegin()['state'] === 'UNKNOWN', 'uncertain completion stays unknown '.$fault);
+	checkState(!$r['fresh'] && !$r['owned'] && !array_key_exists('completed_transaction', $r)
+		&& !array_key_exists('completed_operation', $r) && !array_key_exists('completed_transaction_isolation', $r),
+		'no verified completion fields on UNKNOWN '.$fault);
 }
 checkState(MsmDatabaseState::FAILED === 'FAILED' && MsmDatabaseState::BUSY === 'BUSY', 'reserved backend states');
 // I107-F02: policy uses the actual ACTIVE event, not the session default.
@@ -154,4 +162,62 @@ $db = new ObservationDatabase(); $db->family = 'mariadb'; $db->isolation = 'not 
 $s = new SyntheticDatabaseState($db); $s->beforeBegin(); $db->begin(); $active = $s->afterBegin(); $s->requireSupportedIsolation($active);
 checkState($active['state'] === 'ACTIVE' && !preg_grep('/ISOLATION_LEVEL|performance_schema/', $db->queries), 'I107 MariaDB has no new isolation/PS requirement');
 
+// I107-FU-01: direct completion observation only. The admission checks above still reject non-RR business work.
+$connectionQuery = 'SELECT CONNECTION_ID() AS cid, PS_CURRENT_THREAD_ID() AS tid, @@server_uuid AS uuid, @@autocommit AS ac, @@performance_schema AS ps';
+$eventQuery = 'SELECT THREAD_ID, EVENT_ID, STATE, END_EVENT_ID, NUMBER_OF_SAVEPOINTS, NUMBER_OF_RELEASE_SAVEPOINT, ISOLATION_LEVEL FROM performance_schema.events_transactions_current WHERE THREAD_ID = PS_CURRENT_THREAD_ID()';
+$completionQueries = array($connectionQuery, $eventQuery, $connectionQuery, $eventQuery,
+	"SELECT ENGINE AS engine FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'test_adherent'",
+	'SELECT rowid FROM test_adherent ORDER BY rowid LIMIT 1', $connectionQuery, $eventQuery);
+foreach (array('COMMIT', 'ROLLBACK') as $op) {
+	$db = new ObservationDatabase(); $s = new SyntheticDatabaseState($db);
+	foreach (array('REPEATABLE READ', 'READ COMMITTED', 'SERIALIZABLE', 'READ UNCOMMITTED') as $isolation) {
+		$idle = $s->beforeBegin();
+		$db->nextIsolation = $isolation; $db->begin();
+		$afterBegin = $s->afterBegin(); $active = $s->active(); $rollback = $s->rollbackContext();
+		foreach (array('idle' => $idle, 'after begin' => $afterBegin, 'active' => $active, 'rollback context' => $rollback) as $stage => $observation) {
+			checkState($observation['fresh'] && !array_key_exists('completed_transaction_isolation', $observation), 'no completed isolation in '.$stage.' after observer reuse '.$op.' '.$isolation);
+		}
+
+		$token = $active['transaction'];
+		$op === 'COMMIT' ? $db->commit() : $db->rollback();
+		$offset = count($db->queries); $controls = $db->controls;
+		$ended = $s->completed($op, true);
+		checkState($ended['state'] === 'IDLE' && $ended['fresh'] && !$ended['owned']
+			&& $ended['transaction'] === null && $ended['completed_transaction'] === $token && $ended['completed_operation'] === $op,
+			'fresh successful completion retains identity '.$op.' '.$isolation);
+		checkState(($ended['completed_transaction_isolation'] ?? null) === $isolation && $ended['isolation'] === 'REPEATABLE READ',
+			'completed isolation survives later idle observation '.$op.' '.$isolation);
+		checkState(array_slice($db->queries, $offset) === $completionQueries && $db->controls === $controls,
+			'unchanged completion-before-idle SQL and controls '.$op.' '.$isolation);
+	}
+
+	$db->isolation = 'READ COMMITTED';
+	$s->beforeBegin(); $db->nextIsolation = 'REPEATABLE READ'; $db->begin(); $s->afterBegin();
+	$op === 'COMMIT' ? $db->commit() : $db->rollback();
+	$ended = $s->completed($op, true);
+	checkState($ended['state'] === 'IDLE' && $ended['fresh']
+		&& ($ended['completed_transaction_isolation'] ?? null) === 'REPEATABLE READ' && $ended['isolation'] === 'READ COMMITTED',
+		'actual RR with non-RR default '.$op);
+
+	$s->beforeBegin(); $db->begin(); $s->afterBegin();
+	$op === 'COMMIT' ? $db->commit() : $db->rollback();
+	$db->instrumented = false; // The valid completed event survives a stale idle probe.
+	$ended = $s->completed($op, true);
+	checkState($ended['state'] === 'UNKNOWN' && !$ended['fresh'] && !$ended['owned']
+		&& !array_key_exists('completed_transaction', $ended) && !array_key_exists('completed_operation', $ended)
+		&& !array_key_exists('completed_transaction_isolation', $ended),
+		'failed idle after verified event on a reused observer '.$op);
+
+	$db = new ObservationDatabase(); $db->family = 'mariadb'; $db->psDenied = true;
+	$s = new SyntheticDatabaseState($db); $s->beforeBegin(); $db->begin(); $s->afterBegin();
+	$op === 'COMMIT' ? $db->commit() : $db->rollback();
+	$ended = $s->completed($op, true);
+	checkState($ended['state'] === 'IDLE' && $ended['fresh'] && $ended['continuity'] === 'snapshot'
+		&& array_key_exists('completed_transaction', $ended) && $ended['completed_transaction'] === null
+		&& $ended['completed_operation'] === $op && !array_key_exists('completed_transaction_isolation', $ended)
+		&& !preg_grep('/ISOLATION_LEVEL|performance_schema|SAVEPOINT/', $db->queries),
+		'MariaDB completion retains its snapshot contract '.$op);
+}
+
+echo "I107-FU-01 completed transaction isolation diagnostics passed.\n";
 echo $checks." database observation assertions passed (synthetic protocol; no database or network).\n";

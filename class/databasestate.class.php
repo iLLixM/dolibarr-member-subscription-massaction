@@ -295,15 +295,18 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 		try {
 			if (!$acknowledged || !$this->owning || $this->uncertain || !$this->depth(0) || !in_array($operation, array('COMMIT', 'ROLLBACK'), true)) { return $this->unknown('MSMTransactionUnknown'); }
 			$this->identify();
+			$completedIsolation = null;
 			if ($this->family === 'mysql') {
 				$s = $this->snapshot(); $expected = $operation === 'COMMIT' ? 'COMMITTED' : 'ROLLED BACK';
 				if ($s['event'] !== $this->token || $s['raw'] !== $expected) { return $this->unknown('MSMTransactionUnknown'); }
+				$completedIsolation = $this->isolation;
 			}
 			if (!$this->idle()) { return $this->unknown('MSMTransactionUnknown'); }
 			$completedToken = $this->token;
 			$this->owning = false; $this->token = null;
 			$result = $this->result(self::IDLE, true);
 			$result['completed_transaction'] = $completedToken; $result['completed_operation'] = $operation;
+			if ($completedIsolation !== null) { $result['completed_transaction_isolation'] = $completedIsolation; }
 			return $result;
 		} catch (Throwable $e) { return $this->failure($e); }
 	}

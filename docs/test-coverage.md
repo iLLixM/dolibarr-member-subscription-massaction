@@ -728,3 +728,19 @@ parent methods retain their supported behavior. The booking capability fixture
 requires rejection before profile admission or transaction and business calls.
 The pinned booking runner covers existing R16 behavior separately. These are
 synthetic compatibility checks for this correction.
+
+## Issue #14 completed-transaction isolation diagnostics
+
+A fresh EnhancedMySQL completion result reports
+`completed_transaction_isolation` from the verified completed event.
+The existing `isolation` field remains the latest recognized observation and
+can describe a subsequent idle event. On UNKNOWN it can reflect an earlier
+observation. The new field is diagnostic only and is absent on unsuccessful
+or ordinary observations and in MariaDBSnapshot and CoreGuarded.
+
+The synthetic database observer tests cover COMMIT and ROLLBACK at all four
+recognized event isolation levels, one-shot overrides, observer reuse and
+failure paths. They verify the existing completion query order and the
+absence of extra transaction control. The CoreGuarded tests cover field
+absence for its acknowledged completion modes. These fixtures do not
+extend the historical I107 live evidence or change business admission.

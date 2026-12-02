@@ -85,7 +85,9 @@ foreach (array('NO_CHAIN','CHAIN','RELEASE','INVALID','0','1','2') as $mode) {
 	$db->begin(); $db->commit(); // Core nesting does not close the outer transaction.
 	cgVerify($tx->active()['state']===MsmDatabaseState::ACTIVE,'Core nesting '.$mode);
 	$tx->beforeCompletion();
-	cgVerify($tx->completed('COMMIT',$db->commit())['state']===MsmDatabaseState::IDLE,'acknowledged COMMIT '.$mode);
+	$result = $tx->completed('COMMIT',$db->commit());
+	cgVerify($result['state']===MsmDatabaseState::IDLE,'acknowledged COMMIT '.$mode);
+	cgVerify(!array_key_exists('completed_transaction_isolation', $result), 'CoreGuarded COMMIT does not report completed event isolation '.$mode);
 	$expected=$mode==='NO_CHAIN'||$mode==='0';
 	cgVerify($tx->nonterminalAcknowledged()===$expected,'completion planning '.$mode);
 	cgVerify(!preg_grep('/performance_schema/i',$db->commands),'no P_S '.$mode);
@@ -93,7 +95,9 @@ foreach (array('NO_CHAIN','CHAIN','RELEASE','INVALID','0','1','2') as $mode) {
 }
 foreach (array('NO_CHAIN','CHAIN','RELEASE') as $mode) {
 	list($db,$tx)=cgPrepared($mode); $tx->begin(); $tx->beforeCompletion();
-	cgVerify($tx->completed('ROLLBACK',$db->rollback())['state']===MsmDatabaseState::IDLE,'ack rollback '.$mode);
+	$result = $tx->completed('ROLLBACK',$db->rollback());
+	cgVerify($result['state']===MsmDatabaseState::IDLE,'ack rollback '.$mode);
+	cgVerify(!array_key_exists('completed_transaction_isolation', $result), 'CoreGuarded ROLLBACK does not report completed event isolation '.$mode);
 	cgVerify($tx->nonterminalAcknowledged()===($mode==='NO_CHAIN'),'rollback STOP class '.$mode);
 }
 $db=new CgFixtureDB();$db->autocommit='0';$tx=new CgFixtureAdapter($db);
