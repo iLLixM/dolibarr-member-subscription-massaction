@@ -8,12 +8,40 @@ The interface is available in German, English and French. All three transaction 
 
 Visit [GitHub Releases](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases) for verified installation packages. Prefer the latest stable release for normal use; pre-releases are intended for testing and evaluation. You can also build an installation ZIP directly from source.
 
-## What it does
+## Main features
 
-- Select members and preview their contribution amounts, membership periods, and any overlaps before confirming. Approve each overlapping period individually. Dolibarr applies its normal membership end-date rules, including retaining a later end date when applicable, and records configured Agenda events.
-- Optionally create and validate a customer invoice. Reuse the linked third party, or allow the module to create and link one from member data when invoicing requires it and the operator has permission.
-- Generate invoice PDFs after confirmed booking. Send optional confirmation emails with or without an invoice. When both options are selected, the email requires a verified invoice PDF attachment.
-- See separate booking, invoice, PDF, email, and attachment outcomes for each member, with links to saved contributions and invoices.
+- Bulk processing of selected members directly from the Dolibarr Members list.
+- Automatic determination of individual subscription amounts and suggested subscription periods, with a read-only preview before confirmation.
+- Individual adjustment of subscription start and end dates, application of a common start date to all selected members, and recalculation of suggested end dates.
+- Optional alignment of subscription end dates with the configured calendar rules.
+- Detection of overlapping subscription periods, with individual approval of overlaps before booking. Unconfirmed overlaps are skipped.
+- Optional automatic creation and validation of customer invoices.
+- Reuse of existing linked third parties and optional creation and linking of missing third parties when required for invoicing and permitted by the operator's permissions.
+- Automatic generation and verification of invoice PDFs after confirmed booking.
+- Optional subscription confirmation emails, with or without invoicing. When both options are selected, the email requires a verified invoice PDF attachment.
+- Customisable subscription descriptions using dynamic placeholders: `{Member type}`, `{Start date}` and `{End date}`.
+- Detailed per-member processing results, including separate booking, invoice, PDF, email and attachment outcomes, with links to saved contributions and invoices subject to access permissions.
+- Administratively configurable maximum number of members per batch, taking into account the existing Dolibarr mass-action limit.
+
+## Integration with the existing Dolibarr configuration
+
+The module takes into account Dolibarr's existing membership management settings and relevant system variables.
+
+These include, for example:
+
+- Subscription amounts and durations according to the configured member types, including applicable fallback to previous subscription amounts.
+- Settings used to determine suggested subscription start dates, taking into account previous membership periods and member validation dates.
+- Options to align subscription periods with the end of the month or year. The configured calendar rule can be explicitly applied to the proposed periods in the preview.
+- The product or service configured for membership subscriptions.
+- Supported VAT settings for membership subscriptions.
+- Relevant third-party and invoice settings, including payment terms, payment methods, bank account settings, invoice numbering and PDF models.
+- Configured membership email templates, member-type-specific email content, sender settings and mail transport configuration.
+
+Dolibarr's normal membership end-date rules remain applicable, including retaining a later existing end date when appropriate. Configured membership-related Agenda events are also recorded.
+
+Invoice creation, PDF generation and email communication use standard Dolibarr functionality and the relevant system settings, subject to the module's supported configuration, permission and transaction requirements.
+
+The aim is to extend the existing membership management functionality with convenient bulk processing, rather than introducing a separate management process or modifying the Dolibarr Core.
 
 ## Compatibility
 

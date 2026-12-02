@@ -3,7 +3,7 @@
 MSMAction=Créer des cotisations en masse
 MSMBack=Retour à la liste des adhérents
 MSMCounts=%s sélectionnés · %s admissibles · %s non valides · %s avec avertissements · total indicatif des cotisations admissibles : %s
-MSMDescription=Aperçu, confirmation et enregistrement des cotisations des adhérents.
+MSMDescription=Enregistrement groupé avec factures et e-mails en option.
 MSMDetails=Détails et libellé
 MSMInvalidForm=Formulaire non valide ou périmé. Vérifiez l’aperçu actuel et soumettez-le à nouveau.
 MSMInvalidRun=Cette sélection est indisponible ou a expiré. Recommencez depuis la liste des adhérents.
@@ -16,7 +16,7 @@ MSMPreviewNotice=Aperçu uniquement. Vérifiez les détails des cotisations, les
 MSMProductUnavailable=Le produit ou service configuré pour les cotisations est indisponible ou inaccessible.
 MSMSelectionUnavailable=La sélection est non valide ou contient des adhérents indisponibles. Sélectionnez des adhérents accessibles dans la limite des actions de masse.
 MSMTitle=Cotisations en masse — aperçu
-ModuleMemberSubscriptionMassactionName=Cotisations des adhérents en masse
+ModuleMemberSubscriptionMassactionName=Cotisations en masse
 SubscriptionBulkAmountMissing=Impossible de déterminer un montant de cotisation valide (positif ou nul) à partir du type d’adhérent ou de la dernière cotisation.
 SubscriptionBulkApplyCalendar=Appliquer la date de fin calendaire configurée
 SubscriptionBulkApplyCommon=Appliquer la date de début à tous les adhérents

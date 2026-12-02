@@ -3,7 +3,7 @@
 MSMAction=Mitgliedsbeiträge gesammelt anlegen
 MSMBack=Zurück zur Mitgliederliste
 MSMCounts=%s ausgewählt · %s geeignet · %s fehlerhaft · %s mit Warnungen · unverbindliche Summe geeigneter Zeilen: %s
-MSMDescription=Vorschau, Bestätigung und Buchung von Mitgliedsbeiträgen.
+MSMDescription=Sammelbuchung mit optionalen Rechnungen und E-Mails.
 MSMDetails=Hinweise und Beschreibung
 MSMInvalidForm=Ungültiges oder veraltetes Formular. Prüfen Sie die aktuelle Vorschau und senden Sie erneut.
 MSMInvalidRun=Diese Auswahl ist nicht verfügbar oder abgelaufen. Beginnen Sie erneut in der Mitgliederliste.
@@ -16,7 +16,7 @@ MSMPreviewNotice=Nur Vorschau. Prüfen Sie Beitragsdaten, Rechnungseinstellungen
 MSMProductUnavailable=Das konfigurierte Beitragsprodukt oder die Dienstleistung fehlt oder ist nicht zugänglich.
 MSMSelectionUnavailable=Die Auswahl ist ungültig oder enthält nicht zugängliche Mitglieder. Wählen Sie zugängliche Mitglieder innerhalb der Grenze für Massenaktionen.
 MSMTitle=Mitgliedsbeiträge gesammelt — Vorschau
-ModuleMemberSubscriptionMassactionName=Mitgliedsbeiträge gesammelt anlegen
+ModuleMemberSubscriptionMassactionName=Mitgliedsbeiträge buchen
 SubscriptionBulkAmountMissing=Am Mitgliedstyp oder letzten Beitrag ist kein gültiger, nichtnegativer Betrag verfügbar.
 SubscriptionBulkApplyCalendar=Konfigurierte Kalenderregel anwenden
 SubscriptionBulkApplyCommon=Beginn auf alle Mitglieder anwenden

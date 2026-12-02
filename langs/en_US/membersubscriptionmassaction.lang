@@ -3,7 +3,7 @@
 MSMAction=Create member subscriptions (bulk)
 MSMBack=Back to the member list
 MSMCounts=%s selected · %s eligible · %s invalid · %s with warnings · non-binding eligible total: %s
-MSMDescription=Member subscription preview, confirmation and booking.
+MSMDescription=Bulk booking with optional invoices and emails.
 MSMDetails=Details and description
 MSMInvalidForm=Invalid or outdated form. Review the current preview and submit again.
 MSMInvalidRun=This selection is unavailable or expired. Start again from the member list.
@@ -16,7 +16,7 @@ MSMPreviewNotice=Preview only. Review contribution details, invoice settings and
 MSMProductUnavailable=The configured membership product or service is unavailable or inaccessible.
 MSMSelectionUnavailable=The selection is invalid or contains unavailable members. Select accessible members within the mass-action limit.
 MSMTitle=Bulk member subscriptions — preview
-ModuleMemberSubscriptionMassactionName=Member subscription massaction
+ModuleMemberSubscriptionMassactionName=Bulk member subscriptions
 SubscriptionBulkAmountMissing=No valid non-negative contribution amount is available from the membership type or latest subscription.
 SubscriptionBulkApplyCalendar=Apply configured calendar end date
 SubscriptionBulkApplyCommon=Apply start date to all members
