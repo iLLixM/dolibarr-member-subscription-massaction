@@ -87,6 +87,9 @@ class BuildReleaseTest(unittest.TestCase):
         return self.commit()
 
     def test_head_default_and_repeatable_package(self):
+        committed_composer = subprocess.check_output(
+            ["git", "show", f"{self.source}:composer.json"], cwd=self.repo
+        )
         readme = (self.repo / "README.md").read_bytes()
         (self.repo / "README.md").write_text("Uncommitted README")
         report, package = self.build()
@@ -97,6 +100,10 @@ class BuildReleaseTest(unittest.TestCase):
             self.assertEqual(report["files"], 34)
             self.assertEqual(len(archive.namelist()), 34)
             self.assertEqual(archive.read(f"{MODULE}/README.md"), readme)
+            packaged_composer = archive.read(f"{MODULE}/composer.json")
+            self.assertEqual(packaged_composer, committed_composer)
+            self.assertNotIn("scripts", json.loads(packaged_composer))
+            self.assertFalse(any(name.startswith(f"{MODULE}/test/") for name in archive.namelist()))
             self.assertIsNone(archive.testzip())
             for locale in ("de_DE", "en_US", "fr_FR"):
                 path = f"langs/{locale}/membersubscriptionmassaction.lang"

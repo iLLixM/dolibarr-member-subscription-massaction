@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Maintenance
+
+- Removed development test aliases from the installed package's Composer metadata. Source checkouts can run the test suites directly.
+
 ## 0.1.1
 
 Stable update to 0.1.0.

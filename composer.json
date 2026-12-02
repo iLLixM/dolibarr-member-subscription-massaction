@@ -6,9 +6,5 @@
   "require": {
     "php": ">=7.4"
   },
-  "scripts": {
-    "test": "php test/unit/run.php",
-    "test:preview": "php test/unit/preview.php"
-  },
   "version": "0.1.2-dev"
 }
