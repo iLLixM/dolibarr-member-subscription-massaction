@@ -208,6 +208,7 @@ function msmEvaluatePreview($db, $user, array $state, MsmDatabaseContext $contex
 	msmRequireBatchSize($state['ids']);
 	require_once DOL_DOCUMENT_ROOT.'/adherents/class/adherent.class.php';
 	require_once __DIR__.'/../class/preview.class.php';
+	$state['invoice_display'] = array();
 	foreach ($state['ids'] as $id) {
 		if ($context !== null) { $context->requireCurrent(); }
 		$member = new Adherent($db);
@@ -216,10 +217,12 @@ function msmEvaluatePreview($db, $user, array $state, MsmDatabaseContext $contex
 		$input = $state['input'][$id] ?? array('start' => null, 'end' => null, 'manualend' => false);
 		$options = $state['options'];
 		if (!$input['manualend']) { $input['end'] = null; }
-		$row = $service->previewSubscriptionWithOptions($user, $input['start'], $options['invoice'], $options['sendmail'], $input['end'], $options['autocreate'], $options['description']);
+		$display = array();
+		$row = $service->previewSubscriptionWithOptions($user, $input['start'], $options['invoice'], $options['sendmail'], $input['end'], $options['autocreate'], $options['description'], $display, $context);
 		if ($context !== null) { $context->requireCurrent(); }
 		$row['manualend'] = $input['manualend'];
 		$state['rows'][$id] = $row;
+		if ($display) { $state['invoice_display'][$id] = $display; }
 	}
 	return $state;
 }

@@ -163,6 +163,14 @@ real test references and explicit coverage gaps. No parallel requirement list is
 - `OPT-HTTP-*` refers to the targeted, real no-JavaScript HTTP test in
   `test/integration/options-http.py` and its anonymized evidence file.
 
+**Issue #87 (LOC-01/02/04).** The invoice-profile and booking runners exercise
+native Core payment terms and multilingual product data with synthetic read
+fixtures, and the production Preview and Confirmation renderers with DE/EN/FR
+catalogs and native overlap-date conversion. The fixtures cover optional
+display reads, legacy fallback, unchanged canonical plan and fingerprint,
+and preserved overlap consent. Real DE/EN/FR UI smoke remains a separate
+pre-merge qualification. LOC-03 remains deferred.
+
 A PASS applies only to the named, implemented portion. Invoice profile, transaction,
 PDF, post-commit and UI runners use synthetic adapters/files; they are not real invoice,
 filesystem, SMTP, browser or Multicompany integration. A fingerprint is not an atomic

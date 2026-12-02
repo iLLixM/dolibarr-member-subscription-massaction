@@ -465,6 +465,60 @@ try {
   verify($langs->transnoentities('Label') === $label && $langs->transnoentities('Invoice') === $invoiceLabel
    && $langs->transnoentities('ThirdParty') === $thirdPartyLabel
    && $langs->transnoentities('Subscription') === $subscriptionLabel, 'native Core labels '.$locale);
+  // Issue #87: render native Core labels in both production views with the same snapshot.
+  $localizedUi = $ui;
+  $localizedUi['phase'] = 'confirm';
+  $localizedUi['rows'][1]['overlaps'] = array(array('id' => 141, 'start' => '2026-03-29 01:45:00', 'end' => '2026-10-25 23:30:00'));
+  $localizedUi['invoice_display'][1]['product'] = array('id' => 7, 'ref' => 'P-<7>', 'locale' => $locale, 'label' => '<Localized & service>');
+  foreach (array('RECEP', '30D', 'PT_5050', 'DEP30PCTDEL', 'LOC_CUSTOM') as $code) {
+   $raw = $code === 'LOC_CUSTOM' ? '<Custom & label>' : 'Dictionary label';
+   $localizedUi['rows'][1]['invoice']['term_label'] = $code.' - '.$raw;
+   $localizedUi['invoice_display'][1]['term'] = array('id' => 3, 'code' => $code, 'label' => $raw, 'deposit' => '27.5');
+   $key = 'PaymentCondition'.$code;
+   $literal = $code === 'LOC_CUSTOM' ? $raw : str_replace(array('__DEPOSIT_PERCENT__', '%%'), array('27.5', '%'), $langs->tab_translate[$key]);
+   foreach (array(msmRenderPreview($localizedUi, str_repeat('a',32)), msmRenderBooking($localizedUi, str_repeat('a',32))) as $html) {
+    verify(strpos($html, dol_escape_htmltag($code.' - '.$literal.' (#3)')) !== false
+     && strpos($html, 'P-&lt;7&gt; - &lt;Localized &amp; service&gt; (#7)') !== false
+     && strpos($html, '__DEPOSIT_PERCENT__') === false && strpos($html, $key) === false
+     && strpos($html, '<Localized & service>') === false, 'LOC-01/02 native term and escaped product in production view '.$locale.' '.$code);
+   }
+  }
+  $staleUi = $localizedUi;
+  $staleUi['invoice_display'][1]['product']['locale'] = 'other';
+  $staleUi['invoice_display'][1]['term']['code'] = 'RECEP';
+  $stale = msmRenderBooking($staleUi, str_repeat('a',32));
+  verify(strpos($stale, 'P-&lt;7&gt; (#7)') !== false && strpos($stale, 'LOC_CUSTOM - &lt;Custom &amp; label&gt; (#3)') !== false,
+   'LOC stale locale and mismatched term metadata safely use permitted fallbacks');
+  $localizedUi['rows'][1]['invoice']['product'] = 0;
+  verify(strpos(msmRenderPreview($localizedUi, str_repeat('a',32)), msmText('MSMInvoiceProductNone')) !== false,
+   'LOC-02 no product ignores stale selection metadata');
+
+  require_once DOL_DOCUMENT_ROOT.'/core/db/mysqli.class.php';
+  $nativeDates = (new ReflectionClass(DoliDBMysqli::class))->newInstanceWithoutConstructor();
+  $oldZone = date_default_timezone_get(); $oldInputZone = $conf->tzuserinputkey;
+  $oldDisplayZone = $conf->tzuserdisplaykey; $oldSession = $_SESSION;
+  try {
+   foreach (array(array('UTC', 'gmt'), array('Europe/Berlin', 'tzserver'), array('Europe/Berlin', 'tzuserrel')) as [$serverZone, $displayZone]) {
+    date_default_timezone_set($serverZone); $conf->tzuserinputkey = $conf->tzuserdisplaykey = $displayZone;
+    $_SESSION['dol_tz_string'] = 'America/New_York';
+    [$overlap] = $localizedUi['rows'][1]['overlaps'];
+    $startDay = dol_print_date($nativeDates->jdate($overlap['start']), 'day');
+    $endDay = dol_print_date($nativeDates->jdate($overlap['end']), 'day');
+    $confirmation = msmRenderBooking($localizedUi, str_repeat('a',32));
+    verify(strpos($confirmation, '#141 '.dol_escape_htmltag($startDay.' – '.$endDay)) !== false
+     && strpos($confirmation, 'title="'.dol_escape_htmltag($overlap['start'].' – '.$overlap['end']).'"') !== false
+     && strpos($confirmation, 'name="overlap[1]" value="1"') !== false && strpos($confirmation, 'value="book"') !== false,
+     'LOC-04 actual Core date conversion, retained timestamps and unchanged consent '.$locale.' '.$serverZone.' '.$displayZone);
+   }
+  } finally {
+   date_default_timezone_set($oldZone); $conf->tzuserinputkey = $oldInputZone; $conf->tzuserdisplaykey = $oldDisplayZone; $_SESSION = $oldSession;
+  }
+  $localizedUi['rows'][1]['overlaps'][0]['start'] = null;
+  $localizedUi['rows'][1]['overlaps'][0]['end'] = '0000-00-00 00:00:00';
+  $confirmation = msmRenderBooking($localizedUi, str_repeat('a',32));
+  verify(strpos($confirmation, '#141 '.dol_escape_htmltag(' – ').'</div>') !== false && strpos($confirmation, '0000-00-00') === false
+   && msmExistingOverlapDay('2026-02-30 12:00:00') === '' && msmExistingOverlapDay('2026-03-29 25:00:00') === '',
+   'LOC-04 missing and invalid endpoints produce no date '.$locale);
   $invoiceResult = $ui;
   $invoiceResult['results'][1]['invoice'] = array('id' => 42, 'ref' => 'INV-<42>', 'customer_created' => false);
   $invoiceText = $invoiceLabel.' INV-&lt;42&gt; (#42)';
