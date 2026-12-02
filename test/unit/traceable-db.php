@@ -624,4 +624,9 @@ foreach (array('before-pdf', 'after-pdf') as $fault) {
 		'truthful persisted document outcomes and untouched follower '.$fault);
 }
 
+$output = array();
+exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg(__DIR__.'/../fixtures/traceable-display.php'), $output, $exit);
+check($exit === 0 && strpos(implode("\n", $output), 'F91-01 auxiliary reads and Preview PASS') !== false,
+	'F91-01 actual wire and Preview integration '.implode("\n", $output));
+
 echo $checks." TraceableDB assertions passed with actual Core/mysqli and scripted Unix-socket peer.\n";

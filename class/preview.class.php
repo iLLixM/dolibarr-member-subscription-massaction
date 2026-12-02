@@ -196,9 +196,11 @@ class MsmPreviewService
 	 * @param int|null $end Confirmed end, null for a duration-based suggestion
 	 * @param bool $autocreate Explicit third-party creation option
 	 * @param string|null $descriptiontemplate Plain text template, null for the legacy label
+	 * @param array|null $invoiceDisplay Opt-in output for UI-only invoice details
+	 * @param MsmDatabaseContext|null $context Bound driver context for auxiliary UI reads
 	 * @return array<string,mixed> Display values, errors, warnings and server-side snapshot
 	 */
-	public function previewSubscriptionWithOptions($user, $date, $invoice, $sendmail, $end = null, $autocreate = false, $descriptiontemplate = null)
+	public function previewSubscriptionWithOptions($user, $date, $invoice, $sendmail, $end = null, $autocreate = false, $descriptiontemplate = null, ?array &$invoiceDisplay = null, ?MsmDatabaseContext $context = null)
 	{
 		require_once __DIR__.'/../lib/preview.lib.php';
 		global $langs;
@@ -280,8 +282,9 @@ class MsmPreviewService
 		}
 		if ($invoice && !$row['errors']) {
 			try {
-				$row['invoice'] = $this->invoiceProfile()->resolve($this->member, $user, $row['autocreate'], $sendmail);
+				$row['invoice'] = $this->invoiceProfile()->resolve($this->member, $user, $row['autocreate'], $sendmail, $invoiceDisplay, $context);
 			} catch (Throwable $e) {
+				if ($context !== null && $e instanceof MsmDatabaseContextChanged) { throw $e; }
 				$key = $e->getMessage();
 				$row['errors'][] = in_array($key, array(
 					'NotEnoughPermissions', 'MSMProductUnavailable', 'SubscriptionBulkThirdPartyMissing',

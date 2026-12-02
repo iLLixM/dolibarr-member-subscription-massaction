@@ -30,17 +30,36 @@ function msmPageTitleKey($phase)
 }
 
 /** Render only the server-confirmed invoice profile stored with the preview row. */
-function msmInvoicePlanDetails(array $row)
+function msmInvoicePlanDetails(array $row, array $display = array())
 {
 	global $conf, $langs;
 	$plan = $row['invoice'];
 	$product = $langs->transnoentities('MSMInvoiceProductNone');
 	if (!empty($plan['product'])) {
 		$snapshot = $plan['product_snapshot'] ?? array();
-		$product = trim((string) ($snapshot['ref'] ?? '').((string) ($snapshot['label'] ?? '') !== '' ? ' - '.$snapshot['label'] : ''));
+		$ref = (string) ($snapshot['ref'] ?? '');
+		$label = (string) ($snapshot['label'] ?? '');
+		if (isset($display['product'])) {
+			$localized = $display['product'];
+			$label = ($localized['id'] ?? null) === (int) $plan['product'] && ($localized['ref'] ?? null) === $ref
+				&& ($localized['locale'] ?? null) === $langs->getDefaultLang() ? (string) ($localized['label'] ?? '') : '';
+		}
+		$product = trim($ref.($label !== '' ? ' - '.$label : ''));
 		$product = ($product !== '' ? $product.' ' : '').'(#'.((int) $plan['product']).')';
 	}
 	$term = (string) ($plan['term_label'] ?? '');
+	$localized = $display['term'] ?? array();
+	$code = (string) ($localized['code'] ?? '');
+	$rawLabel = (string) ($localized['label'] ?? '');
+	if (($localized['id'] ?? null) === (int) $plan['term'] && trim($code.($rawLabel !== '' ? ' - '.$rawLabel : '')) === $term) {
+		$label = MsmInvoiceProfile::paymentTermDisplayLabel($code, $rawLabel);
+		if (strpos($label, '__DEPOSIT_PERCENT__') !== false) {
+			$label = isset($localized['deposit']) ? str_replace('__DEPOSIT_PERCENT__', $localized['deposit'], $label) : '';
+		}
+		$term = trim($code.($label !== '' ? ' - '.$label : ''));
+	}
+	// Legacy snapshots can still be displayed without any auxiliary read.
+	if (strpos($term, '__DEPOSIT_PERCENT__') !== false) { $term = ''; }
 	$term = ($term !== '' ? $term.' ' : '').'(#'.((int) $plan['term']).')';
 	return msmText('MSMInvoicePlanDetails', price($row['amount']).' '.$conf->currency,
 		dol_print_date(msmReadDate($plan['date']), 'day'), price($plan['vat']).'%', $product, $term);
@@ -115,7 +134,7 @@ function msmRenderPreview(array $state, $key)
 		foreach ($row['notices'] as $notice) { $html .= '<div>'.msmText($notice).'</div>'; }
 		if (!empty($row['invoice'])) {
 			if (!empty($state['options']['invoice']) && msmCustomerClassificationMayChange($row)) { $html .= '<div class="warning">'.msmText('MSMCustomerClassificationMayChange').'</div>'; }
-			$html .= '<div>'.msmInvoicePlanDetails($row).'</div>';
+			$html .= '<div>'.msmInvoicePlanDetails($row, $state['invoice_display'][$id] ?? array()).'</div>';
 		}
 		if ($row['quantity'] == 1 && $row['unit'] === 'd' && $row['end'] > 0) { $html .= '<div>'.msmText('MSMOneDay', dol_print_date($row['end'], 'day')).'</div>'; }
 		$html .= '<div>'.dol_escape_htmltag($row['description']).'</div></td></tr>';

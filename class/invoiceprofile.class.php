@@ -37,14 +37,92 @@ class MsmInvoiceProfile
 		$term = new PaymentTerm($this->db);
 		return (int) $term->getDefaultId();
 	}
-	protected function paymentTermLabel($id)
+	protected function paymentTermLabel($id, ?array &$display = null)
 	{
 		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/paymentterm.class.php';
 		$term = new PaymentTerm($this->db);
 		if ($term->fetch($id) <= 0 || (int) $term->id !== (int) $id) { throw new RuntimeException('MSMInvoicePaymentTermUnsupported'); }
 		$label = trim((string) $term->code.((string) $term->libelle !== '' ? ' - '.$term->libelle : ''));
 		if ($label === '') { throw new RuntimeException('MSMInvoicePaymentTermUnsupported'); }
+		if ($display !== null) {
+			$display = array('id' => (int) $term->id, 'code' => (string) $term->code, 'label' => (string) $term->libelle);
+		}
 		return $label;
+	}
+	public static function paymentTermDisplayLabel($code, $dictionaryLabel)
+	{
+		global $langs;
+		if ($code === '') { return $dictionaryLabel; }
+		$key = 'PaymentCondition'.$code;
+		$translated = $langs->transnoentities($key);
+		return $translated !== $key && trim($translated) !== '' ? $translated : $dictionaryLabel;
+	}
+
+	private function fetchDisplayRow($sql, ?MsmDatabaseContext $context)
+	{
+		if ($context !== null) { $context->requireCurrent(); }
+		$result = $this->db->query($sql);
+		try {
+			if ($context !== null) { $context->requireCurrent(); }
+			return $result ? $this->db->fetch_object($result) : null;
+		} finally {
+			if ($result) { $this->db->free($result); }
+		}
+	}
+
+	/** An auxiliary UI read uses only an already admitted driver and object identity. */
+	private function displayRow($columns, $table, $where, ?MsmDatabaseContext $context)
+	{
+		$schemaColumn = $context !== null ? $context->databaseColumn() : '';
+		$row = null;
+		try {
+			$row = $this->fetchDisplayRow('SELECT '.$columns.$schemaColumn
+				.' FROM '.$this->db->prefix().$table.' WHERE '.$where, $context);
+		} finally {
+			if ($context !== null) {
+				$context->requireCurrent();
+				$evidence = $row;
+				try {
+					if (!$row && $schemaColumn !== '') {
+						$evidence = $this->fetchDisplayRow('SELECT DATABASE() AS msm_schema', $context);
+					}
+				} finally {
+					$context->requireDatabase($evidence);
+				}
+			}
+		}
+		return $row;
+	}
+
+	private function paymentTermDeposit(array $term, ?MsmDatabaseContext $context)
+	{
+		$row = $this->displayRow('code, deposit_percent', 'c_payment_term',
+			'rowid = '.$term['id']." AND code = '".$this->db->escape($term['code'])."'", $context);
+		$value = is_string($row->deposit_percent ?? null) ? trim($row->deposit_percent) : '';
+		// Compare the stored decimal exactly, including values close to 100.
+		return ($row->code ?? null) === $term['code']
+			&& preg_match('/\A0*(?:[0-9]{1,2}(?:\.[0-9]+)?|100(?:\.0+)?)\z/', $value) ? $value : null;
+	}
+
+	private function productDisplay($product, $customer, $locale, ?MsmDatabaseContext $context)
+	{
+		$label = (string) $product->label;
+		if (getDolGlobalInt('MAIN_MULTILANGS')) {
+			$selected = getDolGlobalInt('PRODUIT_TEXTS_IN_THIRDPARTY_LANGUAGE') && !empty($customer->default_lang)
+				? $customer->default_lang : $locale;
+			$translations = (array) $product->multilangs;
+			$translated = (string) ($translations[$selected]['label'] ?? '');
+			if (trim($translated) !== '') {
+				$label = $translated;
+			} elseif (array_key_exists($locale, $translations)) {
+				// Core replaced label for the UI locale. Read only the original label
+				// of the already authorized, sellable product in its admitted entity.
+				$row = $this->displayRow('ref, label', 'product', 'rowid = '.((int) $product->id)
+					.' AND entity = '.((int) $product->entity)." AND ref = '".$this->db->escape($product->ref)."' AND tosell = 1", $context);
+				$label = ($row->ref ?? null) === $product->ref ? (string) $row->label : '';
+			}
+		}
+		return array('id' => (int) $product->id, 'ref' => (string) $product->ref, 'locale' => $locale, 'label' => $label);
 	}
 	protected function vat($product)
 	{
@@ -138,9 +216,9 @@ class MsmInvoiceProfile
 		return $value === null || $value === '' || $value === 0 || $value === 0.0
 			|| (is_string($value) && preg_match('/\A-?0(?:\.0{1,4})?\z/', $value) === 1);
 	}
-	public function resolve($member, $user, $autocreate, $sendmail)
+	public function resolve($member, $user, $autocreate, $sendmail, ?array &$display = null, ?MsmDatabaseContext $context = null)
 	{
-		global $conf, $mysoc;
+		global $conf, $langs, $mysoc;
 		if (!MsmPreviewService::canCreateSubscriptionWithOptions($user, true, $sendmail)) { throw new RuntimeException('NotEnoughPermissions'); }
 		MsmCoreCompatibility::invoice();
 		$vatSetting = getDolGlobalString('ADHERENT_VAT_FOR_SUBSCRIPTIONS');
@@ -173,7 +251,8 @@ class MsmInvoiceProfile
 		if (!is_numeric($vat) || !is_finite((float) $vat) || $vat < 0) { throw new RuntimeException('MSMInvoiceEffectiveVatUnsupported'); }
 		$term = !empty($customer->cond_reglement_id) ? (int) $customer->cond_reglement_id : $this->paymentTerm();
 		if ($term <= 0) { throw new RuntimeException('MSMInvoicePaymentTermUnsupported'); }
-		$termLabel = $this->paymentTermLabel($term);
+		$termDisplay = $display === null ? null : array();
+		$termLabel = $this->paymentTermLabel($term, $termDisplay);
 		$number = $this->numberModel();
 		$pdf = getDolGlobalString('FACTURE_ADDON_PDF_0');
 		if ($pdf === '') { $pdf = getDolGlobalString('FACTURE_ADDON_PDF'); }
@@ -186,7 +265,7 @@ class MsmInvoiceProfile
 		// not that mutable raw alias. Keep all other confirmation settings intact.
 		// Read-only snapshot: never write to $conf->global here.
 		$settings['FACTURE_ADDON'] = $number;
-		return array('entity' => (int) $conf->entity, 'currency' => $conf->currency,
+		$plan = array('entity' => (int) $conf->entity, 'currency' => $conf->currency,
 			'date' => dol_print_date(dol_now(), '%Y-%m-%d'), 'product' => $productid, 'vat' => (float) $vat,
 			'quantity' => 1, 'type' => $product ? (int) $product->type : 1, 'price_base' => 'TTC', 'term' => $term, 'term_label' => $termLabel,
 			'payment_mode' => (int) ($customer->mode_reglement_id ?? 0), 'bank' => (int) ($customer->fk_account ?? getDolGlobalInt('FACTURE_RIB_NUMBER')),
@@ -195,5 +274,17 @@ class MsmInvoiceProfile
 			'product_snapshot' => self::fields($product, array('id', 'entity', 'status', 'type', 'ref', 'label', 'packaging', 'tva_tx', 'localtax1_tx', 'localtax2_tx', 'fk_unit')),
 			'company_snapshot' => self::fields($mysoc, array('country_id', 'tva_assuj', 'tva_intra', 'localtax1_assuj', 'localtax2_assuj', 'default_lang')),
 			'settings' => $settings);
+		if ($display !== null) {
+			$display = array();
+			if ($termDisplay) {
+				$label = self::paymentTermDisplayLabel($termDisplay['code'], $termDisplay['label']);
+				if (strpos($label, '__DEPOSIT_PERCENT__') !== false) {
+					$termDisplay['deposit'] = $this->paymentTermDeposit($termDisplay, $context);
+				}
+				$display['term'] = $termDisplay;
+			}
+			if ($product) { $display['product'] = $this->productDisplay($product, $customer, $langs->getDefaultLang(), $context); }
+		}
+		return $plan;
 	}
 }

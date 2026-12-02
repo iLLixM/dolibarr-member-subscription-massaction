@@ -9,22 +9,43 @@ $before = $passed;
 require_once DOL_DOCUMENT_ROOT.'/core/db/mysqli.class.php';
 $termDb = new class extends DoliDBMysqli {
 	public $result;
+	public $deposit;
+	public $baseLabel;
+	public $translations = array();
+	public $displayReads = array();
 	public $queries = array();
 	public function __construct() {}
 	public function query($query, $usesavepoint = 0, $type = 'auto', $result_mode = 0)
 	{
+		if (preg_match("/^SELECT code, deposit_percent FROM test_c_payment_term WHERE rowid = 7 AND code = '(DEP30PCTDEL|CUSTOM_DEP)'$/D", $query, $parts)) {
+			$this->displayReads[] = 'deposit';
+			return $this->deposit === false ? false : (object) array('rows' => $this->deposit === null ? array()
+				: array((object) array('code' => $parts[1], 'deposit_percent' => $this->deposit)));
+		}
+		if ($query === "SELECT ref, label FROM test_product WHERE rowid = 5 AND entity = 1 AND ref = 'P-5' AND tosell = 1") {
+			$this->displayReads[] = 'base label';
+			return (object) array('rows' => $this->baseLabel === null ? array()
+				: array((object) array('ref' => 'P-5', 'label' => $this->baseLabel)));
+		}
+		if ($query === 'SELECT lang, label, description, note as other FROM test_product_lang WHERE fk_product = 5') {
+			return (object) array('rows' => $this->translations);
+		}
 		verify(strpos($query, ' FROM test_c_payment_term as t WHERE t.rowid = 7') !== false,
 			'F60-04 Core fetch queries the requested term');
 		$this->queries[] = $query;
-		return $this->result;
+		return is_object($this->result) ? clone $this->result : $this->result;
 	}
+	public function escape($value) { return addslashes($value); }
 	public function num_rows($resultset) { return count($resultset->rows); }
 	public function fetch_object($resultset) { return array_shift($resultset->rows); }
 	public function free($resultset = null) {}
 	public function lasterror() { return 'Synthetic payment-term read failure'; }
 };
 $termProfile = new class($termDb) extends MsmInvoiceProfile {
+	public $item;
 	public function label() { return $this->paymentTermLabel(7); }
+	protected function paymentTerm() { return 7; }
+	protected function product($id, $user) { return $this->item; }
 };
 foreach (array(
 	'query failure' => array(false, null),
@@ -56,7 +77,7 @@ class InvoiceProfileFixture extends MsmInvoiceProfile
 	public $vatProduct;
 	public $extraModelDir = null;
 	protected function paymentTerm() { return $this->term; }
-	protected function paymentTermLabel($id) { return 'Synthetic term'; }
+	protected function paymentTermLabel($id, ?array &$display = null) { return 'Synthetic term'; }
 	protected function vat($product)
 	{
 		$this->vatProduct = $product;
@@ -436,6 +457,127 @@ try {
 } finally {
 	$langs->tab_translate = $originalTranslations;
 }
+
+// Issue #87: native Core term lookup followed only on demand by the scoped UI read.
+$conf->global->ADHERENT_VAT_FOR_SUBSCRIPTIONS = '0';
+$preview->profile = $termProfile;
+$uiLangs = $langs;
+$langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang('en_US');
+$langs->load('bills');
+$langs->tab_translate['MSMInvoicePlanDetails'] = '%s | %s | %s | %s | %s';
+$setTerm = static function ($code, $label) use ($termDb) {
+	$termDb->result = (object) array('rows' => array((object) array(
+		'rowid' => 7, 'entity' => 1, 'code' => $code, 'libelle' => $label, 'sortorder' => 1, 'active' => 1,
+		'libelle_facture' => '', 'type_cdr' => 0, 'nbjour' => 0, 'decalage' => 0)));
+};
+$setTerm('DEP30PCTDEL', 'Dictionary display');
+$termDb->deposit = '23.75';
+$display = array();
+$canonical = $preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Confirmed fee', $display);
+verify(!$canonical['errors'] && $display === array('term' => array(
+	'id' => 7, 'code' => 'DEP30PCTDEL', 'label' => 'Dictionary display', 'deposit' => '23.75')),
+	'LOC-01 exact-ID term and configured deposit projection');
+verify($termDb->displayReads === array('deposit'), 'LOC-01 one auxiliary read for dynamic term');
+$termDb->deposit = '41';
+$display = array();
+$updated = $preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Confirmed fee', $display);
+verify($canonical === $updated && $display['term']['deposit'] === '41', 'LOC display-only change preserves full preview row, invoice plan and fingerprint');
+$termDb->displayReads = array();
+$revalidated = $preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Confirmed fee');
+verify($revalidated === $canonical && $termDb->displayReads === array(), 'LOC booking revalidation call shape performs no auxiliary read');
+foreach (array(null, false, 'auto', '101', '100.0000000000000000001', '1e1', '-1', '') as $invalid) {
+	$termDb->deposit = $invalid;
+	$preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Confirmed fee', $display);
+	verify($display['term']['deposit'] === null && strpos(msmInvoicePlanDetails($canonical, $display), 'DEP30PCTDEL (#7)') !== false,
+		'LOC-01 missing/invalid deposit shows only term code and ID');
+}
+foreach (array(
+	array('__DEPOSIT_PERCENT__% deposit', '27.5', 'CUSTOM_DEP - 27.5% deposit', true),
+	array('__DEPOSIT_PERCENT__% deposit', '0', 'CUSTOM_DEP - 0% deposit', true),
+	array('__DEPOSIT_PERCENT__% deposit', '100', 'CUSTOM_DEP - 100% deposit', true),
+	array('__DEPOSIT_PERCENT__% deposit', null, 'CUSTOM_DEP', true),
+	array('__DEPOSIT_PERCENT__% deposit', '100.0000000000000000001', 'CUSTOM_DEP', true),
+	array('30% deposit & <custom>', '27.5', 'CUSTOM_DEP - 30% deposit & <custom>', false)
+) as [$label, $percentage, $expected, $read]) {
+	$setTerm('CUSTOM_DEP', $label);
+	$termDb->deposit = $percentage; $termDb->displayReads = array();
+	$display = array();
+	$row = $preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Confirmed fee', $display);
+	$html = msmInvoicePlanDetails($row, $display);
+	verify($row['invoice']['term_label'] === 'CUSTOM_DEP - '.$label
+		&& $termDb->displayReads === ($read ? array('deposit') : array())
+		&& strpos($html, dol_escape_htmltag($expected.' (#7)')) !== false
+		&& strpos($html, '__DEPOSIT_PERCENT__') === false && strpos($html, '<custom>') === false,
+		'F91-02 custom effective label, exact deposit and escaped fallback');
+	$langs->tab_translate['PaymentConditionCUSTOM_DEP'] = '   ';
+	verify(msmInvoicePlanDetails($row, $display) === $html, 'F91-02 empty native translation uses dictionary label');
+	unset($langs->tab_translate['PaymentConditionCUSTOM_DEP']);
+}
+$setTerm('30D', 'Changed dictionary value');
+$changed = $preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Confirmed fee');
+verify($changed['fingerprint'] !== $canonical['fingerprint'], 'LOC real payment term data remains confirmation-bound');
+$setTerm('DEP30PCTDEL', 'Dictionary display');
+$changed = $preview->previewSubscriptionWithOptions($user, $start, true, false, null, true, 'Changed confirmed fee');
+verify($changed['fingerprint'] !== $canonical['fingerprint'], 'LOC real description remains confirmation-bound');
+$termDb->displayReads = array();
+$display = array();
+$withoutInvoice = $preview->previewSubscriptionWithOptions($user, $start, false, false, null, false, 'Confirmed fee', $display);
+verify(!$withoutInvoice['errors'] && $display === array() && $termDb->displayReads === array(), 'LOC contribution-only skips new reads and projection');
+
+// Use Core's actual multilang reader to distinguish the effective UI label from the base.
+require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
+$termDb->translations = array(
+	(object) array('lang' => 'en_US', 'label' => 'UI <service>', 'description' => 'UI description', 'other' => ''),
+	(object) array('lang' => 'fr_FR', 'label' => 'Service client', 'description' => 'French description', 'other' => ''),
+	(object) array('lang' => 'de_DE', 'label' => '', 'description' => '', 'other' => ''),
+);
+$termDb->baseLabel = 'Base label';
+$item = new Product($termDb);
+$item->id = 5; $item->entity = 1; $item->ref = 'P-5'; $item->status = 1;
+$item->label = $termDb->baseLabel; $item->description = 'Base description';
+$item->type = 1; $item->packaging = 0; $item->localtax1_tx = 0; $item->localtax2_tx = 0;
+$termProfile->item = $item;
+$conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS = '5';
+$setTerm('RECEP', 'Dictionary display');
+$member->thirdparty->default_lang = 'fr_FR';
+$display = array();
+$termProfile->resolve($member, $user, false, false, $display);
+verify($display['product']['label'] === 'Base label' && $termDb->displayReads === array(),
+	'LOC-02 disabled multilingual mode uses original label without reads');
+$conf->global->MAIN_MULTILANGS = 1;
+verify($item->getMultiLangs() === 1 && $item->label === 'UI <service>' && $item->description === 'UI description',
+	'LOC-02 actual Core multilang mutates effective UI label and description');
+foreach (array(
+	array(false, 'fr_FR', false, 'UI <service>', array()),
+	array(true, 'fr_FR', false, 'Service client', array()),
+	array(true, '', false, 'UI <service>', array()),
+	array(true, 'fr_FR', true, 'UI <service>', array()),
+	array(true, 'de_DE', false, 'Base label', array('base label')),
+	array(true, 'es_ES', false, 'Base label', array('base label')),
+) as [$preferCustomer, $language, $planned, $expected, $reads]) {
+	$target = $planned ? (object) array('entity' => 1, 'socid' => 0, 'thirdparty' => null) : $member;
+	$member->thirdparty->default_lang = $language;
+	$conf->global->PRODUIT_TEXTS_IN_THIRDPARTY_LANGUAGE = (int) $preferCustomer;
+	$termDb->displayReads = array();
+	$display = array();
+	$canonical = $termProfile->resolve($target, $user, $planned, false);
+	$localized = $termProfile->resolve($target, $user, $planned, false, $display);
+	verify($display['product'] === array('id' => 5, 'ref' => 'P-5', 'locale' => 'en_US', 'label' => $expected)
+		&& $termDb->displayReads === $reads, 'LOC-02 exact locale or base fallback '.$language.' '.(int) $planned);
+	verify($canonical === $localized && $item->label === 'UI <service>' && $item->description === 'UI description',
+		'LOC-02 canonical business snapshot and Core product remain identical');
+}
+$termDb->baseLabel = null;
+$termProfile->resolve($member, $user, false, false, $display);
+verify($display['product']['label'] === '', 'LOC-02 unavailable base uses reference and ID only');
+unset($item->multilangs['en_US']);
+$item->label = 'Original label still present';
+$termDb->displayReads = array();
+$termProfile->resolve($member, $user, false, false, $display);
+verify($display['product']['label'] === 'Original label still present' && $termDb->displayReads === array(),
+	'LOC-02 absent UI translation leaves the base label available without another query');
+$langs = $uiLangs;
+unset($conf->global->MAIN_MULTILANGS, $conf->global->PRODUIT_TEXTS_IN_THIRDPARTY_LANGUAGE, $conf->global->ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS);
 
 // Exercise the actual internal Core price hook independently of the profile policy.
 require_once DOL_DOCUMENT_ROOT.'/core/lib/price.lib.php';

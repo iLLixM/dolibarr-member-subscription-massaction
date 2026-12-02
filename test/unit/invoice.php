@@ -154,7 +154,7 @@ $user->denied = array();
 class TaxPreflightProfile extends MsmInvoiceProfile
 {
 	protected function paymentTerm() { return 1; }
-	protected function paymentTermLabel($id) { return 'Synthetic term'; }
+	protected function paymentTermLabel($id, ?array &$display = null) { return 'Synthetic term'; }
 }
 class TaxPreflightPreview extends PreviewFixtureService
 {
@@ -590,7 +590,7 @@ $conf->global=$invoiceAgendaGlobals;$conf->modules=$invoiceAgendaModules;
 class F3812InvoiceProfile extends MsmInvoiceProfile
 {
 	protected function paymentTerm() { return 1; }
-	protected function paymentTermLabel($id) { return 'Synthetic term'; }
+	protected function paymentTermLabel($id, ?array &$display = null) { return 'Synthetic term'; }
 	protected function vat($product) { return 0; }
 }
 class F3812PreviewMember extends PreviewMember
@@ -793,10 +793,20 @@ class F30ProductDatabase extends F3812Database
 	public $productAccess = array();
 	public $productLookupFails = false;
 	public $productQueries = array();
+	public $displayReads = 0;
 
 	public function query($sql)
 	{
 		if (preg_match('/\btest_product\b/', $sql)) { $this->productQueries[] = $sql; }
+		if ($sql === "SELECT lang, label, description, note as other FROM test_product_lang WHERE fk_product = 9") {
+			global $langs;
+			return (object) array('rows' => array((object) array(
+				'lang' => $langs->getDefaultLang(), 'label' => '', 'description' => '', 'other' => '')));
+		}
+		if ($sql === "SELECT ref, label FROM test_product WHERE rowid = 9 AND entity = 1 AND ref = 'SYN' AND tosell = 1") {
+			$this->displayReads++;
+			return (object) array('rows' => array((object) array('ref' => 'SYN', 'label' => $this->product['label'])));
+		}
 		if (strpos($sql, 'FROM test_product as p') !== false && preg_match('/ WHERE p\.rowid = (-?[0-9]+)\b/', $sql, $id)) {
 			if ((int) $id[1] !== $this->product['rowid']) { return (object) array('rows' => array()); }
 			// Supply nullable fields projected by each pinned Core version.
@@ -844,6 +854,7 @@ try {
 		'product modules disabled' => array(),
 		'invoice right revoked' => array(),
 		'contribution only' => array('localtax1_tx' => '5.0000'),
+		'changed confirmed description' => array(),
 	);
 	$noProductSettings = array('invoice without product' => '0', 'invoice with unset product' => null,
 		'invoice with empty product' => '', 'invoice with no-product sentinel' => '-1');
@@ -860,6 +871,7 @@ try {
 			$positive[$kind.' / '.implode('+', $modules)] = array($type, $modules);
 		}
 	}
+	$positive['localized product'] = array(1, array('product'));
 	$completed = array();
 	foreach ($cases + array_fill_keys(array_keys($positive), array()) as $case => $change) {
 		[$type, $modules] = $positive[$case] ?? array(1, array('product'));
@@ -881,6 +893,8 @@ try {
 		$booking->object->morphy = 'phy';
 		$booking->object->status = Adherent::STATUS_VALIDATED;
 		$booking->adapter = new InvoiceServiceDouble($db, $booking->observer(), $booking->observer());
+		$conf->global->MAIN_MULTILANGS = (int) ($case === 'localized product');
+		$options['description'] = 'Synthetic fee';
 		$invoiceSelected = $case !== 'contribution only';
 		$options['invoice'] = $invoiceSelected;
 		$preview = new F3812Preview($db, $booking->object);
@@ -902,6 +916,17 @@ try {
 			verify(!isset($confirmed['invoice']), 'F60-01 contribution-only confirmation has no invoice plan');
 		}
 
+		if ($case === 'localized product') {
+			$display = array();
+			$localized = $preview->previewSubscriptionWithOptions($actor, $confirmed['start'], true, false,
+				$confirmed['end'], false, $options['description'], $display);
+			verify($localized === $confirmed && $confirmed['invoice']['product_snapshot']['label'] === ''
+				&& $display['product']['label'] === 'Synthetic service' && $db->displayReads === 1,
+				'LOC-02 actual Product::fetch and preview keep effective snapshot while displaying base label');
+			$db->displayReads = 0;
+		}
+		if ($case === 'changed confirmed description') { $options['description'] = 'Changed confirmed fee'; }
+
 		$db->product = $change + $db->product;
 		$db->productAccessible = $case !== 'product no longer accessible';
 		$db->productLookupFails = $case === 'product access query fails';
@@ -921,6 +946,9 @@ try {
 		}
 
 		$result = $booking->book(1, $confirmed, $options, $actor, false);
+		if ($case === 'localized product' || $case === 'changed confirmed description') {
+			verify($db->displayReads === 0, 'LOC booking revalidation never reads base-label projection');
+		}
 		if (isset($positive[$case]) || $noProduct) {
 			verify($result['status'] === 'success' && $db->saved !== null && $db->link
 				&& $db->invoice->fk_statut === 1 && $db->invoiceLine->product === ($configured ? 9 : 0)

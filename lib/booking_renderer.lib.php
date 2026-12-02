@@ -2,6 +2,18 @@
 /* Copyright (C) 2026 iLLixM
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+/** Match DoliDB::jdate's server-time interpretation of a valid SQL date. */
+function msmExistingOverlapDay($value)
+{
+	if (!is_string($value) || !preg_match('/\A([0-9]{4})-([0-9]{2})-([0-9]{2})(?: ([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9]))?\z/', $value, $date)
+		|| !checkdate((int) $date[2], (int) $date[3], (int) $date[1])) {
+		return '';
+	}
+	$timestamp = dol_mktime((int) ($date[4] ?? 0), (int) ($date[5] ?? 0), (int) ($date[6] ?? 0),
+		(int) $date[2], (int) $date[3], (int) $date[1], 'tzserver');
+	return dol_print_date($timestamp, 'day');
+}
+
 function msmRenderBooking(array $state, $key, array $access = array())
 {
 	global $conf;
@@ -32,10 +44,15 @@ function msmRenderBooking(array $state, $key, array $access = array())
 			foreach ($row['notices'] as $notice) { $html .= '<div>'.msmText($notice).'</div>'; }
 			if (!empty($row['invoice'])) {
 				if (!empty($state['options']['invoice']) && msmCustomerClassificationMayChange($row)) { $html .= '<div class="warning">'.msmText('MSMCustomerClassificationMayChange').'</div>'; }
-				$html .= '<div>'.msmInvoicePlanDetails($row).'</div>';
+				$html .= '<div>'.msmInvoicePlanDetails($row, $state['invoice_display'][$id] ?? array()).'</div>';
 			}
 			if ($row['quantity'] == 1 && $row['unit'] === 'd') { $html .= '<div>'.msmText('MSMOneDay', dol_print_date($row['end'], 'day')).'</div>'; }
-			foreach ($row['overlaps'] as $overlap) { $html .= '<div>#'.((int) $overlap['id']).' '.dol_escape_htmltag($overlap['start'].' – '.$overlap['end']).'</div>'; }
+			foreach ($row['overlaps'] as $overlap) {
+				$start = msmExistingOverlapDay($overlap['start']);
+				$end = msmExistingOverlapDay($overlap['end']);
+				$raw = ($start !== '' ? $overlap['start'] : '').' – '.($end !== '' ? $overlap['end'] : '');
+				$html .= '<div title="'.dol_escape_htmltag($raw).'">#'.((int) $overlap['id']).' '.dol_escape_htmltag($start.' – '.$end).'</div>';
+			}
 			if (!$row['errors']) { $counts['success']++; $sum += $row['amount']; }
 			else { $counts['skipped']++; }
 			if ($row['overlaps'] && !$row['errors']) { $html .= '<label><input type="checkbox" name="overlap['.$id.']" value="1"> '.msmText('MSMConfirmOverlap').'</label>'; }
