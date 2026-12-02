@@ -53,32 +53,63 @@ function GETPOST($key, $type, $method = 0) { return $_POST[$key] ?? ''; }
 function getDolGlobalInt($key, $default = 0) { return $GLOBALS['limit']; }
 function accessforbidden() { throw new RuntimeException('Forbidden'); }
 function dol_now() { return 1000; }
-function dol_buildpath($path, $url = 0) { return '/erp/custom'.$path; }
+function dol_buildpath($path, $url = 0)
+{
+	$GLOBALS['redirectPath'] = array($path, $url);
+	return '/erp/custom'.$path;
+}
 $disabled = array(); $entities = '1'; $denied = 0; $limit = 1000;
 $user = new TestUser(); $langs = new TestLanguages(); $conf = (object) array('entity' => 1);
 $object = null; $action = '';
-$db = null;
-if (($argv[1] ?? '') === 'entry') {
-	$db = new DoliDB();
-	$db->db = new mysqli('localhost', 'fixture', '', '', 0, getenv('MSM_WIRE_SOCKET'));
+
+class SelectionDatabaseTripwire
+{
+	public $accesses = 0;
+	public function __isset($name)
+	{
+		$this->accesses++;
+		throw new LogicException('Rejected selection entered database context');
+	}
 }
+
+function selectionSession()
+{
+	return array('token' => 'trusted-csrf', 'unrelated' => array('preserve' => true),
+		'membersubscriptionmassaction' => array(str_repeat('a', 32) => array('owner' => 11, 'entity' => 1, 'expires' => 1900, 'ids' => array(2))),
+		'msm_previews' => array('existing' => array('phase' => 'confirm')));
+}
+
+$db = null;
 $hook = new ActionsMemberSubscriptionMassaction($db);
 
-// Exercise the successful hook path in its own process because it must exit after redirect.
-if (($argv[1] ?? '') === 'entry') {
-	$_SESSION = array('token' => 'trusted-csrf');
+// Exit and redirect are part of the production entry path. Capture CLI status
+// and the resolved path, not HTTP Location bytes (PHP CLI does not expose them).
+if (($argv[1] ?? '') === 'selection-entry') {
+	$scenario = json_decode($argv[2], true, 512, JSON_THROW_ON_ERROR);
+	$conf->global = (object) $scenario['settings'];
+	$raw = $scenario['raw'];
+	if (getenv('MSM_WIRE_SOCKET')) {
+		require_once DOL_DOCUMENT_ROOT.'/adherents/class/adherent.class.php';
+		Adherent::$entities = array_fill_keys($raw, 1);
+		$db = new DoliDB();
+		$db->db = new mysqli('localhost', 'fixture', '', '', 0, getenv('MSM_WIRE_SOCKET'));
+	} else {
+		$db = new SelectionDatabaseTripwire();
+	}
+	$hook = new ActionsMemberSubscriptionMassaction($db);
+	$_SESSION = selectionSession();
 	$_SERVER['REQUEST_METHOD'] = 'POST';
-	$_POST = array('token' => 'trusted-csrf', 'confirmmassaction' => 'Confirm', 'toselect' => array('2', '1'));
-	register_shutdown_function(static function () { echo json_encode($_SESSION['membersubscriptionmassaction'] ?? null); });
-	$hook->doMassActions(array('currentcontext' => 'memberlist', 'massaction' => ActionsMemberSubscriptionMassaction::ACTION, 'toselect' => array(2, 1)), $object, $action);
-	exit(2);
-}
-if (($argv[1] ?? '') === 'oversized-entry') {
-	$_SESSION = array('token' => 'trusted-csrf'); $_SERVER['REQUEST_METHOD'] = 'POST';
-	$_POST = array('token' => 'trusted-csrf', 'confirmmassaction' => 'Confirm', 'toselect' => range(10000, 10100));
-	// These IDs cannot be fetched by the fixture: any object query prevents the notice.
-	register_shutdown_function(static function () { echo json_encode($_SESSION); });
-	$hook->doMassActions(array('currentcontext' => 'memberlist', 'massaction' => ActionsMemberSubscriptionMassaction::ACTION, 'toselect' => $_POST['toselect']), $object, $action);
+	$_POST = array('token' => 'trusted-csrf', 'confirmmassaction' => 'Confirm', 'toselect' => $raw);
+	$parameters = array('currentcontext' => 'memberlist', 'massaction' => ActionsMemberSubscriptionMassaction::ACTION);
+	if (array_key_exists('hook', $scenario)) { $parameters['toselect'] = $scenario['hook']; }
+
+	http_response_code(200);
+	register_shutdown_function(static function () {
+		echo json_encode(array('status' => http_response_code(), 'path' => $GLOBALS['redirectPath'] ?? null,
+			'session' => $_SESSION, 'db_accesses' => $GLOBALS['db']->accesses ?? 0,
+			'fetches' => class_exists('Adherent', false) ? Adherent::$fetched : array()));
+	});
+	$hook->doMassActions($parameters, $object, $action);
 	exit(2);
 }
 $passed = 0;
@@ -157,6 +188,42 @@ check($hook->doMassActions($params, $object, $action) === -1, 'raw coercion atta
 check(!isset($_SESSION['membersubscriptionmassaction']), 'invalid selection stores no run');
 $_POST['toselect'] = array('2');
 check($hook->doMassActions($params, $object, $action) === -1, 'hook/request selection mismatch');
+$db = new SelectionDatabaseTripwire();
+$hook = new ActionsMemberSubscriptionMassaction($db);
+$_SESSION = selectionSession();
+$conf->global = (object) array(MSM_BATCH_LIMIT_SETTING => '2');
+$post = array('confirmmassaction' => 'Confirm', 'token' => 'trusted-csrf');
+foreach (array(
+	array(null, array(1)), array(array(), array()), array('1', array(1)), array(array(array(1), '2'), array(1, 2)),
+	array(array('1', '1'), array(1, 2)), array(array((string) PHP_INT_MAX.'0'), array(1)),
+	array(array('1','2'), array(2, 1)), array(array('1','2'), array(1, 3)),
+	array(array('1','2'), null), array(array('1','2'), array(1, 2, 'invalid')),
+) as [$raw, $hookIds]) {
+	$_POST = $post;
+	if ($raw !== null) { $_POST['toselect'] = $raw; }
+	$params['toselect'] = $hookIds;
+	check($hook->doMassActions($params, $object, $action) === -1 && $hook->error === 'MSMSelectionUnavailable'
+		&& $_SESSION === selectionSession() && $db->accesses === 0, 'F16-03 in-limit malformed or mismatched selection denied generically');
+}
+$params['toselect'] = array(1, 2, 3);
+foreach (array('GET', 'unconfirmed', 'CSRF', 'denied', 'external', 'disabled', 'other action', 'other context') as $gate) {
+	$input = $params;
+	$_SERVER['REQUEST_METHOD'] = $gate === 'GET' ? 'GET' : 'POST';
+	$_POST = $post + array('toselect' => array('1','2','3'));
+	if ($gate === 'unconfirmed') { unset($_POST['confirmmassaction']); }
+	if ($gate === 'CSRF') { $_POST['token'] = 'bad'; }
+	$user->create = $gate !== 'denied';
+	$user->socid = $gate === 'external' ? 8 : 0;
+	$disabled = $gate === 'disabled' ? array('membersubscriptionmassaction') : array();
+	if ($gate === 'other action') { $input['massaction'] = 'createsubscription'; }
+	if ($gate === 'other context') { $input['currentcontext'] = 'invoicecard'; }
+	try { $ret = $hook->doMassActions($input, $object, $action); }
+	catch (RuntimeException $error) { $ret = $error->getMessage(); }
+	check($ret === (strpos($gate, 'other ') === 0 ? 0 : 'Forbidden')
+		&& $_SESSION === selectionSession() && $db->accesses === 0, 'F16-03 existing gate precedes count notice '.$gate);
+}
+$user->create = true; $user->socid = 0; $disabled = array();
+$conf->global = new stdClass();
 $descriptor = new modMemberSubscriptionMassaction(null);
 check($descriptor->name === 'MemberSubscriptionMassaction', 'descriptor name');
 check($descriptor->numero === 584620, 'temporary development ID');
@@ -165,11 +232,6 @@ check($descriptor->need_dolibarr_version === array(21, 0, 0), 'primary version')
 check($descriptor->depends === array('modAdherent'), 'member dependency');
 check($descriptor->rights_class === 'membersubscriptionmassaction', 'rights namespace');
 check($descriptor->init() === 1 && $descriptor->remove() === 1, 'no custom lifecycle SQL');
-$cmd = 'python3 '.escapeshellarg(__DIR__.'/../fixtures/mysql-wire.py').' '.escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' entry';
-exec($cmd, $output, $exit);
-check($exit === 0, 'successful hook exits');
-$runs = json_decode(implode("\n", $output), true);
-check(is_array($runs) && count($runs) === 1 && reset($runs)['ids'] === array(2, 1), 'successful hook preserves both selected IDs');
 foreach (array('core/modules/modMemberSubscriptionMassaction.class.php', 'class/actions_membersubscriptionmassaction.class.php', 'lib/membersubscriptionmassaction.lib.php', 'subscription.php', 'COPYING', 'README.md', 'CONTRIBUTING.md', 'CHANGELOG.md', 'composer.json', '.github/workflows/ci.yml') as $file) {
 	check(is_file(__DIR__.'/../../'.$file), 'structure '.$file);
 }
@@ -362,10 +424,68 @@ foreach (array(1,25,100,150,1000) as $max) {
 }
 $conf->global = (object) array('MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH'=>'150','MAIN_LIMIT_FOR_MASS_ACTIONS'=>'25');
 check(msmBatchLimit()===25,'Issue8 global minimum');
-$conf->global = new stdClass();
-exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' oversized-entry', $noticeOutput, $noticeExit);
-$notice=json_decode(implode("\n",$noticeOutput),true);
-check($noticeExit===0 && ($notice['msm_batch_limit']['count']??0)===101 && !isset($notice['membersubscriptionmassaction']), 'Issue8 oversized hook exits before object fetch, retains count only');
+function probeSelectionEntry(array $scenario, $successful)
+{
+	$command = escapeshellarg(PHP_BINARY).' '.escapeshellarg(__FILE__).' selection-entry '.escapeshellarg(json_encode($scenario));
+	if ($successful) {
+		$command = 'python3 '.escapeshellarg(__DIR__.'/../fixtures/mysql-wire.py').' '.$command;
+	}
+	exec($command, $output, $exit);
+	$result = json_decode(implode("\n", $output), true);
+	check($exit === 0 && is_array($result), 'F16-03 production hook exits after redirect');
+	check($result['status'] === 303 && $result['path'] === array('/membersubscriptionmassaction/subscription.php', 1),
+		'F16-03 CLI 303 and fixed route');
+	return $result;
+}
+$coreSetting = 'MAIN_LIMIT_FOR_MASS_ACTIONS';
+foreach (array(
+	array(2, array()), array(99, array()), array(100, array()),
+	array(25, array(MSM_BATCH_LIMIT_SETTING => '25')),
+	array(150, array(MSM_BATCH_LIMIT_SETTING => '150')),
+	array(12, array(MSM_BATCH_LIMIT_SETTING => '150', $coreSetting => '12')),
+) as [$size, $settings]) {
+	$ids = range(5000 + $size - 1, 5000);
+	$observed = probeSelectionEntry(array('settings' => $settings, 'raw' => array_map('strval', $ids), 'hook' => $ids), true);
+	$session = $observed['session'];
+	$runs = array_diff_key($session['membersubscriptionmassaction'], selectionSession()['membersubscriptionmassaction']);
+	$token = key($runs);
+	check(count($runs) === 1 && preg_match('/^[a-f0-9]{32}$/D', $token) === 1
+		&& msmReadRun($session, $token, 11, 1, 1000) === array('owner' => 11, 'entity' => 1, 'expires' => 1900, 'ids' => $ids)
+		&& $observed['fetches'] === $ids, 'F16-03 permitted boundary preserves order through member checks and run creation');
+	unset($session['membersubscriptionmassaction'][$token]);
+	check($session === selectionSession(), 'F16-03 successful selection preserves previous runs and unrelated state');
+}
+foreach (array(
+	array(101, array()), array(26, array(MSM_BATCH_LIMIT_SETTING => '25')),
+	array(151, array(MSM_BATCH_LIMIT_SETTING => '150')),
+	array(13, array(MSM_BATCH_LIMIT_SETTING => '150', $coreSetting => '12')),
+	array(101, array(MSM_BATCH_LIMIT_SETTING => 'invalid', $coreSetting => null)),
+	array(1001, array(MSM_BATCH_LIMIT_SETTING => '2000', $coreSetting => '2000')),
+	array(1, array($coreSetting => '0')), array(1, array($coreSetting => 'invalid')),
+) as [$size, $settings]) {
+	$raw = range(5000, 5000 + $size - 1);
+	$scenario = array('settings' => $settings, 'raw' => $raw, 'hook' => $raw);
+	$observed = probeSelectionEntry($scenario, false);
+	$session = $observed['session'];
+	$notice = $session['msm_batch_limit'];
+	unset($session['msm_batch_limit']);
+	check($session === selectionSession() && $observed['db_accesses'] === 0 && $observed['fetches'] === array()
+		&& preg_match('/^[a-f0-9]{32}$/D', $notice['token']) === 1
+		&& $notice === array('token' => $notice['token'], 'count' => $size, 'owner' => 11, 'entity' => 1, 'expires' => 1900),
+		'F16-03 oversized entry writes only count-bound notice before database or member access');
+}
+// Regression oracle: the old hook refused this POST before producing a batch-limit notice.
+$oversized = array('settings' => array(MSM_BATCH_LIMIT_SETTING => '2'), 'raw' => array(array('nested', 'extra'), '7', '7'));
+foreach (array(array(), array('hook' => array(999)), array('hook' => 'bad')) as $hookInput) {
+	$observed = probeSelectionEntry($oversized + $hookInput, false);
+	$notice = $observed['session']['msm_batch_limit'];
+	check($notice['count'] === 3 && $observed['db_accesses'] === 0 && !$observed['fetches'],
+		'F16-03 malformed oversized selection takes precedence over normalization and hook mismatch');
+	unset($observed['session']['msm_batch_limit']);
+	check($observed['session'] === selectionSession(), 'F16-03 malformed oversized selection preserves prior session state');
+}
+$hookSource = file_get_contents(__DIR__.'/../../class/actions_membersubscriptionmassaction.class.php');
+check(strpos($hookSource, "'?batchlimit='.\$notice, true, 303") !== false, 'F16-03 fixed Location suffix and opaque notice token');
 foreach (array('1001', (string) PHP_INT_MAX) as $legacy) {
 	$conf->global = (object) array(MSM_BATCH_LIMIT_SETTING => $legacy, 'MAIN_LIMIT_FOR_MASS_ACTIONS' => '2500');
 	check(msmBatchLimit() === 1000 && msmBatchLimits()['configured'] === (int) $legacy, 'Issue67 cap without rewriting legacy configuration');

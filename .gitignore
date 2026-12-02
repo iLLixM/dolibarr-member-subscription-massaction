@@ -11,6 +11,7 @@
 
 # Python bytecode and caches
 __pycache__/
+/tools/__pycache__/
 *.pyc
 
 # Local lab credentials and operator-only deployment bindings

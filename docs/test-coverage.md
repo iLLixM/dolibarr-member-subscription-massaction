@@ -709,3 +709,12 @@ adds one real administrative persistence case (D71-03) and one real
 stored/effective `-1` invoice case (D69-04) on the exact development package
 in local A. Earlier synthetic and historical unexecuted findings retain their
 original scope. Final exact-release-package qualification remains separate.
+
+## Issue #17 raw selection cardinality
+
+C01-01 synthetic entry coverage exercises the production hook at the default
+and configured boundaries. Oversized malformed or mismatched selections produce
+the count-only notice before member or database context access. Permitted
+selections preserve order through authorization and run creation. The CLI
+fixtures verify the redirect status and route construction. Actual HTTP header
+bytes and Core request parsing are outside this evidence.
