@@ -9,6 +9,7 @@ Maintenance and usability update to 0.1.1.
 - Improved localization of payment terms, deposit percentages, product and service labels, and existing subscription periods in Preview and Confirmation using native Dolibarr translations and date formatting.
 - Improved handling of oversized member selections by checking the batch limit before individual ID normalization and processing.
 - Improved defensive compatibility checks for inherited Dolibarr Core method signatures.
+- Expanded the README to explain the module's main features and integration with existing Dolibarr configuration.
 
 ### Maintenance
 
