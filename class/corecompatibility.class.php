@@ -52,19 +52,19 @@ class MsmCoreCompatibility
 		self::methods($class, $calls);
 	}
 	/** Reject incompatible inheritance before PHP declares the extension class. */
-	public static function extension($class, $method, $arguments, array $references = array(), array $implemented = array())
+	public static function extension($class, $method, $arguments, $requiredArguments, array $references = array(), array $implemented = array())
 	{
 		$c = new ReflectionClass($class);
 		if ($c->isFinal()) { throw new RuntimeException('MSMCoreContractUnsupported'); }
-		$implemented[$method] = array($arguments, $references);
+		$implemented[$method] = array($arguments, $requiredArguments, $references);
 		foreach ($c->getMethods(ReflectionMethod::IS_ABSTRACT) as $required) {
 			if (!isset($implemented[$required->getName()])) { throw new RuntimeException('MSMCoreContractUnsupported'); }
 		}
-		foreach ($implemented as $name => $contract) {
-			self::extensionMethod($c, $name, $contract[0], $contract[1]);
+		foreach ($implemented as $name => list($total, $required, $byReference)) {
+			self::extensionMethod($c, $name, $total, $required, $byReference);
 		}
 	}
-	private static function extensionMethod($c, $method, $arguments, array $references)
+	private static function extensionMethod($c, $method, $arguments, $requiredArguments, array $references)
 	{
 		if (!$c->hasMethod($method)) { return; }
 		$m = $c->getMethod($method);
@@ -75,6 +75,20 @@ class MsmCoreCompatibility
 		foreach ($m->getParameters() as $i => $parameter) {
 			if ($parameter->isPassedByReference() !== in_array($i, $references, true)) { throw new RuntimeException('MSMCoreContractUnsupported'); }
 		}
+		if ($m->isPrivate()) { return; }
+		if ($m->isConstructor()) {
+			// A binding prototype also governs a relaxed intermediate abstract constructor.
+			try { $prototype = $m->getPrototype(); }
+			catch (ReflectionException $e) { $prototype = null; }
+			if ($prototype !== null && $prototype->isAbstract()) {
+				$m = $prototype;
+			} elseif (!$m->isAbstract()) {
+				return;
+			}
+		}
+		if ($requiredArguments > $m->getNumberOfRequiredParameters()) {
+			throw new RuntimeException('MSMCoreContractUnsupported');
+		}
 	}
 	public static function booking($db)
 	{
@@ -82,7 +96,7 @@ class MsmCoreCompatibility
 		self::methods($db, array('begin' => 0, 'commit' => 0, 'rollback' => 0, 'query' => 1, 'prefix' => 0,
 			'escape' => 1, 'idate' => 1, 'plimit' => 1, 'fetch_object' => 1, 'free' => 1));
 		self::load('adherents/class/adherent.class.php', 'Adherent', array('subscription' => 10, 'fetch' => 6, 'update_end_date' => 1));
-		self::extension('Adherent', 'update_end_date', 1);
+		self::extension('Adherent', 'update_end_date', 1, 1);
 	}
 	public static function invoice()
 	{
