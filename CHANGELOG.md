@@ -10,6 +10,7 @@ Maintenance and usability update to 0.1.1.
 - Improved handling of oversized member selections by checking the batch limit before individual ID normalization and processing.
 - Improved defensive compatibility checks for inherited Dolibarr Core method signatures.
 - Expanded the README to explain the module's main features and integration with existing Dolibarr configuration.
+- Shortened and improved the localized module titles and descriptions in German, English and French.
 
 ### Maintenance
 
