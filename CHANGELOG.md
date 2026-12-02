@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.1.2
 
 Maintenance and usability update to 0.1.1.

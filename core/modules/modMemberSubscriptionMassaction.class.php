@@ -22,7 +22,7 @@ class modMemberSubscriptionMassaction extends DolibarrModules
 		$this->module_position = '90';
 		$this->name = 'MemberSubscriptionMassaction';
 		$this->description = 'MSMDescription';
-		$this->version = '0.1.2';
+		$this->version = '0.1.3-dev';
 		$this->const_name = 'MAIN_MODULE_MEMBERSUBSCRIPTIONMASSACTION';
 		$this->picto = 'members';
 		$this->editor_name = 'iLLixM';
