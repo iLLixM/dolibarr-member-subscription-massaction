@@ -36,7 +36,7 @@ function msmBookingResultReason($message)
 }
 
 /** Render the saved evidence only. Access was resolved by the controller. */
-function msmRenderBookingResult($memberId, array $result, array $options, array $access, array &$counts, &$sum)
+function msmRenderBookingResult($memberId, array $result, array $options, $profile, array $access, array &$counts, &$sum)
 {
 	$status = $result['status'] ?? '';
 	$subscription = msmResultId($result['id'] ?? null);
@@ -115,38 +115,67 @@ function msmRenderBookingResult($memberId, array $result, array $options, array 
 			}
 		}
 
-		$mail = $result['mail'] ?? null;
+		$recordedMail = $result['mail'] ?? null;
+		$recordedAttachment = $result['attachment_status'] ?? null;
 		$mailStates = array('transport', 'hook', 'failed', 'missing', 'disabled', 'denied', 'attachment_missing', 'unknown', 'not_selected', 'not_processed');
-		if (!in_array($mail, $mailStates, true)) { $mail = $mailSelected || $mail !== null ? 'unknown' : null; }
-		if ($mail !== null) {
-			$text = msmText('MSMMail_'.$mail);
-			if ($mail === 'transport' || $mail === 'hook') { $counts[$mail]++; }
-			elseif (!in_array($mail, array('not_selected', 'not_processed'), true)) { $counts['mailwarning']++; }
-			if ($mail === 'failed') {
-				$summary .= '<div class="warning">'.msmText('Email').': '.msmText('MailingStatusError').'</div>';
-				$details .= '<div>'.$text.'</div>';
-			} elseif (in_array($mail, array('transport', 'not_selected'), true) || ($mail === 'not_processed' && !$mailSelected)) {
-				$details .= '<div>'.$text.'</div>';
-			} else {
-				$summary .= '<div class="warning">'.$text.'</div>';
+		$attachmentStates = array('verified_for_transport', 'verified_before_hook', 'missing', 'not_sent', 'not_selected', 'not_required', 'not_processed', 'unknown');
+		$withInvoice = $invoiceId > 0 || $invoiceSelected;
+		$attachmentSelected = $withInvoice && $mailSelected;
+		$mailKnown = in_array($recordedMail, $mailStates, true);
+		$attachmentKnown = in_array($recordedAttachment, $attachmentStates, true);
+		$mail = $mailKnown ? $recordedMail : ($mailSelected || $recordedMail !== null ? 'unknown' : null);
+
+		$inconsistent = $mailSelected && $recordedMail === 'not_selected';
+		if ($recordedAttachment !== null) {
+			// A processing checkpoint can hold an unknown mail outcome before any attachment attempt.
+			if (in_array($mail, array(null, 'not_selected', 'not_processed'), true)) {
+				$inconsistent = $inconsistent || ($recordedAttachment !== 'not_processed'
+					&& ($attachmentSelected || !in_array($recordedAttachment, array('not_required', 'not_selected'), true)));
+			} elseif ($mail !== 'unknown' || $recordedAttachment !== 'not_processed') {
+				$inconsistent = !msmValidMailAttachmentEvidence(array('mail' => $mail, 'attachment' => $recordedAttachment), $withInvoice);
 			}
 		}
 
-		$attachment = $result['attachment_status'] ?? null;
-		if ($attachment === null && $invoiceId && $mail === 'hook') {
-			// Historical hook results have no separate attachment evidence.
-			$attachment = 'unknown';
-		}
-		if ($attachment !== null) {
-			if (!in_array($attachment, array('verified_for_transport', 'verified_before_hook', 'missing', 'not_sent', 'not_selected', 'not_required', 'not_processed', 'unknown'), true)) {
+		// Older results and the other profiles may legitimately omit the separate attachment field.
+		$missingRequired = $profile === 'CoreGuarded' && $attachmentSelected && $recordedAttachment === null;
+		if ($inconsistent || $missingRequired) {
+			$counts['mailwarning']++;
+			$text = $inconsistent ? msmText('MSMMailEvidenceInconsistent') : msmText('MSMAttachmentStatus').': '.msmText('MSMAttachment_unknown');
+			$summary .= '<div class="warning">'.$text.'</div>';
+			if ($missingRequired && $recordedMail === 'not_processed') {
+				$summary .= '<div class="warning">'.msmText('MSMMail_not_processed').'</div>';
+			}
+			// Quote the saved statements as evidence rather than resolving the contradiction here.
+			if ($mailKnown) { $details .= '<div>'.msmText('Email').': <q>'.msmText('MSMMail_'.$recordedMail).'</q></div>'; }
+			if ($attachmentKnown) { $details .= '<div>'.msmText('MSMAttachmentStatus').': <q>'.msmText('MSMAttachment_'.$recordedAttachment).'</q></div>'; }
+		} else {
+			if ($mail !== null) {
+				$text = msmText('MSMMail_'.$mail);
+				if ($mail === 'transport' || $mail === 'hook') { $counts[$mail]++; }
+				elseif (!in_array($mail, array('not_selected', 'not_processed'), true)) { $counts['mailwarning']++; }
+				if ($mail === 'failed') {
+					$summary .= '<div class="warning">'.msmText('Email').': '.msmText('MailingStatusError').'</div>';
+					$details .= '<div>'.$text.'</div>';
+				} elseif (in_array($mail, array('transport', 'not_selected'), true) || ($mail === 'not_processed' && !$mailSelected)) {
+					$details .= '<div>'.$text.'</div>';
+				} else {
+					$summary .= '<div class="warning">'.$text.'</div>';
+				}
+			}
+
+			$attachment = $recordedAttachment;
+			if ($attachment === null && $withInvoice && $mail === 'hook') {
+				// Historical hook results have no separate attachment evidence.
 				$attachment = 'unknown';
 			}
-			$text = msmText('MSMAttachmentStatus').': '.msmText('MSMAttachment_'.$attachment);
-			if (in_array($attachment, array('verified_for_transport', 'not_selected', 'not_required'), true)
-				|| ($attachment === 'not_processed' && !($invoiceSelected && $mailSelected))) {
-				$details .= '<div>'.$text.'</div>';
-			} else {
-				$summary .= '<div class="warning">'.$text.'</div>';
+			if ($attachment !== null) {
+				$text = msmText('MSMAttachmentStatus').': '.msmText('MSMAttachment_'.$attachment);
+				if (in_array($attachment, array('verified_for_transport', 'not_selected', 'not_required'), true)
+					|| ($attachment === 'not_processed' && !$attachmentSelected)) {
+					$details .= '<div>'.$text.'</div>';
+				} else {
+					$summary .= '<div class="warning">'.$text.'</div>';
+				}
 			}
 		}
 	} else {
@@ -221,7 +250,7 @@ function msmRenderBooking(array $state, $key, array $access = array())
 		} else {
 			$result = $state['results'][$id] ?? null;
 			$html .= msmRenderBookingResult($id, is_array($result) ? $result : array(), is_array($state['options'] ?? null) ? $state['options'] : array(),
-				$access[$id] ?? array(), $counts, $sum);
+				$state['profile']['profile'] ?? null, $access[$id] ?? array(), $counts, $sum);
 		}
 		$html .= '</td></tr>';
 	}

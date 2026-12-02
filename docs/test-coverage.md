@@ -750,7 +750,11 @@ extend the historical I107 live evidence or change business admission.
 The booking runner checks the summary and detail regions independently.
 It covers confirmed links and access fallbacks, unchanged totals, effect
 selection, visible warnings and reconciliation, historical results and the
-native DE/EN/FR translation loader. The controller and post-commit runners
+native DE/EN/FR translation loader. The F102-01 cases distinguish required
+CoreGuarded attachment evidence from its legitimate absence in other
+profiles and historical results. They retain contradictory saved values
+as details while showing uncertainty in the summary.
+The controller and post-commit runners
 retain the consumed-result, terminal, checkpoint and effect safeguards.
 The loading runner covers progressive enhancement and the confirmation
 submission state.

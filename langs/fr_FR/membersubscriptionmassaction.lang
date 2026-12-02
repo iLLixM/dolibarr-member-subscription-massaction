@@ -81,6 +81,7 @@ MSMMail_missing=Avertissement e-mail : aucune adresse e-mail valide pour l’adh
 MSMMail_disabled=Avertissement e-mail : envoi désactivé globalement.
 MSMMail_denied=Avertissement e-mail : droit d’envoi devenu indisponible.
 MSMMail_unknown=Avertissement e-mail : résultat incertain ; aucun renvoi automatique.
+MSMMailEvidenceInconsistent=Les informations enregistrées sur l’e-mail ou la pièce jointe sont incohérentes. Le résultat est incertain. Ne pas renvoyer automatiquement.
 MSMMail_attachment_missing=Avertissement e-mail : le PDF de facture vérifié est indisponible ; aucun e-mail n’a été envoyé.
 MSMPdfVerified=PDF de facture vérifié.
 MSMPdfInterrupted=Résultat de la génération du PDF de facture incertain ; aucune régénération automatique.

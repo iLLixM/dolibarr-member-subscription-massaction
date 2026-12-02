@@ -460,6 +460,7 @@ verify(substr_count($html, 'id="msm-result-toggle"') === 1 && strpos($html, 'id=
 
 $finance = $normal;
 $finance['options'] = array('invoice' => true, 'sendmail' => true);
+$finance['profile'] = array('profile' => 'CoreGuarded');
 $finance['results'][1] += array('invoice' => array('id' => 42, 'ref' => 'INV-<42>', 'customer_id' => 5, 'customer_created' => true,
 	'pdf' => array('status' => 'verified', 'message' => 'MSMPdfVerified')), 'attachment_status' => 'verified_for_transport',
 	'completion' => 'nonterminal_acknowledged');
@@ -491,10 +492,12 @@ foreach (array('failed' => 'MSMPdfUnsafePath', 'unknown' => 'MSMPdfUnknown', 'no
 		'RES-04 visible PDF and attachment warnings preserve booked outcome '.$status);
 }
 
-foreach (array('hook', 'failed', 'missing', 'disabled', 'denied', 'unknown', 'attachment_missing', 'not_processed', 'unrecognized') as $mail) {
+foreach (array('hook' => 'verified_before_hook', 'failed' => 'not_sent', 'missing' => 'not_sent', 'disabled' => 'not_sent',
+	'denied' => 'not_sent', 'unknown' => 'unknown', 'attachment_missing' => 'missing', 'not_processed' => 'not_processed',
+	'unrecognized' => 'unknown') as $mail => $attachment) {
 	$scenario = $finance;
 	$scenario['results'][1]['mail'] = $mail;
-	$scenario['results'][1]['attachment_status'] = $mail === 'hook' ? 'verified_before_hook' : 'unknown';
+	$scenario['results'][1]['attachment_status'] = $attachment;
 	list(list($summary, $details)) = bookingResultParts(msmRenderBooking($scenario, ''));
 	$expected = $mail === 'failed' ? 'Email: MailingStatusError' : 'MSMMail_'.($mail === 'unrecognized' ? 'unknown' : $mail);
 	verify(strpos($summary, $expected) !== false && strpos($summary, 'rowid=1') !== false
@@ -505,14 +508,89 @@ foreach (array('hook', 'failed', 'missing', 'disabled', 'denied', 'unknown', 'at
 	}
 }
 
-foreach (array('missing', 'not_sent', 'unknown', 'not_processed', 'not_selected', 'not_required', 'invalid') as $attachment) {
+foreach (array(
+	'transport and missing attachment' => array('transport', 'missing'),
+	'hook and verified transport' => array('hook', 'verified_for_transport'),
+	'transport and unattempted attachment' => array('transport', 'not_processed'),
+	'failed mail and incompatible attachment' => array('failed', 'verified_before_hook'),
+	'selected mail recorded unselected' => array('not_selected', 'verified_for_transport'),
+	'required attachment recorded unselected' => array('transport', 'not_selected'),
+	'required attachment recorded unnecessary' => array('transport', 'not_required'),
+	'selected stopped mail and unnecessary attachment' => array('not_processed', 'not_required'),
+	'unrecognized attachment' => array('transport', '<private diagnostic>'),
+) as $case => list($mail, $attachment)) {
 	$scenario = $finance;
+	$scenario['results'][1]['mail'] = $mail;
 	$scenario['results'][1]['attachment_status'] = $attachment;
-	list(list($summary, $details)) = bookingResultParts(msmRenderBooking($scenario, ''));
-	$key = 'MSMAttachment_'.($attachment === 'invalid' ? 'unknown' : $attachment);
-	$routine = in_array($attachment, array('not_selected', 'not_required'), true);
-	verify((strpos($summary, $key) !== false) === !$routine && (strpos($details, $key) !== false) === $routine, 'RES-04 attachment visibility '.$attachment);
+	$allowed = $mail !== 'hook';
+	$html = msmRenderBooking($scenario, '', array(1 => array('invoice' => $allowed, 'customer' => $allowed)));
+	list(list($summary, $details)) = bookingResultParts($html);
+	verify(strpos($summary, 'class="warning">MSMMailEvidenceInconsistent') !== false
+		&& strpos($summary, 'MSMAttachment_') === false && strpos($summary, 'MSMMail_'.$mail) === false
+		&& strpos($summary, 'MailingStatusError') === false && strpos($summary, 'MSMTerminalBatchStop') === false
+		&& strpos($summary, 'MSMRollback') === false, 'F102-01 contradictory evidence is visible as uncertainty only '.$case);
+	verify(strpos($details, '<q>MSMMail_'.$mail.'</q>') !== false
+		&& ($attachment === '<private diagnostic>' ? strpos($html, 'private diagnostic') === false : strpos($details, '<q>MSMAttachment_'.$attachment.'</q>') !== false),
+		'F102-01 recognized evidence is quoted in details '.$case);
+	verify(strpos($summary, 'rowid=1">Subscription #9</a>') !== false && strpos($summary, 'Invoice INV-&lt;42&gt; (#42)') !== false
+		&& (strpos($summary, 'facid=42') !== false) === $allowed && (strpos($details, 'socid=5') !== false) === $allowed
+		&& strpos($html, 'MSMResultTotals:1|0|0|0|'.price(12).' EUR') !== false && strpos($html, 'MSMInvoiceTotals:1|1|1|0') !== false
+		&& strpos($html, 'MSMMailTotals:0|0|1') !== false, 'F102-01 invalid mail evidence preserves business results and excludes unsupported mail counts '.$case);
 }
+
+$unselectedMail = $finance;
+$unselectedMail['results'][1]['mail'] = 'not_selected';
+unset($unselectedMail['results'][1]['attachment_status']);
+$html = msmRenderBooking($unselectedMail, '');
+list(list($summary, $details)) = bookingResultParts($html);
+verify(strpos($summary, 'MSMMailEvidenceInconsistent') !== false && strpos($details, '<q>MSMMail_not_selected</q>') !== false
+	&& strpos($html, 'MSMMailTotals:0|0|1') !== false, 'F102-01 selected mail recorded unselected also warns without an attachment field');
+
+foreach (array('CoreGuarded', 'EnhancedMySQL', 'MariaDBSnapshot') as $resultProfile) {
+	foreach (array(false, true) as $null) {
+		$scenario = $finance;
+		$scenario['profile']['profile'] = $resultProfile;
+		unset($scenario['results'][1]['attachment_status'], $scenario['results'][1]['completion']);
+		if ($null) { $scenario['results'][1]['attachment_status'] = null; }
+		$html = msmRenderBooking($scenario, '');
+		list(list($summary, $details)) = bookingResultParts($html);
+		$required = $resultProfile === 'CoreGuarded';
+		verify((strpos($summary, 'class="warning">MSMAttachmentStatus: MSMAttachment_unknown') !== false) === $required
+			&& strpos($summary, 'MSMMailEvidenceInconsistent') === false && strpos($summary, 'rowid=1') !== false
+			&& strpos($summary, 'Invoice INV-') !== false && strpos($summary, 'MSMMail_transport') === false
+			&& strpos($details, 'MSMMail_transport') !== false && strpos($details, 'MSMAttachment_verified_for_transport') === false
+			&& strpos($html, $required ? 'MSMMailTotals:0|0|1' : 'MSMMailTotals:1|0|0') !== false,
+			'F102-01 absent/null attachment field respects recorded profile for selected invoice and mail '.$resultProfile.' '.(int) $null);
+	}
+}
+
+foreach (array(
+	array(true, false, 'not_selected', 'not_required'),
+	array(true, false, 'not_selected', 'not_selected'),
+	array(false, false, 'not_selected', 'not_required'),
+	array(false, true, 'transport', 'not_required'),
+) as list($withInvoice, $sendmail, $mail, $attachment)) {
+	$scenario = $withInvoice ? $finance : $normal;
+	$scenario['profile'] = array('profile' => 'CoreGuarded');
+	$scenario['options']['sendmail'] = $sendmail;
+	$scenario['results'][1]['mail'] = $mail;
+	$scenario['results'][1]['attachment_status'] = $attachment;
+	$html = msmRenderBooking($scenario, '');
+	list(list($summary, $details)) = bookingResultParts($html);
+	verify(strpos($summary, 'class="warning"') === false && strpos($details, 'MSMAttachment_'.$attachment) !== false
+		&& strpos($html, 'MSMMailTotals:'.(int) $sendmail.'|0|0') !== false,
+		'F102-01 unselected or unnecessary attachment is routine '.(int) $withInvoice.' '.(int) $sendmail.' '.$attachment);
+}
+
+$pendingEffects = $finance;
+$pendingEffects['phase'] = 'processing';
+$pendingEffects['results'][1]['mail'] = 'unknown';
+$pendingEffects['results'][1]['attachment_status'] = 'not_processed';
+$html = msmRenderBooking($pendingEffects, '');
+list(list($summary, $details)) = bookingResultParts($html);
+verify(strpos($summary, 'MSMMail_unknown') !== false && strpos($summary, 'MSMAttachment_not_processed') !== false
+	&& strpos($summary, 'MSMMailEvidenceInconsistent') === false && strpos($html, 'MSMMailTotals:0|0|1') !== false,
+	'F102-01 valid intermediate checkpoint combines unknown mail with no attachment attempt');
 
 foreach (array(false, true) as $selected) {
 	$scenario = $selected ? $finance : $normal;
@@ -554,10 +632,17 @@ verify(strpos($parts[5][0], 'MSMStatus_unknown') !== false && strpos($parts[6][0
 	&& strpos($html, '<unexpected>') === false && strpos($html, '9999999999999') === false && strpos($html, 'MSMResultTotals:1|1|1|3|'.price(12).' EUR') !== false
 	&& strpos($html, 'MSMNotProcessedTotal:1') !== false, 'RES-08 safe absent/invalid results and unchanged booked total');
 $legacy = $finance;
-unset($legacy['results'][1]['attachment_status'], $legacy['results'][1]['completion'], $legacy['options']);
+unset($legacy['results'][1]['attachment_status'], $legacy['results'][1]['completion'], $legacy['profile']);
 list(list($summary, $details)) = bookingResultParts(msmRenderBooking($legacy, ''));
 verify(strpos($summary, 'class="warning"') === false && strpos($summary, 'Invoice INV-') !== false
 	&& strpos($details, 'MSMMail_transport') !== false, 'RES-08 historical result without separate attachment evidence preserves transport semantics');
+$legacyHook = $legacy;
+$legacyHook['results'][1]['mail'] = 'hook';
+$html = msmRenderBooking($legacyHook, '');
+list(list($summary, $details)) = bookingResultParts($html);
+verify(strpos($summary, 'MSMMail_hook') !== false && strpos($summary, 'MSMAttachment_unknown') !== false
+	&& strpos($details, 'MSMAttachment_verified_for_transport') === false && strpos($html, 'MSMMailTotals:0|1|0') !== false,
+	'F102-01 historical invoice hook leaves attachment uncertain and preserves known hook evidence');
 
 $legacy['results'][1]['stop'] = true;
 list(list($summary, $details)) = bookingResultParts(msmRenderBooking($legacy, ''));
@@ -569,6 +654,7 @@ list(list($summary, $details)) = bookingResultParts(msmRenderBooking($legacy, ''
 verify(strpos($summary, 'MSMCompletionStatus: Unknown') !== false && strpos($summary, 'MSMTerminalBatchStop') === false
 	&& strpos($summary, 'MSMCompletion_unknown') === false, 'RES-08 unrecognized completion does not invent a STOP');
 echo "RES-01–RES-08 booking result summary/detail assertions passed.\n";
+echo "F102-01 profile-aware mail and attachment presentation assertions passed.\n";
 
 // Use the same domain and module search path as Core, without bootstrapping Dolibarr.
 require_once __DIR__.'/../../core/modules/modMemberSubscriptionMassaction.class.php';
@@ -664,7 +750,7 @@ try {
    verify(strpos($resultHtml, $expected) !== false && strpos($resultHtml, 'INV-<42>') === false
     && (strpos($resultHtml, 'facid=42') !== false) === $linked, 'Issue #65 localized and escaped invoice result '.$locale.(int) $linked);
   }
-  foreach (array('ShowDetails', 'Email', 'MailingStatusError', 'Unknown', 'MSMHideDetails') as $key) {
+  foreach (array('ShowDetails', 'Email', 'MailingStatusError', 'Unknown', 'MSMHideDetails', 'MSMMailEvidenceInconsistent') as $key) {
    verify(isset($langs->tab_translate[$key]) && strpos(msmText($key), '%') === false, 'RES-09 native or module result label without arguments '.$locale.' '.$key);
   }
   $invoiceResult['results'][1]['mail'] = 'failed';
