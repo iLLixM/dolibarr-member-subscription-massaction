@@ -374,34 +374,136 @@ foreach (array(array('missing' => 0), array('hidden' => 0), array('required' => 
 class FinalEndContract { final public function update_end_date($user) {} }
 class TypedEndContract { public function update_end_date($user): int { return 1; } }
 foreach (array('FinalEndContract', 'TypedEndContract') as $class) {
-	rejects(static function () use ($class) { MsmCoreCompatibility::extension($class, 'update_end_date', 1); }, 'incompatible observer rejected before declaration');
+	rejects(static function () use ($class) { MsmCoreCompatibility::extension($class, 'update_end_date', 1, 1); }, 'incompatible observer rejected before declaration');
 }
-$probe = 'define("DOL_DOCUMENT_ROOT", '.var_export(DOL_DOCUMENT_ROOT, true).');'
-	.'class CommonHookActions { final public function doMassActions($parameters, &$object, &$action, $hookmanager = null) {} }'
-	.'require '.var_export(realpath(__DIR__.'/../../class/actions_membersubscriptionmassaction.class.php'), true).';'
-	.'$hook = new ActionsMemberSubscriptionMassaction(null); $o = null; $a = "";'
-	.'exit($hook->doMassActions(array("massaction" => "memberSubscriptionMassactionStart"), $o, $a) === -1 ? 0 : 1);';
-exec(escapeshellarg(PHP_BINARY).' -r '.escapeshellarg($probe), $probeOutput, $probeExit);
-check($probeExit === 0, 'incompatible Core hook controlled without inheritance fatal');
-// PR11-F02: declarations run in isolated processes, so a fatal cannot hide a
-// successful rejection. Abstract bases with implemented obligations remain valid.
-foreach (array(false, true) as $extra) {
+/** Run each signature probe in a fresh PHP process. */
+function inheritanceProbe($declarations, $entry, $checks, $marker, $label)
+{
 	$probe = 'define("DOL_DOCUMENT_ROOT", '.var_export(DOL_DOCUMENT_ROOT, true).');'
-		.'abstract class CommonHookActions { abstract public function addMoreMassActions($p, &$o, &$a, $h = null);'
-		.'abstract public function doMassActions($p, &$o, &$a, $h = null);'
-		.($extra ? 'abstract public function futureRequired();' : '').'}'
-		.'require '.var_export(realpath(__DIR__.'/../../class/actions_membersubscriptionmassaction.class.php'), true).';'
-		.'$h = new ActionsMemberSubscriptionMassaction(null);'
-		.'exit(is_subclass_of($h, "CommonHookActions") === '.($extra ? 'false' : 'true').' ? 0 : 1);';
-	$probeOutput = array(); exec(escapeshellarg(PHP_BINARY).' -r '.escapeshellarg($probe).' 2>&1', $probeOutput, $probeExit);
-	check($probeExit === 0, 'PR11 abstract hook obligations '.(int) $extra.' '.implode(' ', $probeOutput));
+		.'define("DOL_VERSION", "99.0.0");'.$declarations
+		.'$entry = '.var_export(realpath(__DIR__.'/../../class/'.$entry), true).';'.$checks;
+	$command = escapeshellarg(PHP_BINARY).' -d display_errors=stderr -d error_reporting=-1 -r '.escapeshellarg($probe).' 2>&1';
+	exec($command, $output, $exit);
+	check($exit === 0 && $output === array($marker), $label.' exit='.$exit.' '.implode(' ', $output));
 }
-$probe = 'define("DOL_DOCUMENT_ROOT", '.var_export(DOL_DOCUMENT_ROOT, true).');'
-	.'abstract class Adherent { public function update_end_date($u) {} abstract public function futureRequired(); }'
-	.'try { require '.var_export(realpath(__DIR__.'/../../class/bookingmember.class.php'), true).'; }'
-	.'catch (RuntimeException $e) { exit($e->getMessage() === "MSMCoreContractUnsupported" ? 0 : 2); } exit(1);';
-$probeOutput = array(); exec(escapeshellarg(PHP_BINARY).' -r '.escapeshellarg($probe).' 2>&1', $probeOutput, $probeExit);
-check($probeExit === 0, 'PR11 abstract member rejected before declaration '.implode(' ', $probeOutput));
+
+$hookChecks = <<<'PHP'
+require $entry;
+$hook = new ActionsMemberSubscriptionMassaction(null);
+$object = null;
+$action = '';
+if (get_class($hook) !== 'ActionsMemberSubscriptionMassaction') { exit(3); }
+if (is_subclass_of($hook, 'CommonHookActions')) {
+	foreach (array('addMoreMassActions' => array(4, 3), 'doMassActions' => array(4, 3), '__construct' => array(1, 1)) as $method => list($total, $required)) {
+		$r = new ReflectionMethod($hook, $method);
+		if ($r->getNumberOfParameters() !== $total || $r->getNumberOfRequiredParameters() !== $required
+			|| ($total === 4 && (!$r->getParameters()[1]->isPassedByReference() || !$r->getParameters()[2]->isPassedByReference()))) { exit(4); }
+	}
+	echo "hook: inherited\n";
+} else {
+	$code = 'MSMCoreContractUnsupported';
+	if ($hook->error !== $code || $hook->errors !== array($code)
+		|| $hook->addMoreMassActions(array('currentcontext' => 'memberlist'), $object, $action) !== 0 || $hook->resprints !== ''
+		|| $hook->doMassActions(array('massaction' => 'memberSubscriptionMassactionStart'), $object, $action) !== -1
+		|| $hook->doMassActions(array('massaction' => 'createsubscription'), $object, $action) !== 0) { exit(5); }
+	echo "hook: controlled fallback\n";
+}
+PHP;
+$optionalAction = '($p, &$o, &$a = null, $h = null)';
+$optionalManager = '($p, &$o, &$a, $h = null)';
+$requiredManager = '($p, &$o, &$a, $h)';
+$hookCases = array(
+	'no parent overrides' => array('abstract class CommonHookActions {}', true),
+	'concrete compatible hooks' => array('class CommonHookActions {public function addMoreMassActions'.$optionalManager.' {} public function doMassActions'.$requiredManager.' {}}', true),
+	'abstract compatible hooks' => array('abstract class CommonHookActions {abstract public function addMoreMassActions'.$requiredManager.'; abstract public function doMassActions'.$optionalManager.';}', true),
+	'PR11-F02 abstract extra hook' => array('abstract class CommonHookActions {abstract public function addMoreMassActions'.$optionalManager.'; abstract public function doMassActions'.$optionalManager.'; abstract public function futureRequired();}', false),
+	'final hook' => array('class CommonHookActions {final public function doMassActions'.$optionalManager.' {}}', false),
+	'static hook' => array('class CommonHookActions {public static function doMassActions'.$optionalManager.' {}}', false),
+	'reference mismatch' => array('class CommonHookActions {public function doMassActions($p, $o, &$a, $h = null) {}}', false),
+	'reference return' => array('class CommonHookActions {public function &doMassActions'.$optionalManager.' {}}', false),
+	'abstract required constructor' => array('abstract class CommonHookActions {abstract public function __construct($db);}', true),
+	'abstract optional constructor' => array('abstract class CommonHookActions {abstract public function __construct($db = null);}', false),
+	'ordinary optional constructor' => array('class CommonHookActions {public function __construct($db = null) {}}', true),
+	'final constructor' => array('class CommonHookActions {final public function __construct($db = null) {}}', false),
+	'optional interface prototype' => array('interface Ctor {public function __construct($db = null);} class CommonHookActions implements Ctor {public function __construct($db = null) {}}', false),
+	'required interface prototype' => array('interface Ctor {public function __construct($db);} class CommonHookActions implements Ctor {public function __construct($db) {}}', true),
+	'inherited optional abstract constructor prototype' => array('abstract class Ctor {abstract public function __construct($db = null);} class CommonHookActions extends Ctor {public function __construct($db = null) {}}', false),
+	'relaxed concrete constructor of required abstract prototype' => array('abstract class Ctor {abstract public function __construct($db);} class ParentCtor extends Ctor {public function __construct($db = null) {}} class CommonHookActions extends ParentCtor {}', true),
+	'private optional parent method' => array('class CommonHookActions {private function doMassActions'.$optionalAction.' {}}', true),
+);
+foreach (array('addMoreMassActions', 'doMassActions') as $method) {
+	$hookCases['concrete optional action '.$method] = array('class CommonHookActions {public function '.$method.$optionalAction.' {}}', false);
+	$hookCases['abstract optional action '.$method] = array('abstract class CommonHookActions {abstract public function '.$method.$optionalAction.';}', false);
+}
+foreach ($hookCases as $label => list($declaration, $accepted)) {
+	inheritanceProbe($declaration, 'actions_membersubscriptionmassaction.class.php', $hookChecks,
+		$accepted ? 'hook: inherited' : 'hook: controlled fallback', $label);
+}
+
+$memberChecks = <<<'PHP'
+try {
+	require $entry;
+} catch (RuntimeException $error) {
+	if ($error->getMessage() !== 'MSMCoreContractUnsupported' || class_exists('MsmBookingMember', false)) { exit(3); }
+	echo "member: controlled rejection\n";
+	exit;
+}
+if (!is_subclass_of('MsmBookingMember', 'Adherent')) { exit(4); }
+$method = new ReflectionMethod('MsmBookingMember', 'update_end_date');
+if ($method->getNumberOfParameters() !== 1 || $method->getNumberOfRequiredParameters() !== 1) { exit(5); }
+echo "member: inherited\n";
+PHP;
+$memberCases = array(
+	'concrete member adapter' => array('class Adherent { public function update_end_date($u) {} }', true),
+	'optional member update_end_date' => array('class Adherent { public function update_end_date($u = null) {} }', false),
+	'PR11-F02 abstract member obligation' => array('abstract class Adherent { public function update_end_date($u) {} abstract public function futureRequired(); }', false),
+	'abstract update_end_date is not callable' => array('abstract class Adherent { abstract public function update_end_date($u); }', false),
+);
+foreach ($memberCases as $label => list($declaration, $accepted)) {
+	inheritanceProbe($declaration, 'bookingmember.class.php', $memberChecks,
+		$accepted ? 'member: inherited' : 'member: controlled rejection', $label);
+}
+
+$bookingProbe = <<<'PHP'
+function isModEnabled($name) { return $name === 'member'; }
+function forbiddenEffect() { $GLOBALS['effects']++; throw new LogicException('Unexpected profile, transaction or business call'); }
+class Adherent
+{
+	public function subscription($a, $b, $c, $d, $e, $f, $g, $h, $i, $j) { forbiddenEffect(); }
+	public function fetch($a, $b, $c, $d, $e, $f) { forbiddenEffect(); }
+	public function update_end_date($user = null) { forbiddenEffect(); }
+}
+PHP;
+$bookingChecks = <<<'PHP'
+require $entry;
+$effects = 0;
+$db = new class {
+	public $transaction_opened = 0;
+	public function begin() { forbiddenEffect(); }
+	public function commit() { forbiddenEffect(); }
+	public function rollback() { forbiddenEffect(); }
+	public function query($sql) { forbiddenEffect(); }
+	public function prefix() { forbiddenEffect(); }
+	public function escape($value) { forbiddenEffect(); }
+	public function idate($date) { forbiddenEffect(); }
+	public function plimit($limit) { forbiddenEffect(); }
+	public function fetch_object($result) { forbiddenEffect(); }
+	public function free($result) { forbiddenEffect(); }
+};
+$service = new class($db) extends MsmBookingService {
+	protected function profiles() { forbiddenEffect(); }
+};
+$user = new class {
+	public function hasRight($module, $right, $sub = '') { return true; }
+};
+$result = $service->book(1, array(), array('invoice' => false), $user, false);
+if ($result['status'] !== 'failed' || $result['message'] !== 'MSMCoreContractUnsupported'
+	|| $result['diagnostic']['stage'] !== 'preflight' || $effects !== 0 || class_exists('MsmBookingMember', false)) { exit(3); }
+echo "booking: controlled preflight rejection\n";
+PHP;
+inheritanceProbe($bookingProbe, 'booking.class.php', $bookingChecks, 'booking: controlled preflight rejection',
+	'optional member end-date method rejected before profile or transaction admission');
+echo "PR11-F03 required-parameter inheritance and booking preflight passed.\n";
 require_once __DIR__.'/../../class/booking.class.php';
 $untouched = new class {
 	public $transaction_opened = 0; public $calls = 0;

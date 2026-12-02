@@ -718,3 +718,13 @@ the count-only notice before member or database context access. Permitted
 selections preserve order through authorization and run creation. The CLI
 fixtures verify the redirect status and route construction. Actual HTTP header
 bytes and Core request parsing are outside this evidence.
+
+## Issue #12 required-parameter inheritance
+
+The standalone runner uses isolated PHP subprocesses to verify controlled
+fallback or rejection for incompatible hook and member-adapter signatures.
+Compatible abstract and concrete contracts, constructor prototypes and private
+parent methods retain their supported behavior. The booking capability fixture
+requires rejection before profile admission or transaction and business calls.
+The pinned booking runner covers existing R16 behavior separately. These are
+synthetic compatibility checks for this correction.

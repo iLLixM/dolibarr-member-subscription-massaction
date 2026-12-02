@@ -4,7 +4,7 @@
  */
 require_once __DIR__.'/corecompatibility.class.php';
 MsmCoreCompatibility::load('adherents/class/adherent.class.php', 'Adherent', array('update_end_date' => 1));
-MsmCoreCompatibility::extension('Adherent', 'update_end_date', 1);
+MsmCoreCompatibility::extension('Adherent', 'update_end_date', 1, 1);
 /** Observe R16 without changing the core API or bypassing its triggers. */
 if (!class_exists('MsmBookingMember', false)) {
 class MsmBookingMember extends Adherent
