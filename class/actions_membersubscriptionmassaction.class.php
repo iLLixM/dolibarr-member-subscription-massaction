@@ -68,15 +68,18 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 			accessforbidden();
 		}
 		try {
-			// Validate raw shape before integer normalization can hide malformed IDs.
-			$ids = msmSelectionIds($_POST['toselect'] ?? null, is_array($_POST['toselect'] ?? null) ? count($_POST['toselect']) : 0);
-			if ($ids !== msmSelectionIds($parameters['toselect'] ?? null, count($ids))) {
-				throw new InvalidArgumentException('MSMInvalidSelection');
-			}
-			if (count($ids) > msmBatchLimit()) {
-				$notice = msmBatchNotice($_SESSION, count($ids), (int) $user->id, (int) $conf->entity, dol_now());
+			$selection = $_POST['toselect'] ?? null;
+			$limit = msmBatchLimit();
+			if (is_array($selection) && ($count = count($selection)) > $limit) {
+				// Report submitted elements before inspecting individual IDs or the hook selection.
+				$notice = msmBatchNotice($_SESSION, $count, (int) $user->id, (int) $conf->entity, dol_now());
 				header('Location: '.dol_buildpath('/membersubscriptionmassaction/subscription.php', 1).'?batchlimit='.$notice, true, 303);
 				exit;
+			}
+			// Validate raw shape before integer normalization can hide malformed IDs.
+			$ids = msmSelectionIds($selection, $limit);
+			if ($ids !== msmSelectionIds($parameters['toselect'] ?? null, count($ids))) {
+				throw new InvalidArgumentException('MSMInvalidSelection');
 			}
 			// Core may construct HookManager before DebugBar wraps the global driver.
 			$handler = $GLOBALS['db'] ?? null;
