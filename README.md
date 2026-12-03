@@ -11,7 +11,7 @@ Visit [GitHub Releases](https://github.com/iLLixM/dolibarr-member-subscription-m
 ## Main features
 
 - Bulk processing of selected members directly from the Dolibarr Members list.
-- Automatic determination of individual subscription amounts and suggested subscription periods, with a read-only preview before confirmation.
+- Automatic determination of individual subscription amounts and suggested subscription periods, with optional per-member amount editing in the preview and read-only confirmation.
 - Individual adjustment of subscription start and end dates, application of a common start date to all selected members, and recalculation of suggested end dates.
 - Optional alignment of subscription end dates with the configured calendar rules.
 - Detection of overlapping subscription periods, with individual approval of overlaps before booking. Unconfirmed overlaps are skipped.

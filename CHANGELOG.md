@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.3
+
+Usability and workflow update to 0.1.2.
+
+### Improvements
 
 - Added inline editing of individual contribution amounts in the subscription preview, with per-member reset, precise mixed totals and read-only confirmation.
 
