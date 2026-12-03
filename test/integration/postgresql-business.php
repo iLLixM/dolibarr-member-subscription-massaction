@@ -9,6 +9,7 @@ require_once __DIR__.'/../../class/booking.class.php';
 require_once __DIR__.'/../../class/invoice.class.php';
 require_once __DIR__.'/../../lib/booking.lib.php';
 require_once __DIR__.'/../../lib/preview.lib.php';
+require_once __DIR__.'/../fixtures/finance-origin.php';
 
 final class PgFixtureActor
 {
@@ -63,10 +64,11 @@ final class PgFixtureInvoiceService extends MsmInvoiceService
 {
 	private $memberId;
 	private $failure;
-	public function __construct($db,$observer,$guard,$checkpoint,$booking,$id,$failure)
+	private $otherCheckpoint;
+	public function __construct($db,$observer,$guard,$checkpoint,$booking,$id,$failure,$otherCheckpoint)
 	{
 		parent::__construct($db,$observer,$guard,$checkpoint,$booking);
-		$this->memberId = $id; $this->failure = $failure;
+		$this->memberId = $id; $this->failure = $failure; $this->otherCheckpoint = $otherCheckpoint;
 	}
 	public function create($member,$subscription,array $row,$actor,array &$diagnostic)
 	{
@@ -79,14 +81,15 @@ final class PgFixtureInvoiceService extends MsmInvoiceService
 			$guardContext->setAccessible(true);
 			$guardContext->setValue($otherGuard,$otherContext);
 			foreach (array(
-				array($this->databaseState,clone $this->activeGuard,$member,$row,$actor),
-				array(new MsmDatabaseState($this->db,$otherContext),$otherGuard,$member,$row,$actor),
-				array($this->databaseState,$this->activeGuard,clone $member,$row,$actor),
-				array($this->databaseState,$this->activeGuard,$member,array_replace($row,array('amount'=>9)),$actor),
-				array($this->databaseState,$this->activeGuard,$member,$row,clone $actor),
-			) as list($observer,$guard,$candidate,$proposed,$caller)) {
+				array($this->databaseState,clone $this->activeGuard,$this->coreCheckpoint,$member,$row,$actor),
+				array(new MsmDatabaseState($this->db,$otherContext),$otherGuard,$this->coreCheckpoint,$member,$row,$actor),
+				array($this->databaseState,$this->activeGuard,$this->otherCheckpoint,$member,$row,$actor),
+				array($this->databaseState,$this->activeGuard,$this->coreCheckpoint,clone $member,$row,$actor),
+				array($this->databaseState,$this->activeGuard,$this->coreCheckpoint,$member,array_replace($row,array('amount'=>9)),$actor),
+				array($this->databaseState,$this->activeGuard,$this->coreCheckpoint,$member,$row,clone $actor),
+			) as list($observer,$guard,$checkpoint,$candidate,$proposed,$caller)) {
 				pgCheck($guard->active()['owned'], 'F107-03 fixture has independent active guard evidence');
-				$probe = new class($this->db,$observer,$guard,$this->coreCheckpoint,$this->booking ?? null) extends MsmInvoiceService {
+				$probe = new class($this->db,$observer,$guard,$checkpoint,$this->booking ?? null) extends MsmInvoiceService {
 					protected function customer()
 					{
 						print "F107-03 foreign originating finance evidence reached Core customer boundary.\n";
@@ -166,6 +169,7 @@ final class PgFixtureInvoiceService extends MsmInvoiceService
 }
 final class PgFixtureBooking extends MsmBookingService
 {
+	public $otherCheckpoint;
 	private $fixtureContext;
 	private $row;
 	private $memberId;
@@ -190,7 +194,7 @@ final class PgFixtureBooking extends MsmBookingService
 		$service = parent::invoicing();
 		// Preserve the production factory's exact context, guard and checkpoint in the API-only double.
 		$state = (function () { return array($this->db,$this->databaseState,$this->activeGuard,$this->coreCheckpoint,$this->booking ?? null); })->call($service);
-		return new PgFixtureInvoiceService(...array_merge($state,array($this->memberId,$this->failure)));
+		return new PgFixtureInvoiceService(...array_merge($state,array($this->memberId,$this->failure,$this->otherCheckpoint)));
 	}
 }
 
@@ -245,6 +249,7 @@ function pgBusinessFixtures(MsmDatabaseContext $context, $peer)
 			$fresh = $row;
 			if ($id === 4) { $fresh['overlaps'] = array(array('id'=>9)); }
 			$book = new PgFixtureBooking($db,$observer,$id,$fresh,$id === 3);
+			if ($id === 1) { $book->otherCheckpoint = f107OtherFinanceCheckpoint($initial,$id,$actor,'CoreGuarded',$context); }
 			$result = $book->book($id,$row+array('_profile'=>$binding),$options,$actor,false,$checkpoint);
 			$good = in_array($id,array(1,2,5),true);
 			pgCheck($result['status'] === ($good ? 'success' : ($id === 4 ? 'skipped' : 'failed'))

@@ -114,6 +114,13 @@ class F64FinancePdf extends MsmInvoicePdfService
 	public $calls = 0;
 	public $root;
 	public $fault;
+	public function generate(array $identity, $user)
+	{
+		$result = parent::generate($identity,$user);
+		if ($this->fault === 'pdf-after-return') { $GLOBALS['db']->prefix_db = 'mismatch_'; }
+		return $result;
+	}
+
 	protected function currentUser($user) { return $user; }
 	protected function entityRoot($entity) { return $this->root; }
 	protected function load(array $identity, $user)
@@ -141,6 +148,15 @@ class F64FinanceMail extends MsmSubscriptionMail
 	public $fault;
 	public $hookCalls = 0;
 	public $transportCalls = 0;
+	public function sendWithEvidence($member,array $row,$user,$selected,array $invoice = null,$checkpoint = null,$id = null)
+	{
+		$result = parent::sendWithEvidence($member,$row,$user,$selected,$invoice,$checkpoint,$id);
+		if (in_array($this->fault,array('mail-after-return','no-attachment-after-return'),true)) {
+			$GLOBALS['db']->prefix_db = 'mismatch_';
+		}
+		return $result;
+	}
+
 	protected function permitted($user)
 	{
 		if (in_array($this->fault, array('early-mail-denial', 'no-attachment-denial'), true)) {
@@ -299,6 +315,9 @@ function f64FinanceCase($profile, $fault, array $order, $root)
 			'after-commit' => array('success','not_processed','not_processed','not_processed',0,0,0,1,1,1),
 			'before-pdf' => array('success','not_processed','not_processed','not_processed',0,0,0,1,1,1),
 			'after-pdf' => array('success','not_processed','unknown','not_processed',1,0,0,1,1,1),
+			'pdf-after-return' => array('success','not_processed','unknown','not_processed',1,0,0,1,1,1),
+			'mail-after-return' => array('success','not_processed','verified','unknown',1,1,1,1,1,1),
+			'no-attachment-after-return' => array('success','not_processed',null,'unknown',0,1,1,1,1,1),
 			'before-hook' => array('success','not_processed','verified','not_processed',1,0,0,1,1,1),
 			'in-hook' => array('success','not_processed','verified','unknown',1,1,0,1,1,1),
 			'in-smtp' => array('success','not_processed','verified','unknown',1,1,1,1,1,1),
@@ -370,6 +389,9 @@ $cases = array(
 	array('EnhancedMySQL','after-commit',array(1,2)),
 	array('CoreGuarded','before-pdf',array(1,2)),
 	array('MariaDBSnapshot','after-pdf',array(2,1)),
+	array('CoreGuarded','pdf-after-return',array(1,2)),
+	array('CoreGuarded','mail-after-return',array(1,2)),
+	array('CoreGuarded','no-attachment-after-return',array(1,2)),
 	array('CoreGuarded','before-hook',array(1,2)),
 	array('MariaDBSnapshot','before-hook',array(2,1)),
 	array('CoreGuarded','in-hook',array(1,2)),

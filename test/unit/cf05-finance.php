@@ -308,11 +308,31 @@ class Cf05MixedFinanceBooking extends Cf05FinanceBooking
 /** Switch the synthetic authoritative profile after Booking has admitted the member. */
 class Cf05ProfileLinearizationBooking extends Cf05FinanceBooking
 {
+	public $otherCheckpoint;
 	protected function makeInvoice($guard, $checkpoint)
 	{
-		return new class($this->profileDb,$this->databaseState,$guard,$checkpoint,$this) extends Cf05FinanceInvoice {
+		return new class($this->profileDb,$this->databaseState,$guard,$checkpoint,$this,$this->otherCheckpoint) extends Cf05FinanceInvoice {
+			private $otherCheckpoint;
+			public function __construct($db,$observer,$guard,$checkpoint,$booking,$otherCheckpoint) {
+				parent::__construct($db,$observer,$guard,$checkpoint,$booking);
+				$this->otherCheckpoint = $otherCheckpoint;
+			}
 			public function create($member,$subscription,array $row,$actor,array &$diagnostic)
 			{
+				$probe = new MsmInvoiceService($this->db,$this->databaseState,$this->activeGuard,$this->otherCheckpoint,$this->booking);
+				fails(function () use ($probe,$member,$subscription,$row,$actor,&$diagnostic) {
+					$probe->create($member,$subscription,$row,$actor,$diagnostic);
+				},'MSMCoreGuardedSessionUnsupported');
+				$lifecycle = new ReflectionProperty(MsmCoreGuardedTransaction::class,'financeLifecycle');
+				$lifecycle->setAccessible(true);
+				$origin = $lifecycle->getValue($this->activeGuard);
+				// Same guard object and active sample, but a different logical BEGIN token.
+				$lifecycle->setValue($this->activeGuard,new stdClass());
+				try {
+					fails(function () use ($member,$subscription,$row,$actor,&$diagnostic) {
+						parent::create($member,$subscription,$row,$actor,$diagnostic);
+					},'MSMCoreGuardedSessionUnsupported');
+				} finally { $lifecycle->setValue($this->activeGuard,$origin); }
 				$raw = json_decode($this->db->profileRaw,true);
 				$raw['profile'] = 'EnhancedMySQL';
 				$this->db->profileRaw = json_encode($raw);
@@ -678,12 +698,17 @@ try {
 			'results'=>array(1=>array('status'=>'unknown','stop'=>false),
 				2=>array('status'=>'unknown','stop'=>false)),'overlap'=>array());
 		$_SESSION=array('msm_previews'=>array($key=>$state));
+		$confirmed = $state;
 		$checkpoint=new MsmFileBookingCheckpoint($key);
 		verify(session_write_close(),'CF05 persisted original confirm '.$case['name']);
 		verify(session_start(),'CF05 consume session '.$case['name']);
 		$state['phase']='processing'; $state['revision']=6;
 		$_SESSION['msm_previews'][$key]=$state;
 		verify(session_write_close(),'CF05 persist consumption '.$case['name']);
+		if (!empty($case['linearized'])) {
+			require_once __DIR__.'/../fixtures/finance-origin.php';
+			$flow->otherCheckpoint = f107OtherFinanceCheckpoint($confirmed,1,$user,'PostgreSQLGuarded');
+		}
 		// Owner 2026-11-22 explicitly reactivates finance in the actual
 		// production profile, without bypassing the original file-session.
 		$productionProfile=new MsmTransactionProfile($db,new SyntheticDatabaseState($db),1);
