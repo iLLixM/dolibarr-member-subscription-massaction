@@ -87,3 +87,45 @@ check(blocked.button.disabled && blocked.status.hidden && blocked.submit(blocked
   && !blocked.form.children.length, 'pageshow and submit preserve original server-disabled state');
 check(!blocked.submit(new Element('edit')), 'edit remains usable with a disabled booking button');
 console.log(passed + ' loading indicator assertions passed (synthetic DOM; no browser).');
+
+function resultsFixture(detailsCount, labels = true, readyState = 'complete') {
+  const button = new Element();
+  const table = new Element();
+  const details = Array.from({length: detailsCount}, () => new Element());
+  button.hidden = true;
+  button.textContent = 'Hide details';
+  button.setAttribute('aria-expanded', 'true');
+  if (labels) {
+    button.setAttribute('data-show', 'Show details');
+    button.setAttribute('data-hide', 'Hide details');
+  }
+  table.querySelectorAll = (selector) => {
+    check(selector === '[data-msm-result-detail]', 'only technical details are selected');
+    return details;
+  };
+  const handlers = {};
+  vm.runInNewContext(source, {
+    document: {
+      readyState,
+      getElementById: (id) => ({'msm-result-toggle': button, 'msm-booking-results': table}[id]),
+      addEventListener: (name, fn) => { handlers[name] = fn; }
+    }
+  });
+  return {button, details, handlers};
+}
+
+const results = resultsFixture(2, true, 'loading');
+check(results.button.hidden && results.details.every((detail) => !detail.hidden), 'server markup stays accessible before initialization');
+results.handlers.DOMContentLoaded();
+check(!results.button.hidden && results.details.every((detail) => detail.hidden)
+  && results.button.getAttribute('aria-expanded') === 'false' && results.button.textContent === 'Show details', 'one collapsed toggle after initialization');
+results.button.listeners.click();
+check(results.details.every((detail) => !detail.hidden) && results.button.getAttribute('aria-expanded') === 'true'
+  && results.button.textContent === 'Hide details', 'all technical details revealed together');
+results.button.listeners.click();
+check(results.details.every((detail) => detail.hidden) && results.button.getAttribute('aria-expanded') === 'false'
+  && results.button.textContent === 'Show details', 'all technical details collapsed together');
+const noLabels = resultsFixture(2, false);
+check(noLabels.button.hidden && noLabels.details.every((detail) => !detail.hidden), 'incomplete controls leave fallback content visible');
+check(resultsFixture(0).button.hidden, 'no dead control when there are no technical details');
+console.log(passed + ' total loading and result-toggle assertions passed (synthetic DOM; no browser).');

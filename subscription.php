@@ -175,7 +175,9 @@ try {
 	$state['rows'] = array();
 }
 $titlekey = msmPageTitleKey($state['phase']);
-$morejs = $state['phase'] === 'confirm' ? array(dol_buildpath('/membersubscriptionmassaction/js/subscription.js', 1)) : array();
+$showResults = in_array($state['phase'], array('done', 'processing'), true) && !empty($state['rows']);
+if ($showResults) { $langs->load('mails'); }
+$morejs = $state['phase'] === 'confirm' || $showResults ? array(dol_buildpath('/membersubscriptionmassaction/js/subscription.js', 1)) : array();
 llxHeader('', $langs->trans($titlekey), '', '', 0, 0, $morejs);
 print load_fiche_titre($langs->trans($titlekey));
 if ($error) { print '<div class="error">'.msmText($error).'</div>'; }

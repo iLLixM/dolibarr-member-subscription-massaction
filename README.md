@@ -93,6 +93,8 @@ Under **Batch processing** in module setup, administrators can set a maximum of 
 2. Review the read-only preview. Check dates, amounts, and invoice, customer-creation, and email options. Confirm each intended overlap. Unchecked overlaps are skipped.
 3. Confirm the run once and review the per-member results.
 
+The results show links to the confirmed contribution and any invoice you can open. Review visible warnings even when a contribution was saved. Use **Show details** to expand the technical results for the whole batch.
+
 **Successful** means the contribution was saved with confirmed completion. **Skipped** includes the reason, such as an unchecked overlap. **Failed** indicates a definite failure, and **Unknown** indicates an outcome that could not be confirmed. A stopped batch preserves the results already reached. **Not processed** identifies members it never reached.
 
 ## Operating limits

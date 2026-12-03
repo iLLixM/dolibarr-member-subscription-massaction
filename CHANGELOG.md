@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Made booking results easier to scan with compact confirmation links, visible warnings and one control for technical details.
+
 ## 0.1.2
 
 Maintenance and usability update to 0.1.1.
