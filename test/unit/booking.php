@@ -656,6 +656,62 @@ verify(strpos($summary, 'MSMCompletionStatus: Unknown') !== false && strpos($sum
 echo "RES-01–RES-08 booking result summary/detail assertions passed.\n";
 echo "F102-01 profile-aware mail and attachment presentation assertions passed.\n";
 
+foreach (array(
+	array('CoreGuarded', false, true, 'transport', 'verified_for_transport', true),
+	array('CoreGuarded', false, false, 'transport', 'not_required', true),
+	array('EnhancedMySQL', false, true, 'transport', null, true),
+	array('EnhancedMySQL', false, true, 'hook', null, true),
+	array('MariaDBSnapshot', false, true, 'transport', null, true),
+	array('MariaDBSnapshot', false, true, 'hook', null, true),
+	array(null, null, true, 'transport', null, false),
+	array(null, null, true, 'hook', null, false),
+	array('CoreGuarded', true, true, 'not_selected', null, true),
+) as list($savedProfile, $selection, $invoice, $outcome, $attachment, $conflict)) {
+	$scenario = $invoice ? $finance : $normal;
+	$case = ($savedProfile ?? 'historical').' '.$outcome.' '.($invoice ? 'invoice' : 'contribution');
+	if ($savedProfile === null) { unset($scenario['profile']); }
+	else { $scenario['profile']['profile'] = $savedProfile; }
+	if ($selection === null) { unset($scenario['options']['sendmail']); }
+	else { $scenario['options']['sendmail'] = $selection; }
+	$scenario['results'][1]['mail'] = $outcome;
+	unset($scenario['results'][1]['attachment_status']);
+	if ($attachment !== null) { $scenario['results'][1]['attachment_status'] = $attachment; }
+	$html = msmRenderBooking($scenario, '');
+	list(list($summary, $details)) = bookingResultParts($html);
+	$totals = $conflict ? '0|0|1' : ($outcome === 'transport' ? '1|0|0' : '0|1|0');
+	verify((strpos($summary, 'class="warning">MSMMailEvidenceInconsistent') !== false) === $conflict
+		&& strpos($html, 'MSMMailTotals:'.$totals) !== false, 'F102-01 cumulative selection and pair validation '.$case);
+	if ($conflict) {
+		verify(strpos($details, '<q>MSMMail_'.$outcome.'</q>') !== false
+			&& ($attachment === null || strpos($details, '<q>MSMAttachment_'.$attachment.'</q>') !== false)
+			&& strpos($summary, 'MSMRecordedMailOutcome') === false, 'F102-01 contradictory recognized statements are retained only in details '.$case);
+	}
+}
+
+foreach (array('failed', 'denied', 'hook', 'disabled', 'missing', 'attachment_missing', 'unknown', 'not_processed', 'transport') as $index => $outcome) {
+	$scenario = $finance;
+	$scenario['results'][1]['mail'] = $outcome;
+	unset($scenario['results'][1]['attachment_status']);
+	if ($index % 2) { $scenario['results'][1]['attachment_status'] = null; }
+	$allowed = $index % 2 === 0;
+	$html = msmRenderBooking($scenario, '', array(1 => array('invoice' => $allowed, 'customer' => $allowed)));
+	list(list($summary, $details)) = bookingResultParts($html);
+	$recorded = '<q>MSMMail_'.$outcome.'</q>';
+	verify(strpos($summary, 'class="warning">MSMAttachmentStatus: MSMAttachment_unknown') !== false
+		&& (strpos($summary, 'class="warning">MSMRecordedMailOutcome: '.$recorded) !== false) === ($outcome !== 'transport')
+		&& strpos($summary, 'MSMMailEvidenceInconsistent') === false
+		&& strpos($summary, 'MSMTerminalBatchStop') === false && strpos($summary, 'MSMRollback') === false
+		&& strpos($html, 'value="book"') === false && strpos($details, $recorded) !== false,
+		'F102-02 incomplete evidence retains qualified actionable mail information '.$outcome);
+	verify(strpos($summary, 'rowid=1">Subscription #9</a>') !== false && strpos($summary, 'Invoice INV-&lt;42&gt; (#42)') !== false
+		&& strpos($html, 'INV-<42>') === false && (strpos($summary, 'facid=42') !== false) === $allowed
+		&& (strpos($details, 'socid=5') !== false) === $allowed && strpos($html, 'MSMInvoiceTotals:1|1|1|0') !== false
+		&& strpos($html, 'MSMResultTotals:1|0|0|0|'.price(12).' EUR') !== false && strpos($html, 'MSMMailTotals:0|0|1') !== false,
+		'F102-02 one warning and preserved confirmed results, escaping and access '.$outcome);
+}
+echo "F102-01 and F102-02 selection and incomplete mail evidence assertions passed.\n";
+
+
 // Use the same domain and module search path as Core, without bootstrapping Dolibarr.
 require_once __DIR__.'/../../core/modules/modMemberSubscriptionMassaction.class.php';
 $module = new modMemberSubscriptionMassaction(null);
@@ -750,7 +806,7 @@ try {
    verify(strpos($resultHtml, $expected) !== false && strpos($resultHtml, 'INV-<42>') === false
     && (strpos($resultHtml, 'facid=42') !== false) === $linked, 'Issue #65 localized and escaped invoice result '.$locale.(int) $linked);
   }
-  foreach (array('ShowDetails', 'Email', 'MailingStatusError', 'Unknown', 'MSMHideDetails', 'MSMMailEvidenceInconsistent') as $key) {
+  foreach (array('ShowDetails', 'Email', 'MailingStatusError', 'Unknown', 'MSMHideDetails', 'MSMMailEvidenceInconsistent', 'MSMRecordedMailOutcome') as $key) {
    verify(isset($langs->tab_translate[$key]) && strpos(msmText($key), '%') === false, 'RES-09 native or module result label without arguments '.$locale.' '.$key);
   }
   $invoiceResult['results'][1]['mail'] = 'failed';

@@ -80,7 +80,8 @@ function msmRenderBookingResult($memberId, array $result, array $options, $profi
 		$invoice = is_array($result['invoice'] ?? null) ? $result['invoice'] : array();
 		$invoiceId = msmResultId($invoice['id'] ?? null);
 		$invoiceSelected = !empty($options['invoice']);
-		$mailSelected = !empty($options['sendmail']);
+		$mailSelection = $options['sendmail'] ?? null;
+		$mailSelected = (bool) $mailSelection;
 		if ($invoiceId) {
 			$counts['invoice']++;
 			$ref = is_string($invoice['ref'] ?? null) ? $invoice['ref'] : '';
@@ -125,14 +126,15 @@ function msmRenderBookingResult($memberId, array $result, array $options, $profi
 		$attachmentKnown = in_array($recordedAttachment, $attachmentStates, true);
 		$mail = $mailKnown ? $recordedMail : ($mailSelected || $recordedMail !== null ? 'unknown' : null);
 
-		$inconsistent = $mailSelected && $recordedMail === 'not_selected';
+		$inconsistent = ($mailSelected && $recordedMail === 'not_selected')
+			|| ($mailSelection !== null && !$mailSelected && in_array($recordedMail, array('transport', 'hook'), true));
 		if ($recordedAttachment !== null) {
 			// A processing checkpoint can hold an unknown mail outcome before any attachment attempt.
 			if (in_array($mail, array(null, 'not_selected', 'not_processed'), true)) {
 				$inconsistent = $inconsistent || ($recordedAttachment !== 'not_processed'
 					&& ($attachmentSelected || !in_array($recordedAttachment, array('not_required', 'not_selected'), true)));
 			} elseif ($mail !== 'unknown' || $recordedAttachment !== 'not_processed') {
-				$inconsistent = !msmValidMailAttachmentEvidence(array('mail' => $mail, 'attachment' => $recordedAttachment), $withInvoice);
+				$inconsistent = $inconsistent || !msmValidMailAttachmentEvidence(array('mail' => $mail, 'attachment' => $recordedAttachment), $withInvoice);
 			}
 		}
 
@@ -142,11 +144,14 @@ function msmRenderBookingResult($memberId, array $result, array $options, $profi
 			$counts['mailwarning']++;
 			$text = $inconsistent ? msmText('MSMMailEvidenceInconsistent') : msmText('MSMAttachmentStatus').': '.msmText('MSMAttachment_unknown');
 			$summary .= '<div class="warning">'.$text.'</div>';
-			if ($missingRequired && $recordedMail === 'not_processed') {
-				$summary .= '<div class="warning">'.msmText('MSMMail_not_processed').'</div>';
+			if ($mailKnown) {
+				$recordedText = '<q>'.msmText('MSMMail_'.$recordedMail).'</q>';
+				if (!$inconsistent && $recordedMail !== 'transport') {
+					$summary .= '<div class="warning">'.msmText('MSMRecordedMailOutcome').': '.$recordedText.'</div>';
+				}
+				$details .= '<div>'.msmText('Email').': '.$recordedText.'</div>';
 			}
-			// Quote the saved statements as evidence rather than resolving the contradiction here.
-			if ($mailKnown) { $details .= '<div>'.msmText('Email').': <q>'.msmText('MSMMail_'.$recordedMail).'</q></div>'; }
+			// Quote the saved attachment statement without endorsing a contradiction.
 			if ($attachmentKnown) { $details .= '<div>'.msmText('MSMAttachmentStatus').': <q>'.msmText('MSMAttachment_'.$recordedAttachment).'</q></div>'; }
 		} else {
 			if ($mail !== null) {

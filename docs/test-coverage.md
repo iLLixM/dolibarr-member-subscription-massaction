@@ -752,8 +752,10 @@ It covers confirmed links and access fallbacks, unchanged totals, effect
 selection, visible warnings and reconciliation, historical results and the
 native DE/EN/FR translation loader. The F102-01 cases distinguish required
 CoreGuarded attachment evidence from its legitimate absence in other
-profiles and historical results. They retain contradictory saved values
-as details while showing uncertainty in the summary.
+profiles and historical results. The F102-01 and F102-02 delta matrix
+covers both selection contradictions and preserves actionable recorded
+mail information in the summary when required attachment evidence is
+incomplete. Contradictory saved statements remain in the details.
 The controller and post-commit runners
 retain the consumed-result, terminal, checkpoint and effect safeguards.
 The loading runner covers progressive enhancement and the confirmation

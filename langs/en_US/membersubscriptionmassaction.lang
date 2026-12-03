@@ -81,6 +81,7 @@ MSMMail_missing=Mail warning: no valid member email.
 MSMMail_disabled=Mail warning: sending globally disabled.
 MSMMail_denied=Mail warning: permission no longer available.
 MSMMail_unknown=Mail warning: outcome uncertain; no automatic resend.
+MSMRecordedMailOutcome=Recorded email outcome
 MSMMailEvidenceInconsistent=The stored email or attachment evidence is inconsistent. The outcome is uncertain. Do not resend automatically.
 MSMMail_attachment_missing=Mail warning: the verified invoice PDF is unavailable; no email was sent.
 MSMPdfVerified=Invoice PDF verified.
