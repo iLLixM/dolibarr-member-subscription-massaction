@@ -2,11 +2,11 @@
 
 ## Current authoritative development, architecture and release status
 
-**Current transition:** development cycle 0.2.0-dev under D-PG-04 / [#105](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105). Stable 0.1.3 is the accepted published baseline. The three existing profiles remain the only implemented/supported profiles. PostgreSQLGuarded is planned under [#15](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/15); see the final section below for the current authorization and evidence limits. Earlier release checkpoints are historical.
+**Current transition:** development cycle 0.2.0-dev under D-PG-04 / [#105](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105). Stable 0.1.3 is the accepted published baseline. The three established profiles retain their accepted scope. The AP-020-02 draft adds PostgreSQLGuarded under [#15](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/15); see the final section below for the current authorization and evidence limits. Earlier release checkpoints are historical.
 
 The published `0.1.0` release is fixed at `282b8915aaa1d56766c7e13f69ca6378e15a0bf0`. Its [completed release record](release-qualification-v0.1.0.md) owns artifact provenance, acceptance and evidence limits. `main` evolves independently for post-release work. The [product guide](../README.md) describes supported use.
 
-All three profiles implement bulk contributions, optional validated invoices, conditional linked third-party creation, post-commit PDF and confirmation email. Preview, confirmation, scoped rights, per-member results and bounded batch processing apply across profiles. See the [profile matrix](adr/ADR-0001-risk-register.md#profile-specific-observation-and-continuation) for observable guarantees and continuation differences.
+The three established profiles implement bulk contributions, optional validated invoices, conditional linked third-party creation, post-commit PDF and confirmation email. Preview, confirmation, scoped rights, per-member results and bounded batch processing apply across profiles. See the [profile matrix](adr/ADR-0001-risk-register.md#profile-specific-observation-and-continuation) for observable guarantees and continuation differences.
 
 ## Binding architecture/security contract
 
@@ -88,3 +88,16 @@ D-013-07 authorizes this focused stable 0.1.3 versioning candidate, changelog, b
 Under D-PG-01/02 (executed), D-PG-03 and its supplement (approved), and D-PG-04 (approved), [#105](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105) tracks release 0.2.0 and [#15](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/15) its central full PostgreSQL feature scope. One new profile, `PostgreSQLGuarded`, is planned with native transaction/XID identity and Core-plus-XID completion, READ COMMITTED and the bounded subscription relation fence, sole Booking outer transaction ownership and the shared Invoice guard. PostgreSQL 15+ is the target; primary real reference E is PostgreSQL 17.12, Core 24.0.3, PHP 8.2.35, direct native pgsql. PG-F01–07 and PG-LP01–08 are accepted within their documented source, scratch and capability limits, not as real business or hosted qualification. No additional administrative monitoring privileges required in the tested configuration. Unqualified pooling/wrappers remain excluded. Existing MySQL/MariaDB profiles, business logic, security, PHP 7.4 syntax, qualification and recovery contracts remain unchanged; #58 remains deferred.
 
 AP-020-01 prepares only 0.2.0-dev metadata, Unreleased changelog and the assessed Env E documentation. PostgreSQL remains unsupported by the actual module. R020-02 requires exact candidate qualification, separate Owner merge and integrated acceptance. AP-020-02 remains pending separate authorization after that acceptance; PG-I01–04, PG-S01–03 and PG-Q01–10 are tracked in #105. Focused PostgreSQL CI/version evidence, real qualification and release procedure decision are subsequent work. Standard versus Extended Release and any beta remain undecided. No PostgreSQL production code, environment change, real business writes, SMTP sends, release or production deployment is authorized by this transition.
+
+### AP-020-02 PostgreSQLGuarded candidate
+
+D-PG-06 authorizes implementation and bounded technical qualification. The
+candidate adds native PostgreSQL setup, an owned XID guard, shared business
+APIs and durable gates, conservative effect STOP and required PostgreSQL CI.
+See [architecture](adr/ADR-0001-core-first-transaction-profiles.md#postgresqlguarded),
+[test coverage](test-coverage.md#postgresqlguarded-implementation-qualification)
+and [#105](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105)
+for exact run evidence and remaining gates. Stable 0.1.3 and the historical
+observation above retain their original scope. Independent acceptance and
+real PostgreSQL business qualification are pending. AP-020-03–06 and
+R020-03–10 remain pending.

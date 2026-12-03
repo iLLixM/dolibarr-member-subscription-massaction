@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added the PostgreSQLGuarded profile for direct PostgreSQL connections, including profile setup, contributions, optional invoicing and post-commit PDF and email. Technical qualification and real business qualification are tracked separately.
+
 ## 0.1.3
 
 Usability and workflow update to 0.1.2.

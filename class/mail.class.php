@@ -77,10 +77,10 @@ class MsmSubscriptionMail
 			$mail = new CMailFile($subject, (string) $member->email, $from,
 				$ishtml ? dol_htmlentitiesbr($text) : $text, $paths, $mimes, $names,
 				'', '', 0, $ishtml, '', '', 'mem'.$member->id, $header);
-			if ($this->context !== null) { $this->context->requireCurrent(); }
+			if ($this->context !== null) { $this->context->requireEffectContext(); }
 			return $this->sendObservedSmtp($mail, $isolatedSmtpFailure);
 		}
-		if ($this->context !== null) { $this->context->requireCurrent(); }
+		if ($this->context !== null) { $this->context->requireEffectContext(); }
 		$result = $member->sendEmail($message, $subject, $paths, $mimes, $names, '', '', 0, $ishtml, '', $header);
 		return $result > 0 ? 'transport' : 'failed';
 	}
@@ -137,7 +137,7 @@ class MsmSubscriptionMail
 				throw new RuntimeException('MSMCoreGuardedSessionUnsupported');
 			}
 			$profile = $this->evidenceProfile()->current();
-			if (($profile['profile'] ?? null) !== 'CoreGuarded'
+			if (!MsmTransactionProfile::requiresCheckpoint($profile['profile'] ?? null)
 				|| empty($profile['features']['sendmail'])
 				|| ($invoice !== null && empty($profile['features']['invoice']))) {
 				throw new RuntimeException('MSMProfileFeatureUnavailable');
@@ -149,12 +149,12 @@ class MsmSubscriptionMail
 			// Denied/uncertain admission must never reach a hook or SMTP.
 			return array('mail' => 'denied', 'attachment' => $invoice === null ? 'not_required' : 'not_sent', 'continuation' => 'blocked');
 		} finally {
-			if ($this->context !== null) { $this->context->requireCurrent(); }
+			if ($this->context !== null) { $this->context->requireEffectContext(); }
 		}
 		// Preserve legacy send() return values while treating negative results
 		// after entering any hook or SMTP call as potentially effected.
 		$afterEffect = false;
-		$isolatedSmtpFailure = false;
+		$isolatedSmtpFailure = $profile['profile'] === 'CoreGuarded' ? false : null;
 		$status = $this->dispatch($member, $row, $user, $selected, $invoice, $afterEffect, $isolatedSmtpFailure);
 		if ($afterEffect && !in_array($status, array('transport', 'hook'), true)) {
 			$status = 'unknown';
@@ -168,11 +168,12 @@ class MsmSubscriptionMail
 			elseif ($status === 'unknown') { $attachment = 'unknown'; }
 		}
 		$delivery = array('mail' => $status, 'attachment' => $attachment);
-		if ($status === 'unknown' && $isolatedSmtpFailure) { $delivery['continuation'] = 'isolated_smtp_failure'; }
+		if ($profile['profile'] === 'CoreGuarded' && $status === 'unknown' && $isolatedSmtpFailure) { $delivery['continuation'] = 'isolated_smtp_failure'; }
 		return $delivery;
 	}
 	public function send($member, array $row, $user, $selected, array $invoice = null)
 	{
+		if (($this->db->type ?? null) === 'pgsql') { return $selected ? 'denied' : 'not_selected'; }
 		$afterEffect = false;
 		return $this->dispatch($member, $row, $user, $selected, $invoice, $afterEffect);
 	}
@@ -203,14 +204,14 @@ class MsmSubscriptionMail
 		}
 		$previous = $hookmanager; $previousLangs = $langs;
 		try {
-			if ($this->context !== null) { $this->context->requireCurrent(); }
+			if ($this->context !== null) { $this->context->requireEffectContext(); }
 			$object = clone $member; $action = 'subscription';
 			$hookmanager = $this->hooks();
 			$parameters = array('datesubscription' => $row['start'], 'amount' => $row['amount'], 'accountid' => 0, 'ccountid' => 0, 'operation' => '', 'label' => $row['description'], 'num_chq' => '', 'emetteur_nom' => '', 'emetteur_banque' => '', 'datesubend' => $row['end'], 'invoice' => $invoice);
-			if ($this->context !== null) { $this->context->requireCurrent(); }
+			if ($this->context !== null) { $this->context->requireEffectContext(); }
 			$afterEffect = true; // A hook can do external work before returning < 0.
 			$result = $hookmanager->executeHooks('sendMail', $parameters, $object, $action);
-			if ($this->context !== null) { $this->context->requireCurrent(); }
+			if ($this->context !== null) { $this->context->requireEffectContext(); }
 			if ($result < 0) { return 'failed'; }
 			if ($result > 0) { return 'hook'; }
 			// Respect a valid replacement, never silently change the confirmed recipient.

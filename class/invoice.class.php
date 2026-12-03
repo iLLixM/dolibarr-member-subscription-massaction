@@ -81,7 +81,12 @@ class MsmInvoiceService
 		// An explicitly injected guard must match the authoritative profile.
 		// In particular, a future CoreGuarded feature admission must never
 		// fall back to an Enhanced/P_S observer at this direct-service boundary.
-		if ($current['profile'] === 'CoreGuarded') {
+		if ($current['profile'] === 'PostgreSQLGuarded') {
+			if (!($this->activeGuard instanceof MsmPostgreSQLGuardedTransaction) || $this->databaseState->context() === null
+				|| !$this->activeGuard->isBoundTo($this->databaseState->context())) {
+				throw new RuntimeException('MSMTransactionUnknown');
+			}
+		} elseif ($current['profile'] === 'CoreGuarded') {
 			if (!($this->activeGuard instanceof MsmCoreGuardedTransaction)) { throw new RuntimeException('MSMTransactionUnknown'); }
 		} elseif (!($this->activeGuard instanceof MsmDatabaseState)) {
 			throw new RuntimeException('MSMTransactionUnknown');
@@ -95,7 +100,7 @@ class MsmInvoiceService
 		$this->owned();
 		// No direct CoreGuarded invoice call without the original Controller's
 		// already-consumed, owner/entity/profile/row-bound one-shot capability.
-		if ($this->activeGuard instanceof MsmCoreGuardedTransaction) {
+		if ($this->activeGuard instanceof MsmCoreGuardedTransaction || $this->activeGuard instanceof MsmPostgreSQLGuardedTransaction) {
 			if ($this->coreCheckpoint === null) { throw new RuntimeException('MSMCoreGuardedSessionUnsupported'); }
 			$this->coreCheckpoint->requireFinanceContinuation((int) $member->id, $row, $actor);
 		}

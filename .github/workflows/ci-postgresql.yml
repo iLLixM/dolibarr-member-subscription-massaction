@@ -1,0 +1,57 @@
+name: PostgreSQL native contracts
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  contracts:
+    name: PostgreSQL ${{ matrix.postgresql }} / PHP 8.2 / Dolibarr 24.0.3
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        postgresql: ['15', '17']
+    services:
+      postgres:
+        image: postgres:${{ matrix.postgresql }}-alpine
+        env:
+          POSTGRES_DB: msm_ci
+          POSTGRES_PASSWORD: local-ci-superuser
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d msm_ci"
+          --health-interval 5s
+          --health-timeout 4s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Dolibarr/dolibarr
+          ref: 5c6c7ff6a5112413b1c27221c8d11750afad56f8
+          path: .test-core
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pgsql
+          coverage: none
+      - name: Native least-privilege PostgreSQL contract
+        env:
+          DOLIBARR_TEST_ROOT: ${{ github.workspace }}/.test-core
+          MSM_PG_PORT: ${{ job.services.postgres.ports[5432] }}
+          MSM_PG_MAJOR: ${{ matrix.postgresql }}
+          PGPASSWORD: local-ci-superuser
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$MSM_PG_PORT" -U postgres -d msm_ci -f test/fixtures/postgresql.sql
+          php test/integration/postgresql.php
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$MSM_PG_PORT" -U postgres -d msm_ci -c "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_xact_status(xid8) FROM PUBLIC"
+          php test/integration/postgresql.php --expect-missing-xid-rights
+          php test/unit/postgresql-effects.php
+          python3 test/release.py PostgreSQLGateTests

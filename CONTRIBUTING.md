@@ -60,11 +60,12 @@ Both procedures enforce the same technical checks.
    complementary Full and Hosted CF-03 applicability. Identify
    PR results by the actual tested checkout or integration tree. The Owner
    manually merges the versioning PR.
-2. Confirm the integrated commit and successful Standard CI for the latest
+2. Confirm the integrated commit and successful Standard and PostgreSQL CI for the latest
    run and attempt of the push to `main`, including the complete expected
    matrix in one attempt. If the latest attempt is a partial re-run with
    missing jobs, use **Re-run all jobs**. The gate requires one complete
-   attempt. Any required additional exact-source Full or Hosted CI can use
+   attempt for each workflow on the same integrated SHA. PostgreSQL CI requires
+   both native PostgreSQL 15 and 17 jobs. Any required additional exact-source Full or Hosted CI can use
    the existing manual workflows. Record its tested source and results.
 3. In **Actions → Prepare release → Run workflow**, select `main`. Enter the
    committed version, the full integrated `main` SHA and the procedure. For
@@ -72,7 +73,7 @@ Both procedures enforce the same technical checks.
    qualification. The requested commit, dispatch commit and remote `main`
    must agree. If `main` has moved, reassess the new integrated identity.
 4. Leave **Dry-run** enabled for read-only verification. It checks source,
-   version, visible remote conflicts, Standard CI and two committed-source
+   version, visible remote conflicts, Standard and PostgreSQL CI and two committed-source
    builds. A successful run reports **DRY-RUN — BUILD AND PACKAGE VERIFIED**
    and stores both files as workflow artifacts. It does not test GitHub
    Release writes. To prepare the release, deliberately dispatch with

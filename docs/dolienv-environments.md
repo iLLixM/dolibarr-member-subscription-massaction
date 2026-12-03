@@ -53,8 +53,8 @@ was accepted under the D-PG-03 supplement. The actual non-owner application
 role used standard PUBLIC XID execution and ordinary table DML rights through
 the native Web connection, including two transaction cycles without business
 DML and a bounded subscription relation-lock probe. This is capability evidence,
-not business or shared-hosting qualification. PostgreSQLGuarded is planned, not
-implemented or selectable; PostgreSQL 15+ is the target and E is the primary
+not business or shared-hosting qualification. The AP-020-02 candidate implements PostgreSQLGuarded without activating it in E.
+PostgreSQL 15+ is the target and E is the primary
 real reference.
 
 ## Hosted D checkout and PR #45 validation (2026-11-24)

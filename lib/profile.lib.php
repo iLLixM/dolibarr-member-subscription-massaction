@@ -23,7 +23,7 @@ function msmSyncPreviewProfile(array $state, $profiles, $user)
 }
 function msmProfileError($message)
 {
-	return in_array($message, array('MSMDebugBarDatabaseUnsupported', 'MSMProfileUnavailable', 'MSMProfileChanged', 'MSMProfileInvalid', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMCoreGuardedPending', 'MSMEnhancedUnavailable', 'MSMCoreGuardedSessionUnsupported', 'MSMCoreGuardedLoggerUnsupported', 'MSMProfileSaveConflict'), true);
+	return in_array($message, array('MSMDebugBarDatabaseUnsupported', 'MSMProfileUnavailable', 'MSMProfileChanged', 'MSMProfileInvalid', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMCoreGuardedPending', 'MSMEnhancedUnavailable', 'MSMCoreGuardedSessionUnsupported', 'MSMCoreGuardedLoggerUnsupported', 'MSMPostgreSQLCapabilities', 'MSMProfileSaveConflict'), true);
 }
 
 /** Authorization for the independent advisory POST. */
@@ -96,26 +96,41 @@ function msmAssessTransactionProfiles(MsmDatabaseContext $context, $entity)
 		$result['version'] = $observer->observedVersion();
 		MsmCoreCompatibility::current();
 		if ($result['version'] === null) { return $result; }
+		$pg = $result['family'] === 'postgresql';
 		$maria = $result['family'] === 'mariadb';
-		if (version_compare($result['version'], $maria ? '10.11.0' : '8.4.0', '<')) {
+		if (!$pg && version_compare($result['version'], $maria ? '10.11.0' : '8.4.0', '<')) {
 			$result['common'] = 'Unsuitable'; $result['hint'] = 'MSMProfileCheckVersion';
 			return $result;
 		}
-		$session = $observer->advisorySession();
-		$autocommit = (string) $session['autocommit'];
-		$active = (string) $session['maria_active'];
-		if ($autocommit === '0' || ($maria && $active === '1')) {
-			throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+		if ($pg) {
+			$context->postgresql()->requireCapabilities();
+		} else {
+			$session = $observer->advisorySession();
+			$autocommit = (string) $session['autocommit'];
+			$active = (string) $session['maria_active'];
+			if ($autocommit === '0' || ($maria && $active === '1')) {
+				throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+			}
+			if ($autocommit !== '1' || ($maria && $active !== '0')) { return $result; }
 		}
-		if ($autocommit !== '1' || ($maria && $active !== '0')) { return $result; }
 		$result['hint'] = 'MSMProfileCheckEngines';
 		foreach (array('adherent', 'adherent_type', 'subscription') as $table) {
 			msmRequireProfileCheckContext($context);
 			$observer->requireTransactionalTables(array($table), true);
 		}
 		msmRequireProfileCheckContext($context);
-		$assessments = $maria ? array('MariaDBSnapshot' => array('Met', 'MSMProfileCheckMariaMet'))
-			: msmMysqlProfileGuidance($observer, $session);
+		if ($pg) {
+			try {
+				MsmFileBookingCheckpoint::requireRuntime();
+				$assessments = array('PostgreSQLGuarded' => array('Met', 'MSMProfileCheckPostgreSQLMet'));
+			} catch (RuntimeException $e) {
+				$hint = $e->getMessage() === 'MSMCoreGuardedLoggerUnsupported' ? 'MSMProfileCheckLogger' : 'MSMProfileCheckSession';
+				$assessments = array('PostgreSQLGuarded' => array('Unsuitable', $hint));
+			}
+		} else {
+			$assessments = $maria ? array('MariaDBSnapshot' => array('Met', 'MSMProfileCheckMariaMet'))
+				: msmMysqlProfileGuidance($observer, $session);
+		}
 		msmRequireProfileCheckContext($context);
 		$result['common'] = 'Met'; $result['hint'] = 'MSMProfileCheckCommonMet'; $result['profiles'] = $assessments;
 		foreach ($assessments as $profile => $assessment) {
@@ -135,7 +150,7 @@ function msmAssessTransactionProfiles(MsmDatabaseContext $context, $entity)
 		$result['profiles'] = array(); $result['recommended'] = ''; $result['current'] = null;
 	} catch (Throwable $e) {
 		$known = array('MSMCoreVersionUnsupported' => 'MSMProfileCheckCoreVersion', 'MSMDatabaseUnsupported' => 'MSMProfileCheckDatabaseUnsupported',
-			'MSMTransactionUnsupported' => 'MSMProfileCheckEngines');
+			'MSMTransactionUnsupported' => 'MSMProfileCheckEngines', 'MSMPostgreSQLCapabilities' => 'MSMPostgreSQLCapabilities');
 		if (isset($known[$e->getMessage()])) {
 			$result['common'] = 'Unsuitable'; $result['hint'] = $known[$e->getMessage()];
 		}

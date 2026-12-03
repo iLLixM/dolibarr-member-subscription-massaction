@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+require_once __DIR__.'/filebookingcheckpoint.class.php';
+
 /** Generate and resolve one confirmed invoice PDF after the business commit. */
 class MsmInvoicePdfService
 {
@@ -111,6 +113,26 @@ class MsmInvoicePdfService
 
 	public function generate(array $identity, $user)
 	{
+		if (($this->db->type ?? null) === 'pgsql') {
+			return array('status'=>'failed', 'message'=>'MSMPdfGenerationFailed');
+		}
+		return $this->generateInvoice($identity, $user);
+	}
+
+	public function generateWithEvidence(array $identity, $user, MsmFileBookingCheckpoint $checkpoint, $memberId)
+	{
+		global $conf;
+		if ($this->context === null || ($this->db->type ?? null) !== 'pgsql') {
+			throw new RuntimeException('MSMDatabaseUnsupported');
+		}
+		$this->context->requireEffectContext();
+		$profile = new MsmTransactionProfile($this->db, new MsmDatabaseState($this->db, $this->context), (int) $conf->entity);
+		$checkpoint->requirePostgreSQLPdfEvidence((int) $memberId, $identity, $user, $profile->current());
+		return $this->generateInvoice($identity, $user);
+	}
+
+	private function generateInvoice(array $identity, $user)
+	{
 		// Once generateCore() was entered, even a negative return or failed
 		// metadata/signature check cannot prove the absence of filesystem effects.
 		$generationStarted = false;
@@ -130,12 +152,12 @@ class MsmInvoicePdfService
 			if (!preg_match('/^[a-zA-Z][a-zA-Z0-9_]*$/D', $model)) {
 				throw new RuntimeException('MSMPdfGenerationFailed');
 			}
-			if ($this->context !== null) { $this->context->requireCurrent(); }
+			if ($this->context !== null) { $this->context->requireEffectContext(); }
 			$generationStarted = true; // Point of no proved filesystem non-effect.
 			if ($this->generateCore($invoice, $model, $outputlangs) <= 0) {
 				throw new RuntimeException('MSMPdfGenerationFailed');
 			}
-			if ($this->context !== null) { $this->context->requireCurrent(); }
+			if ($this->context !== null) { $this->context->requireEffectContext(); }
 			$invoice = $this->load($identity, $user);
 			$result = $this->verifyFile($identity, $invoice);
 			unset($result['_path']);
@@ -157,7 +179,7 @@ class MsmInvoicePdfService
 	/** Re-resolve and re-hash just before transport; the returned path is never persisted. */
 	public function attachment(array $identity, array $descriptor, $user)
 	{
-		if ($this->context !== null) { $this->context->requireCurrent(); }
+		if ($this->context !== null) { $this->context->requireEffectContext(); }
 		$user = $this->currentUser($user);
 		if (!MsmPreviewService::canCreateSubscriptionWithOptions($user, true, true)) { throw new RuntimeException('NotEnoughPermissions'); }
 		$invoice = $this->load($identity, $user);

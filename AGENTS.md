@@ -32,7 +32,7 @@ Read the affected sections and rows. The [documentation guide](docs/documentatio
 
 - Keep PHP 7.4 syntax compatibility, subject to Dolibarr Core requirements. Follow established Dolibarr conventions. Use English for identifiers, comments, commit messages and PR documentation.
 - Reuse Core object APIs, hooks, authenticated bootstrap and translation mechanisms. Preserve language-key parity, CSRF, input validation, output escaping and object/entity access checks. Retain GPL-3.0-or-later and source attribution.
-- Use Oracle MySQL 8.4+ or MariaDB 10.11+ with mysqli and applicable InnoDB tables. PostgreSQL is unsupported.
+- Use Oracle MySQL 8.4+ or MariaDB 10.11+ with mysqli and applicable InnoDB tables. PostgreSQLGuarded targets PostgreSQL 15+ using the direct native pgsql driver. Technical and real business qualification have separate evidence and acceptance scopes.
 - Retain capability-based admission from Dolibarr V21, with V22–V24 as the target range. Known-version checks remain independent of capability detection. Do not add an arbitrary upper bound or exact patch/SHA allowlist. Real V22/V24 evidence is bounded. V23 coverage is synthetic only and V21 is the technical admission floor.
 - Preserve actual Core R16 observation of the persisted membership-end behavior and the independent known-version contract checks, including the V24.0.2 behavior boundary. Do not replace Core R16 writes or weaken persisted postconditions.
 

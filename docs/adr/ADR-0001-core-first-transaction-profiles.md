@@ -683,3 +683,40 @@ release review, then obtain separate Owner GO under #20. Former ZIP SHA-256
 `61e4ad4bc40a31d87e265b0a05433403d77bbc177899c5f58b7416d5a3653ed6`
 remains historical and unchanged, not Core-first release evidence. No tag, release,
 general production approval or new database guarantee is granted by this ADR.
+
+## PostgreSQLGuarded
+
+D-PG-03 and its least-privilege supplement authorize the distinct PostgreSQL
+contract under [#15](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/15).
+The profile targets a direct PostgreSQL 15+ connection using stock
+`DoliDBPgsql` and the native PHP handle. Admission checks database, role,
+backend, schema and name resolution, native status and Core depth. It checks
+permanent regular relation identity and effective access, and requires XID
+functions and durable database settings. Current PHP tests exercise object
+handles. The resource branch supports the PHP 7.4 representation subject to
+further runtime qualification. Transaction and statement pooling are
+excluded. Session pooling and wrappers need separate qualification.
+
+Booking opens the only outer Core transaction. The guard sets transaction-local
+READ COMMITTED, binds the full decimal XID and locks the qualified subscription
+relation with `LOCK TABLE ONLY … IN SHARE ROW EXCLUSIVE MODE` before row locks
+and fresh revalidation. The module respects the installed PostgreSQL
+`lock_timeout` and `statement_timeout`. This fence serializes writers on the
+relation while held. It is released at transaction end, before PDF or SMTP.
+The finance service uses the same guard, original session and member checkpoint.
+
+Core COMMIT success needs immediate same-context IDLE/depth-zero and
+`pg_xact_status` of the original XID as committed. A false positive Core
+acknowledgement of an aborted transaction and a failed COMMIT with stale
+Core depth both stop processing. Rollback requires owned context and native
+ROLLBACK plus aborted XID evidence. The guard admits INERROR rollback only
+at its directly observed fence failure. Other unqualified transactions
+remain UNKNOWN/STOP without speculative rollback.
+
+The original file session admits post-COMMIT effects after verified result
+persistence. Invoice mail requires the verified PDF for that invoice.
+PostgreSQLGuarded preserves acknowledged business SUCCESS and stops on
+uncertain PDF or mail, including the final member. ADR-08A's isolated SMTP
+continuation remains specific to CoreGuarded. Context observation is sampled,
+and Core/extensions and external effects retain their existing contract and
+limitations. See the [PostgreSQL risk entry](ADR-0001-risk-register.md#postgresqlguarded).

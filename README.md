@@ -4,7 +4,7 @@ Manage and book membership contributions for multiple members in a single workfl
 
 The module reduces repetitive manual work by combining subscription preview, confirmation, booking, optional invoicing, PDF generation, and email communication. It integrates with Dolibarr's standard business processes without modifying the Dolibarr Core.
 
-The interface is available in German, English and French. All three transaction profiles support the same business workflow when their runtime requirements are met.
+The interface is available in German, English and French. All four transaction profiles support the same business workflow when their runtime requirements are met.
 
 Visit [GitHub Releases](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases) for verified installation packages. Prefer the latest stable release for normal use; pre-releases are intended for testing and evaluation. You can also build an installation ZIP directly from source.
 
@@ -53,7 +53,7 @@ The aim is to extend the existing membership management functionality with conve
 | Oracle MySQL | 8.4 or later. |
 | MariaDB | 10.11 or later. |
 | Database driver and storage engine | mysqli and InnoDB for affected tables. |
-| PostgreSQL | Not supported. |
+| PostgreSQL | Development target: 15 or later with native `pgsql`. Technical verification covers selected PostgreSQL 15 and 17 configurations. Real PostgreSQL business qualification is pending. |
 
 Choose the transaction profile that matches your database system and hosting capabilities.
 
@@ -62,10 +62,11 @@ Choose the transaction profile that matches your database system and hosting cap
 | `CoreGuarded` | Oracle MySQL | Suitable for environments without Performance Schema access, including restricted hosting. Requires supported PHP file sessions in a writable local directory, standard Dolibarr file-only logging, and the ability to set the next transaction to `REPEATABLE READ`. |
 | `EnhancedMySQL` | Oracle MySQL | Requires enabled Performance Schema transaction instrumentation, corresponding read permissions and REPEATABLE READ transaction isolation. |
 | `MariaDBSnapshot` | MariaDB | Uses sampled connection and transaction state to provide transaction safeguards. |
+| `PostgreSQLGuarded` | PostgreSQL | Direct native connection, required XID functions and table access, durable database settings, supported local PHP file sessions and standard Dolibarr file-only logging. Use regular permanent tables. Connection pooling and database wrappers are outside the qualified scope. |
 
 Compatibility and qualification details for individual releases are available in the corresponding release and project documentation.
 
-This module supports the standard Dolibarr DebugBar database wrapper with all three transaction profiles when it uses the original mysqli driver and the site's database and table prefix. This configuration has synthetic coverage. If Massaction rejects the DebugBar connection, disable DebugBar before opening the workflow again. Restrict DebugBar access to trusted operators. Its captures may contain sensitive SQL, request or session data, and full tracing can increase memory use and processing time. Some Massaction SQL bypasses the collector, so its output is incomplete.
+This module supports the standard Dolibarr DebugBar database wrapper with the three mysqli profiles when it uses the original driver and the site's database and table prefix. This configuration has synthetic coverage. If Massaction rejects the DebugBar connection, disable DebugBar before opening the workflow again. Restrict DebugBar access to trusted operators. Its captures may contain sensitive SQL, request or session data, and full tracing can increase memory use and processing time. Some Massaction SQL bypasses the collector, so its output is incomplete.
 
 ## Transaction safety
 
@@ -73,7 +74,7 @@ Each member's financial operations run in a separate guarded database transactio
 
 PDF generation and email are separate effects after booking. A confirmed booking remains saved if either outcome is uncertain. A database rollback may leave filesystem changes, including moves of provisional invoice directories. Mail transport acceptance does not establish delivery.
 
-CoreGuarded stops after terminal database completion or an uncertain PDF outcome. Continuation after an uncertain email outcome is only permitted for a positively isolated SMTP failure when all required safeguards remain satisfied.
+CoreGuarded stops after terminal database completion or an uncertain PDF outcome. Continuation after an uncertain email outcome is only permitted for a positively isolated SMTP failure when all required safeguards remain satisfied. PostgreSQLGuarded stops after an uncertain PDF or mail outcome. Before starting a new run, reconcile uncertain results against the saved records, documents and mail evidence.
 
 For technical details, see the [transaction architecture](https://github.com/iLLixM/dolibarr-member-subscription-massaction/blob/main/docs/adr/ADR-0001-core-first-transaction-profiles.md).
 
