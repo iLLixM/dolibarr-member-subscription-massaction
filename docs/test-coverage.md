@@ -785,3 +785,48 @@ JavaScript disabled. It covers keyboard access, invalid input and recovery,
 mixed amounts and zero, cancel, read-only confirmation and per-member reset.
 Real booking, PDF generation and mail delivery for this feature await
 separately authorized qualification.
+
+
+### PR #103 precision and inline editor follow-up
+
+With a custom amount in the total, the module adds decimal digits before
+rounding once, half up, for display. Automatic floats contribute their
+native PHP decimal string, including a normalized exponent where present.
+The calculation preserves the decimal representation available at this
+boundary. Automatic fractions longer than six places participate in the
+sum. The configured unit and total precision set the usual minimum display
+scale, capped by the configured shown precision. The Core separator, grouping
+and shown-precision ellipsis conventions apply. Automatic-only totals still
+use Core formatting directly.
+
+On reviewed HEAD `c1266f45e99a0578375aa6047126968153ce51c2` with Core 24.0.3,
+the production helper lost a `0.000001` override beside automatic amounts
+of 100 million, 1 billion and 1 trillion. On the corrective source the
+same five probes from one million through one trillion retain the override.
+The preview runner also checks literals for 1,000 maximum overrides, the
+adjacent unequal total, DE/EN/FR grouping, zero and six displayed places and
+automatic fractions beyond six places. The booking runner verifies the same
+precise total in preview, confirmation and booked results, with skipped
+amounts excluded.
+
+Repeat the focused evidence with Core 24.0.3 using the pinned runner settings
+described in the [test strategy](test-strategy.md).
+
+- REV-98-B uses actual Core `calcul_price_total` in `test/unit/preview.php` with
+  synthetic seller and tax settings for TTC, VAT, zero and rounding.
+- REV-98-C uses `test/unit/request.php` to execute production controller branches
+  with synthetic business reads and real private PHP sessions. It checks redirect
+  status selection, inline form guards, draft recovery, concurrent revisions,
+  fresh eligibility and precision, and confirmation return.
+- REV-98-D uses the locked booking cases included in `request.php` and the finance
+  runner, including changed monetary context and copied-fingerprint tampering.
+- REV-98-E includes default-only controls, unchanged production financial guards,
+  existing result and link assertions, and the post-commit and terminal runners.
+
+The corrective Chrome 157 exercise at 390 px used JavaScript-disabled DE Eldy,
+the production controller with synthetic bootstrap and read fixtures, and the
+production renderers. It observed nine HTTP 303 responses, complete inline
+context and form isolation, keyboard access, validation recovery, totals, reset
+and read-only confirmation. No booking request was sent. The new checks are
+synthetic. Real financial, PDF and mail qualification and independent review
+remain pending.

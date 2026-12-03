@@ -237,3 +237,5 @@ MSMAmountInvalid=Geben Sie einen nicht negativen Dezimalbetrag im angezeigten Fo
 MSMAmountPrecision=Der individuelle Betrag passt nicht zur aktiven Anzahl der Dezimalstellen oder zum Zahlenformat.
 MSMAmountRounding=Die Rundungsregel für Rechnungssummen würde den individuellen Betrag verändern.
 MSMAmountReview=Prüfen Sie die individuellen Beträge oder setzen Sie sie vor dem Bestätigen zurück.
+MSMApplyAmounts=Beträge übernehmen
+MSMAppliedAmountTotal=Die Summe enthält die bisher übernommenen Beträge.

@@ -444,6 +444,28 @@ function bookingResultParts($html)
 }
 
 $conf->file = (object) array('dol_document_root' => array('main' => DOL_DOCUMENT_ROOT));
+$totalGlobals = clone $conf->global;
+foreach (array('UNIT','TOT','SHOWN') as $precision) { $conf->global->{'MAIN_MAX_DECIMALS_'.$precision} = '6'; }
+// Compare the reported totals rather than individual amount cells.
+$totalState = array('phase'=>'preview','revision'=>2,'ids'=>array(1,2,3),'common'=>'',
+	'options'=>array('invoice'=>false,'sendmail'=>false,'autocreate'=>false,'description'=>'Fee'));
+foreach (array(1e12, '0.000001', 99.0) as $index => $amount) {
+	$id = $index+1;
+	$totalState['rows'][$id] = array('member'=>'Member '.$id,'type'=>'Annual','quantity'=>1,'unit'=>'y',
+		'amount'=>$amount,'start'=>stamp('2090-01-01'),'end'=>stamp('2090-12-31'),'thirdparty'=>'','description'=>'Fee',
+		'errors'=>$id === 3 ? array('Ineligible') : array(),'status'=>$id === 3 ? 'error' : 'ready',
+		'notices'=>array(),'warnings'=>array(),'overlaps'=>array());
+	$totalState['results'][$id] = array('status'=>$id === 3 ? 'skipped' : 'success','amount'=>$amount,'id'=>$id,'mail'=>'not_selected');
+}
+$totalHtml = array(msmRenderPreview($totalState,str_repeat('a',32)),
+	msmRenderBooking(array('phase'=>'confirm') + $totalState,str_repeat('a',32)),
+	msmRenderBooking(array('phase'=>'done') + $totalState,str_repeat('a',32)));
+foreach (array('MSMCounts','MSMConfirmTotals','MSMResultTotals') as $index => $label) {
+	// Test the summary paragraph so an individual row cannot satisfy the assertion.
+	verify(preg_match('/<p[^>]*>[^<]*'.preg_quote($label,'/').'[^<]*1 000 000 000 000,000001 EUR[^<]*<\/p>/', $totalHtml[$index]) === 1,
+		'F103-01 consistent exact total in '.$label);
+}
+$conf->global = $totalGlobals;
 $ui['phase'] = 'done'; $ui['results'] = array(1 => array('status' => 'success', 'message' => 'MSMBooked', 'id' => 9, 'amount' => 12, 'mail' => 'failed'));
 $html = msmRenderBooking($ui, str_repeat('a', 32));
 verify(strpos($html, 'data-msm-options') === false, 'options table absent from completed results');

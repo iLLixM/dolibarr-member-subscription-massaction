@@ -105,6 +105,8 @@ try {
 }
 if (in_array($state['phase'], array('preview', 'confirm'), true) && count($state['ids']) > msmBatchLimit()) { msmPrintBatchLimit(count($state['ids'])); }
 if ($method === 'POST') {
+	unset($state['amount_draft'], $_SESSION['msm_previews'][$key]['amount_draft']);
+	$amountDraft = array();
 	if (($_POST['action'] ?? null) === 'cancel' && $state['phase'] === 'preview' && empty($state['amount_editing'])) {
 		unset($_SESSION['msm_previews'][$key]);
 		header('Location: '.msmListUrl(), true, 303);
@@ -150,7 +152,7 @@ if ($method === 'POST') {
 		} elseif (in_array($action, array('amount_apply', 'amount_cancel'), true)) {
 			$state = msmUpdateAmounts($state, $_POST, static function ($proposed) use ($moduleDb, $user, $databaseContext) {
 				return msmEvaluatePreview($moduleDb, $user, $proposed, $databaseContext);
-			});
+			}, $amountDraft);
 			$_SESSION['msm_previews'][$key] = $state;
 		} else {
 			$state = msmUpdatePreview($state, $_POST);
@@ -168,16 +170,23 @@ if ($method === 'POST') {
 	} catch (Throwable $e) {
 		// Once consumed, keep results/pending uncertainty intact; never reopen booking.
 		if (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['msm_previews'][$key])) {
+			if ($amountDraft && (msmAmountError($e->getMessage()) || $e->getMessage() === 'MSMAmountReview')) {
+				$_SESSION['msm_previews'][$key]['amount_draft'] = array('revision' => $state['revision'], 'fields' => $amountDraft);
+			}
 			$_SESSION['msm_previews'][$key]['flash'] = msmProfileError($e->getMessage()) || msmAmountError($e->getMessage()) || in_array($e->getMessage(), array('MSMAmountReview', 'SubscriptionBulkInvalidDate', 'SubscriptionBulkDescriptionInvalid', 'MSMBatchLimit', 'MSMTransactionUnknown', 'MSMTransactionUnsupported', 'MSMDatabaseObservationUnavailable', 'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMProductUnavailable'), true) ? $e->getMessage() : 'MSMInvalidForm';
 		}
 	}
 	header('Location: '.dol_buildpath('/membersubscriptionmassaction/subscription.php', 1).'?preview='.$key, true, 303);
 	exit;
 }
+$amountDraft = array();
 try {
 	if ($state['phase'] === 'preview') { $state = msmEvaluatePreview($moduleDb, $user, $state, $databaseContext); }
 	$error = $state['flash'] ?? '';
-	unset($state['flash']);
+	if (!empty($state['amount_editing']) && ($state['amount_draft']['revision'] ?? null) === $state['revision']) {
+		$amountDraft = $state['amount_draft']['fields'];
+	}
+	unset($state['flash'], $state['amount_draft']);
 	$_SESSION['msm_previews'][$key] = $state;
 } catch (Throwable $e) {
 	$error = in_array($e->getMessage(), array('MSMTransactionUnknown', 'MSMTransactionUnsupported', 'MSMDatabaseObservationUnavailable', 'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable'), true) ? $e->getMessage() : 'SubscriptionBulkDatabaseError';
@@ -196,7 +205,7 @@ if (in_array($state['phase'], array('preview', 'confirm'), true)) {
 }
 if ($state['rows']) {
 	$access = $state['phase'] === 'done' && $databaseContext !== null ? msmResultAccess($moduleDb, $user, $state, $databaseContext) : array();
-	print $state['phase'] === 'preview' ? msmRenderPreview($state, $key) : msmRenderBooking($state, $key, $access);
+	print $state['phase'] === 'preview' ? msmRenderPreview($state, $key, $amountDraft) : msmRenderBooking($state, $key, $access);
 }
 else { print '<p><a href="'.dol_escape_htmltag(msmListUrl()).'">'.msmText('MSMBack').'</a></p>'; }
 llxFooter();

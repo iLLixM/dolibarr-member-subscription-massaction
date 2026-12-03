@@ -118,8 +118,9 @@ function msmRequireValidOverrides(array $state)
 }
 
 /** Update only the override map, after a fresh validation of the whole proposal. */
-function msmUpdateAmounts(array $state, array $post, callable $evaluate)
+function msmUpdateAmounts(array $state, array $post, callable $evaluate, array &$draft = array())
 {
+	$draft = array();
 	$action = $post['action'] ?? null;
 	$apply = $action === 'amount_apply';
 	$allowed = array('token', 'preview', 'revision', 'action');
@@ -136,14 +137,19 @@ function msmUpdateAmounts(array $state, array $post, callable $evaluate)
 			if (!is_array($post[$field] ?? null) || count($post[$field]) !== count($ids)
 				|| array_diff(array_keys($post[$field]), $ids)) { throw new InvalidArgumentException('MSMInvalidForm'); }
 		}
+		$proposal = array();
 		foreach ($ids as $id) {
 			$mode = $post['amount_mode'][$id];
 			$value = $post['amount_value'][$id];
 			if (!in_array($mode, array('default', 'custom'), true) || !is_string($value) || strlen($value) > 13) {
 				throw new InvalidArgumentException('MSMInvalidForm');
 			}
-			if ($mode === 'default') { unset($state['amount_overrides'][$id]); }
-			else { $state['amount_overrides'][$id] = msmReadAmountOverride($value, !empty($state['options']['invoice'])); }
+			$proposal[$id] = array('mode' => $mode, 'value' => $value);
+		}
+		$draft = $proposal;
+		foreach ($proposal as $id => $input) {
+			if ($input['mode'] === 'default') { unset($state['amount_overrides'][$id]); }
+			else { $state['amount_overrides'][$id] = msmReadAmountOverride($input['value'], !empty($state['options']['invoice'])); }
 		}
 		$state = $evaluate($state);
 		msmRequireValidOverrides($state);
@@ -154,25 +160,61 @@ function msmUpdateAmounts(array $state, array $post, callable $evaluate)
 	return $state;
 }
 
-/** Preserve native defaults; sum bounded decimal fees in exact millionths. */
-function msmAmountTotal(array $amounts)
+/** Expand PHP's decimal string for a resolved automatic amount, including exponents. */
+function msmTotalDecimalParts($amount)
 {
-	$legacy = array_sum($amounts);
-	$manual = false;
-	$units = 0.0;
-	$other = 0.0;
-	foreach ($amounts as $amount) {
-		// In the preview/booking contract only verified overrides are strings.
-		$manual = $manual || is_string($amount);
-		$number = (float) $amount;
-		if ($number < 1000000 && round($number, 6) === $number) { $units += round($number * 1000000); }
-		else { $other += $number; }
-	}
-	if (!$manual) { return price($legacy); }
-	if ($other === 0.0) { return price(sprintf('%.6F', $units / 1000000), 0, '', 0); }
-	return price($other + $units / 1000000, 0, '', 0);
+	$parts = explode('E', strtoupper(str_replace(',', '.', (string) $amount)), 2);
+	list($whole, $fraction) = array_pad(explode('.', $parts[0], 2), 2, '');
+	$digits = $whole.$fraction;
+	$scale = strlen($fraction) - (int) ($parts[1] ?? 0);
+	if ($scale < 0) { $digits .= str_repeat('0', -$scale); }
+	return array($digits, max(0, $scale));
 }
 
+/** Add unsigned integer strings without depending on machine integer size. */
+function msmAddAmountDigits($left, $right)
+{
+	$sum = '';
+	$carry = 0;
+	for ($i = strlen($left)-1, $j = strlen($right)-1; $i >= 0 || $j >= 0 || $carry; $i--, $j--) {
+		$column = $carry + ($i >= 0 ? (int) $left[$i] : 0) + ($j >= 0 ? (int) $right[$j] : 0);
+		$sum .= $column % 10;
+		$carry = intdiv($column, 10);
+	}
+	return ltrim(strrev($sum), '0') ?: '0';
+}
+
+/** Sum mixed decimal values exactly, then round once to the Core display precision. */
+function msmAmountTotal(array $amounts)
+{
+	global $langs;
+	// Only manual overrides are strings in the resolved row contract.
+	if (!array_filter($amounts, 'is_string')) { return price(array_sum($amounts)); }
+	$sum = '0';
+	$scale = 0;
+	foreach ($amounts as $amount) {
+		list($digits, $fractionLength) = msmTotalDecimalParts($amount);
+		$aligned = max($scale, $fractionLength);
+		$sum = msmAddAmountDigits($sum.str_repeat('0', $aligned - $scale), $digits.str_repeat('0', $aligned - $fractionLength));
+		$scale = $aligned;
+	}
+	$sum = str_pad($sum, $scale + 1, '0', STR_PAD_LEFT);
+	$wholeLength = strlen($sum) - $scale;
+	$fraction = rtrim(substr($sum, $wholeLength), '0');
+	$shown = getDolGlobalString('MAIN_MAX_DECIMALS_SHOWN');
+	$wanted = max(strlen($fraction), min(getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT'), getDolGlobalInt('MAIN_MAX_DECIMALS_TOT')));
+	$precision = min($wanted, max(0, (int) $shown));
+	$kept = str_pad(substr($sum, 0, $wholeLength + $precision), $wholeLength + $precision, '0');
+	if ((int) ($fraction[$precision] ?? '0') >= 5) { $kept = msmAddAmountDigits($kept, '1'); }
+	$kept = str_pad($kept, $precision + 1, '0', STR_PAD_LEFT);
+	$whole = substr($kept, 0, strlen($kept) - $precision);
+	$decimal = $langs->transnoentitiesnoconv('SeparatorDecimal');
+	$group = $langs->transnoentitiesnoconv('SeparatorThousand');
+	$group = array('SeparatorThousand' => ' ', 'Space' => ' ', 'None' => '')[$group] ?? $group;
+	$groups = array_reverse(array_map('strrev', str_split(strrev($whole), 3)));
+	$suffix = $wanted > $precision && strpos($shown, '...') !== false ? '...' : '';
+	return implode($group, $groups).($precision ? ($decimal === 'SeparatorDecimal' ? ',' : $decimal).substr($kept, -$precision) : '').$suffix;
+}
 
 /**
  * Resolve only the three supported tokens, without evaluating template code.

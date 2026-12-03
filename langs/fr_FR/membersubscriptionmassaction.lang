@@ -237,3 +237,5 @@ MSMAmountInvalid=Saisissez un montant décimal positif ou nul au format indiqué
 MSMAmountPrecision=Le montant personnalisé est incompatible avec la précision décimale ou le format numérique actif.
 MSMAmountRounding=La règle d’arrondi du total de facture modifierait le montant personnalisé.
 MSMAmountReview=Vérifiez ou réinitialisez les montants personnalisés avant de confirmer.
+MSMApplyAmounts=Appliquer les montants
+MSMAppliedAmountTotal=Le total correspond aux montants déjà appliqués.

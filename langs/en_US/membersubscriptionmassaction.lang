@@ -237,3 +237,5 @@ MSMAmountInvalid=Enter a non-negative decimal amount in the format shown.
 MSMAmountPrecision=The manual amount is incompatible with the active decimal precision or number format.
 MSMAmountRounding=The invoice total rounding rule would change the manual amount.
 MSMAmountReview=Review or reset the individual amounts before confirming.
+MSMApplyAmounts=Apply amounts
+MSMAppliedAmountTotal=The total reflects the amounts already applied.

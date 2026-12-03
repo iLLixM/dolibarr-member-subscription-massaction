@@ -317,6 +317,61 @@ unset($conf->global->MAIN_ROUNDING_RULE_TOT);
 verify(msmAmountTotal(array(120.0, '30', '200.015', '0')) === price('350.015', 0, '', 0)
 	&& msmAmountTotal(array_fill(0, 1000, '999999.999999')) === price('999999999.999', 0, '', 0), 'AMT-16 mixed and maximum-size exact totals');
 
+// F103-01 literals exercise the production total, including the final formatting.
+$nearLimit = array_fill(0, 999, '999999.999999'); $nearLimit[] = '999999.999998';
+foreach (array(
+	array(array(120.0, '30', '200.015', '0'), '350.015000'),
+	array(array(120.0, '0', '120'), '240.000000'),
+	array(array('0.000001'), '0.000001'),
+	array(array_fill(0, 1000, '999999.999999'), '999,999,999.999000'),
+	array($nearLimit, '999,999,999.998999'),
+	array(array(1e6, '0.000001'), '1,000,000.000001'),
+	array(array(1e7, '0.000001'), '10,000,000.000001'),
+	array(array(1e8, '0.000001'), '100,000,000.000001'),
+	array(array(1e9, '0.000001'), '1,000,000,000.000001'),
+	array(array(1e12, '0.000001'), '1,000,000,000,000.000001'),
+	array(array(1.0000004, 1.0000004, '0.000001'), '2.000002...'),
+	array(array(1.9999995, '0'), '2.000000...'),
+	array(array(5e-7, '0.000001'), '0.000002...'),
+	array(array(1e300, '0.000001'), '1'.str_repeat(',000', 100).'.000001'),
+) as list($amounts, $expected)) {
+	verify(msmAmountTotal($amounts) === $expected, 'F103-01 exact display '.$expected);
+}
+foreach (array('de_DE'=>'1.000.000.000.000,000001','en_US'=>'1,000,000,000,000.000001','fr_FR'=>'1 000 000 000 000,000001') as $locale => $expected) {
+	$langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang($locale); $langs->load('main');
+	verify(msmAmountTotal(array(1e12, '0.000001')) === $expected, 'F103-01 Core separators '.$locale);
+	verify(msmAmountTotal(array(1e12, 0.000001)) === price(1e12 + 0.000001), 'F103-01 unchanged automatic-only display '.$locale);
+}
+$langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang('en_US'); $langs->load('main');
+$conf->global->MAIN_MAX_DECIMALS_SHOWN = '8';
+verify(msmAmountTotal(array(1.00000044, '0.000001')) === '1.00000144', 'F103-01 retains automatic precision when shown');
+$conf->global->MAIN_MAX_DECIMALS_SHOWN = '0';
+verify(msmAmountTotal(array(1.5, '1')) === '3' && msmAmountTotal(array(0.4, '0')) === '0', 'F103-01 exact display rounding at zero precision');
+$conf->global->MAIN_MAX_DECIMALS_SHOWN = '6...';
+echo "F103-01 mixed totals retain decimal precision through locale formatting.\n";
+
+// REV-98-B: actual Core TTC calculation, with an inert hook and explicit seller/tax inputs.
+require_once DOL_DOCUMENT_ROOT.'/core/lib/price.lib.php';
+$originalPriceHooks = $hookmanager ?? null;
+$hookmanager = new class { public function executeHooks(...$args) { return 0; } };
+$seller = (object) array('country_id'=>5);
+foreach (array(
+	array('0', 19, '', 0.0, 0.0, true),
+	array('119', 19, '', 119.0, 19.0, true),
+	array('73.125', 0, '', 73.125, 0.0, true),
+	array('119.05', 0, '0.05', 119.05, 0.0, true),
+	array('119.02', 19, '0.05', 119.0, 19.0, false),
+) as list($amount, $vat, $increment, $gross, $tax, $admit)) {
+	$conf->global->MAIN_ROUNDING_RULE_TOT = $increment;
+	$calculated = calcul_price_total(1, $amount, 0, $vat, 0, 0, 0, 'TTC', 0, 1, $seller, array(0,0,0,0,0,0));
+	verify((float) $calculated[2] === $gross && (float) $calculated[1] === $tax, 'REV-98-B actual Core gross and VAT '.$amount);
+	if ($admit) { verify(msmReadAmountOverride($amount, true) === $amount, 'REV-98-B compatible gross '.$amount); }
+	else { fails(static function () use ($amount) { msmReadAmountOverride($amount, true); }, 'MSMAmountRounding'); }
+}
+unset($conf->global->MAIN_ROUNDING_RULE_TOT);
+$hookmanager = $originalPriceHooks;
+echo "REV-98-B actual Core TTC, VAT, zero and rounding assertions passed.\n";
+
 $amountDb = new PreviewDatabase();
 $amountMember = new PreviewMember();
 $amountService = new PreviewFixtureService($amountDb, $amountMember);
@@ -401,6 +456,29 @@ foreach (array(array(2,1),array(1,2)) as list($actor,$entity)) {
 $editor = msmRenderPreview($state,$key);
 verify(strpos($editor,'id="msm-amount-form"') !== false && strpos($editor,'amount_mode[2]') !== false
 	&& strpos($editor,'amount_cancel') !== false && strpos($editor,'value="confirm"') === false, 'AMT unresolved editor has only apply and cancel');
+
+$context = $state;
+$context['ids'][] = 3;
+$context['rows'][3] = array_replace($state['rows'][1], array('member'=>'Ineligible witness', 'amount'=>null, 'default_amount'=>null, 'errors'=>array('Ineligible'), 'status'=>'error'));
+$context['rows'][1]['thirdparty'] = 'Linked customer witness';
+$context['rows'][1]['invoice'] = array('customer_id'=>4,'create_customer'=>false,'date'=>'2090-01-01','term'=>7,
+	'term_label'=>'INVOICE PLAN WITNESS','product'=>0,'vat'=>19);
+$context['options']['description'] = 'Description witness';
+$langs->tab_translate['MSMInvoicePlanDetails'] = '%s / %s / %s / %s / %s';
+$normal = msmRenderPreview(array_replace($context, array('amount_editing'=>false)),$key);
+$editor = msmRenderPreview($context,$key,array(1=>array('mode'=>'custom','value'=>'<bad>')));
+verify(substr_count($normal,'value="amount_edit"') === 1 && strpos($normal,'value="amount_edit"') < strpos($normal,'<table')
+	&& substr_count($normal,'value="refresh"') === 2, 'UX-98-01 edit sits above one table; two refresh actions remain');
+foreach (array($normal,$editor) as $view) {
+	verify(substr_count($view,'<table') === 1 && substr_count($view,'data-member=') === 3 && strpos($view,'Ineligible witness') !== false
+		&& strpos($view,'Linked customer witness') !== false && strpos($view,'Description witness') !== false
+		&& strpos($view,'INVOICE PLAN WITNESS') !== false, 'UX-98-02 complete preview context');
+}
+verify(substr_count($editor,'form="msm-amount-form"') === 4 && strpos($editor,'name="amount_mode[3]"') === false
+	&& strpos($editor,'&lt;bad&gt;') !== false && strpos($editor,'value="refresh"') === false
+	&& strpos($editor,'name="start[2]"') !== false && strpos($editor,' readonly') !== false
+	&& strpos($editor,'value="amount_apply"') < strpos($editor,'<table'), 'UX-98-02 inline eligible inputs and read-only ordinary controls');
+unset($langs->tab_translate['MSMInvoicePlanDetails']);
 $legacy = array_replace($state,array('format'=>4,'phase'=>'confirm','options'=>array('invoice'=>true,'sendmail'=>true,'autocreate'=>true)));
 $migrated = msmUpgradePreview($legacy);
 verify($migrated['format'] === 5 && $migrated['phase'] === 'preview' && $migrated['revision'] === 9
