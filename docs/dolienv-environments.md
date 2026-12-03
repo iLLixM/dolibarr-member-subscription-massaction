@@ -1,6 +1,6 @@
 # dolienv environments and bounded acceptance
 
-This document is the current A–D environment reference. For an authorized new case, verify actual source, Core and PHP runtime, database identity, profile, scoped operator and evidence storage. Use the [operator prerequisites](cf03-operator-runbook.md), and keep private bindings outside Git.
+This document is the current A–E environment reference. For an authorized new case, verify actual source, Core and PHP runtime, database identity, profile, scoped operator and evidence storage. Use the [operator prerequisites](cf03-operator-runbook.md), and keep private bindings outside Git.
 
 The accepted normal cases retain their [source-specific results](test-coverage.md). The [completed release record](release-qualification-v0.1.0.md) covers release qualification, including Hosted D limits and operational acceptance. Historical incidents remain source-bound, including the original B finance UNKNOWN/STOP. Never replay or compensate a historical case.
 
@@ -14,11 +14,12 @@ The accepted normal cases retain their [source-specific results](test-coverage.m
 | **B** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | PHP-FPM / CLI 8.2.35 |
 | **C** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`EnhancedMySQL`** | PHP-FPM / CLI 8.2.35 |
 | **D** | Restricted shared hosting, Dolibarr 22.0.5 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | PHP 8.4.28 (Web, `cgi-fcgi`), PHP/mysqlnd 8.3.37 (CLI) |
+| **E** | Local, Dolibarr 24.0.3 | PostgreSQL 17.12 (UTF-8) | No qualified or selectable profile | PHP-FPM / CLI 8.2.35, native `pgsql` |
 
 The MariaDB-branded command-line client used on D does **not** make its server
-MariaDB. D's server family/version was confirmed by hosting-local SQL. There are
-four environments but only three transaction profiles; `CoreGuarded-Hosting` is
-not a fourth profile or a module setting.
+MariaDB. D's server family/version was confirmed by hosting-local SQL.
+`CoreGuarded-Hosting` is a descriptive label for D's existing `CoreGuarded`
+profile. E is a separate feasibility environment.
 
 A/B/C have separate webroots, runtime identities, application accounts, schemas,
 Documents, sessions and logs. They link the **same local module worktree**. B/C
@@ -27,6 +28,34 @@ no longer switch users/profiles in one shared application configuration. B has n
 application SELECT grant on the transaction-event Performance Schema table; C has
 the targeted grant/instrumentation required by EnhancedMySQL. A keeps its bounded
 MariaDB snapshot contract. These observation strengths are not equivalent.
+
+## E PostgreSQL infrastructure acceptance (2026-12-03)
+
+E runs a native Dolibarr installation at Core commit
+`5c6c7ff6a5112413b1c27221c8d11750afad56f8` with a dedicated PostgreSQL
+container and persistent volume. It has separate runtime, database application
+and read-only identities, Documents, sessions and logs, and links the existing
+shared local module worktree. Provisioning verified data retention across a
+container restart, four authenticated roles, a session round trip, Documents
+and logs, and HTTP protection of private paths. Start the E container and
+PHP-FPM with the local E starter after reboot.
+
+The shared loopback SMTP capture endpoint was reached through Core from E's
+Web PHP with no SMTP DATA. E has no allowlisted capture recipient, and its
+application mail is disabled. E has infrastructure acceptance only. The
+unchanged 0.1.3 module refuses PostgreSQL admission. The scratch feasibility
+assessment in [Issue #15](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/15)
+covers database experiments and source analysis. Core business writes, module
+booking, invoice PDF and email remain separate qualification scopes.
+
+The [PG-LP01–08 least-privilege check](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/15#issuecomment-7384317373)
+was accepted under the D-PG-03 supplement. The actual non-owner application
+role used standard PUBLIC XID execution and ordinary table DML rights through
+the native Web connection, including two transaction cycles without business
+DML and a bounded subscription relation-lock probe. This is capability evidence,
+not business or shared-hosting qualification. PostgreSQLGuarded is planned, not
+implemented or selectable; PostgreSQL 15+ is the target and E is the primary
+real reference.
 
 ## Hosted D checkout and PR #45 validation (2026-11-24)
 
@@ -197,10 +226,12 @@ The current private profile label is canonical `CoreGuarded`.
 
 ## Operations, backups and privacy
 
-Current local protected readers/runners, browser smoke helpers and backup **all**
-cover A/B/C only. D's working reader is hosting-local and Owner-operated; no direct
-agent SSH path, generalized remote SQL endpoint or writable integration runner has
-been installed. Qualify Web/CLI differences and controlled transport separately.
+The existing local protected MySQL/MariaDB runners and browser smoke helpers
+cover A/B/C. E has a separate protected identity reader and PostgreSQL backup
+helper. The local backup **all** command covers A/B/C/E. D's working reader is
+hosting-local and Owner-operated; no direct agent SSH path, generalized remote
+SQL endpoint or writable integration runner has been installed. Qualify
+Web/CLI differences and controlled transport separately.
 
 Timestamped local A/B/C logical database and Documents backups were created and
 independently checked for SQL compression/content, archive member hashes and
@@ -208,7 +239,10 @@ private permissions. They use native server-family dump tools and source stabili
 checks, not a cross-resource atomic snapshot under concurrent writers. No restore
 was executed; these local backups do not include D or supply hosted package/restore
 acceptance. The MySQL container currently requires explicit start after reboot;
-no boot-autostart claim is made.
+no boot-autostart claim is made. E's native PostgreSQL archive was checked with
+`pg_restore` in read-only inspection and decode modes. Its Documents archive
+and file checksums passed integrity checks. E restore execution remains outside
+this evidence.
 
 Public documentation contains only generic environment labels, versions, profiles,
 aggregate synthetic-case outcomes and limitations. **Never publish** public hosting

@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.1.3
 
 Usability and workflow update to 0.1.2.
