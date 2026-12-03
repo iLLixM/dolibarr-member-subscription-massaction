@@ -142,7 +142,7 @@ class MsmSubscriptionMail
 				|| ($invoice !== null && empty($profile['features']['invoice']))) {
 				throw new RuntimeException('MSMProfileFeatureUnavailable');
 			}
-			$checkpoint->requireMailEvidence($id, $user, $invoice, $profile, $member, $row);
+			$checkpoint->requireMailEvidence($id, $user, $invoice, $profile, $member, $row, $this->context);
 		} catch (MsmDatabaseContextChanged $e) {
 			throw $e;
 		} catch (Throwable $e) {

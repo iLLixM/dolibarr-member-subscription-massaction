@@ -18,10 +18,12 @@ class MsmInvoiceService
 	protected $activeGuard;
 	/** File-session capability from the Booking owner; never constructed by Invoice. */
 	protected $coreCheckpoint;
-	public function __construct($db, MsmDatabaseState $databaseState, MsmActiveTransactionGuard $activeGuard, MsmFileBookingCheckpoint $checkpoint = null)
+	protected $booking;
+	public function __construct($db, MsmDatabaseState $databaseState, MsmActiveTransactionGuard $activeGuard, MsmFileBookingCheckpoint $checkpoint = null, MsmBookingService $booking = null)
 	{
 		$this->db = $db; $this->databaseState = $databaseState; $this->activeGuard = $activeGuard;
 		$this->coreCheckpoint = $checkpoint;
+		$this->booking = $booking;
 		if (!$this->databaseState->isFor($db) || !$this->activeGuard->isFor($db)) {
 			throw new InvalidArgumentException('MSMDatabaseUnsupported');
 		}
@@ -96,14 +98,15 @@ class MsmInvoiceService
 	{
 		global $conf, $langs, $user;
 		$diagnostic['stage'] = 'finance_precheck';
-		$this->requireInvoiceAdmission();
-		$this->owned();
-		// No direct CoreGuarded invoice call without the original Controller's
-		// already-consumed, owner/entity/profile/row-bound one-shot capability.
 		if ($this->activeGuard instanceof MsmCoreGuardedTransaction || $this->activeGuard instanceof MsmPostgreSQLGuardedTransaction) {
-			if ($this->coreCheckpoint === null) { throw new RuntimeException('MSMCoreGuardedSessionUnsupported'); }
-			$this->coreCheckpoint->requireFinanceContinuation((int) $member->id, $row, $actor);
+			if ($this->booking === null || $this->coreCheckpoint === null) { throw new RuntimeException('MSMCoreGuardedSessionUnsupported'); }
+			// Booking linearized the profile before BEGIN. Authorize only its active call.
+			$this->booking->requireFinanceAdmission($this->databaseState, $this->activeGuard,
+				$this->coreCheckpoint, $member, $subscription, $row, $actor);
+		} else {
+			$this->requireInvoiceAdmission();
 		}
+		$this->owned();
 		if (!MsmPreviewService::canCreateSubscriptionWithOptions($actor, true, false)) {
 			throw new MsmQualifiedCoreFinanceBusinessError('NotEnoughPermissions');
 		}

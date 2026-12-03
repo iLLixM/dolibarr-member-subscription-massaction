@@ -18,8 +18,9 @@ class MsmBookingService
 	private $activeTransaction;
 	private $coreTransaction;
 	private $coreTerminal = false;
-	/** Only the controller-created, consumed file-session capability may enter CoreGuarded finance. */
+	/** Only the controller-created, consumed file-session capability may enter guarded finance. */
 	private $coreCheckpoint;
+	private $financeOperation;
 	public function __construct($db, MsmDatabaseState $databaseState = null)
 	{
 		$this->db = $db; $this->databaseState = $databaseState ?? new MsmDatabaseState($db);
@@ -62,7 +63,20 @@ class MsmBookingService
 		if (!$guard->nonterminalAcknowledged()) { throw new RuntimeException('MSMTransactionUnknown'); }
 	}
 	/** Every invoice factory receives the SAME already-selected active guard; metadata remains separate. */
-	protected function invoicing() { require_once __DIR__.'/invoice.class.php'; return new MsmInvoiceService($this->db, $this->databaseState, $this->activeTransaction, $this->coreCheckpoint); }
+	protected function invoicing() { require_once __DIR__.'/invoice.class.php'; return new MsmInvoiceService($this->db, $this->databaseState, $this->activeTransaction, $this->coreCheckpoint, $this); }
+	/** Verify the operation currently inside Booking's guarded finance call. */
+	final public function requireFinanceAdmission(MsmDatabaseState $observer, MsmActiveTransactionGuard $guard,
+		MsmFileBookingCheckpoint $checkpoint, $member, $subscription, array $row, $actor)
+	{
+		$operation = $this->financeOperation;
+		if ($observer !== $this->databaseState || $guard !== $this->activeTransaction
+			|| $checkpoint !== $this->coreCheckpoint || $operation === null
+			|| $operation !== array($guard->financeLifecycle(), $member, (int) $member->id, (int) $member->entity, $subscription, $row, $actor, (int) $actor->id)) {
+			throw new RuntimeException('MSMCoreGuardedSessionUnsupported');
+		}
+		$checkpoint->requireFinanceContinuation((int) $member->id, $row, $actor);
+	}
+
 	protected function member($id)
 	{
 		require_once __DIR__.'/bookingmember.class.php';
@@ -227,7 +241,7 @@ class MsmBookingService
 				// Direct service calls cannot bypass the HTTP file-session checkpoint.
 				if (!($checkpoint instanceof MsmFileBookingCheckpoint)) { throw new RuntimeException('MSMCoreGuardedSessionUnsupported'); }
 				MsmFileBookingCheckpoint::requireRuntime();
-				$checkpoint->requireProcessing((int) $id, $expected['_profile'], $user, $expected, $options);
+				$checkpoint->requireProcessing((int) $id, $expected['_profile'], $user, $expected, $options, $this->databaseState->context());
 				// The same consumed one-shot capability is required by every
 				// subsequently invoked CoreGuarded Invoice service instance.
 				$this->coreCheckpoint = $checkpoint;
@@ -292,7 +306,13 @@ class MsmBookingService
 				if ($checkpointRequired && array_key_exists('manualend', $expected)) {
 					$row += array('manualend' => $expected['manualend']);
 				}
-				$invoice = $this->invoicing()->create($member, $subscription, $row, $user, $diagnostic);
+				if ($checkpointRequired) {
+					$lifecycle = $this->activeTransaction->financeLifecycle();
+					if ($lifecycle === null) { throw new RuntimeException('MSMTransactionUnknown'); }
+					$this->financeOperation = array($lifecycle, $member, (int) $member->id, (int) $member->entity, $subscription, $row, $user, (int) $user->id);
+				}
+				try { $invoice = $this->invoicing()->create($member, $subscription, $row, $user, $diagnostic); }
+				finally { $this->financeOperation = null; }
 			}
 			$this->databaseState->requireContext();
 			$this->verifyStored($id, $subscription, $member, $row);
@@ -353,13 +373,14 @@ class MsmBookingService
 					$result['status'] = $result['status'] === 'skipped' ? 'skipped' : 'failed';
 					$qualified = $this->coreGuardedBusinessRollbackAllowed($e, $diagnostic['stage']);
 					$result['stop'] = !$qualified;
-					$result['message'] = $qualified || $e->getMessage() === 'MSMPostgreSQLFenceFailed'
+					$result['message'] = $qualified || in_array($e->getMessage(), array('MSMPostgreSQLFenceFailed', 'MSMPostgreSQLDurability'), true)
 						? $e->getMessage() : 'MSMBookingFailed';
 				} else {
 					$result['status'] = $beginAttempted ? 'unknown' : 'not_processed';
 					$result['stop'] = true;
-					$result['message'] = !$beginAttempted && $e->getMessage() === 'MSMPostgreSQLCapabilities'
-						? 'MSMPostgreSQLCapabilities' : 'MSMTransactionUnknown';
+					$reason = $e->getMessage();
+					$result['message'] = !$beginAttempted && in_array($reason, array('MSMPostgreSQLCapabilities', 'MSMPostgreSQLDurability'), true)
+						? $reason : 'MSMTransactionUnknown';
 				}
 				if ($result['stop']) { $this->coreTerminal = true; }
 			} else {

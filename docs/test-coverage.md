@@ -839,3 +839,19 @@ remain pending.
 | PG-Q05–08 | Native PostgreSQL scratch fixtures with Core business API doubles exercise production Booking and Invoice admission and persisted amount, member-end, customer and invoice checks. A separate file-session test exercises PDF and mail gates, replay refusal and STOP, with effect spies. Exact results and gaps are tracked in the AP-020-02 PR. |
 | PG-Q09 | Existing profile regressions and complete automatic CI attempts. Exact evidence is recorded in the AP-020-02 PR. |
 | PG-Q10 | Independent review pending. Real contributions, finance, PDF, SMTP, mixed writers and hosting remain separate. |
+
+
+### PostgreSQLGuarded corrective regressions
+
+| Finding | Discriminating technical case |
+| --- | --- |
+| F107-01 | Native fixture rejects restored context after observed handle, mismatched backend sample, search path, relation identity and XID contradictions. The exact failed-fence INERROR rollback retains its positive control. |
+| F107-02 | Actual batch with synthetic mysqli/TraceableDB boundaries distinguishes pre-entry, in-adapter and post-return context loss. Prior verified PDF remains visible; uncertain mail or PDF stops, including on the last member. |
+| F107-03 | Native PostgreSQL scratch finance exercises alternate qualified guard/context objects, exact Booking call arguments and one-shot use. Effect admission also requires the originating context. Synthetic CoreGuarded finance exercises the profile selection changing after member admission. |
+| F107-04 | PostgreSQL advisory keys distinguish suitability, unavailable observations and privilege/durability refusals. DE/EN/FR parity and unchanged mysqli explanations are covered. |
+
+The targeted PHP 7.4.33 / Core 22.0.5 / PostgreSQL 15 resource-handle
+witness covers native guard admission, XID completion, rollback and
+persistent invalidation. The focused review comparison and CI identities
+are recorded in Draft PR #107.
+PG-Q10 and actual PostgreSQL Core business qualification remain pending.

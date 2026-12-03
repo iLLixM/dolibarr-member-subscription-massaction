@@ -11,7 +11,6 @@ final class MsmPostgreSQLGuardedTransaction implements MsmActiveTransactionGuard
 	private $xid;
 	private $admitted = false;
 	private $failedFence = false;
-	private $invalid = false;
 	private $beforeCompletion;
 
 	public function __construct(MsmDatabaseContext $context)
@@ -23,11 +22,11 @@ final class MsmPostgreSQLGuardedTransaction implements MsmActiveTransactionGuard
 	public function isFor($db) { return $this->context->isFor($db); }
 	public function isBoundTo(MsmDatabaseContext $context) { return $this->context === $context; }
 	private function pg() { return $this->context->postgresql(); }
+	public function financeLifecycle() { return $this->xid; }
 
 	private function fail()
 	{
-		$this->invalid = true;
-		throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+		$this->pg()->invalidate();
 	}
 
 	private function observation($state, $owned = false)
@@ -37,7 +36,7 @@ final class MsmPostgreSQLGuardedTransaction implements MsmActiveTransactionGuard
 
 	public function beforeBegin()
 	{
-		if ($this->invalid || $this->xid !== null) { $this->fail(); }
+		if ($this->xid !== null) { $this->fail(); }
 		$this->pg()->requireCapabilities();
 		$this->admitted = true;
 		return $this->observation(MsmDatabaseState::IDLE);
@@ -46,11 +45,14 @@ final class MsmPostgreSQLGuardedTransaction implements MsmActiveTransactionGuard
 	public function afterBegin()
 	{
 		$pg = $this->pg();
-		if (!$this->admitted || $this->invalid || $this->xid !== null || !$pg->depth(1) || $pg->status() !== 'intrans') { $this->fail(); }
+		if (!$this->admitted || $this->xid !== null || !$pg->depth(1) || $pg->status() !== 'intrans') { $this->fail(); }
 		$this->admitted = false;
-		if (!$pg->query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')) { $this->fail(); }
-		if ($pg->row('SELECT pg_catalog.pg_current_xact_id_if_assigned()::text AS xid')['xid'] !== null) { $this->fail(); }
-		$this->xid = $pg->row('SELECT pg_catalog.pg_current_xact_id()::text AS xid')['xid'];
+		try {
+			if (!$pg->query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')) { $this->fail(); }
+			$pg->requireIdentity();
+			if ($pg->row('SELECT pg_catalog.pg_current_xact_id_if_assigned()::text AS xid')['xid'] !== null) { $this->fail(); }
+			$this->xid = $pg->row('SELECT pg_catalog.pg_current_xact_id()::text AS xid')['xid'];
+		} catch (Throwable $e) { $this->fail(); }
 		if (!is_string($this->xid) || !preg_match('/^[1-9][0-9]*$/D', $this->xid)) { $this->fail(); }
 		return $this->active();
 	}
@@ -58,10 +60,12 @@ final class MsmPostgreSQLGuardedTransaction implements MsmActiveTransactionGuard
 	public function active()
 	{
 		$pg = $this->pg();
-		if ($this->invalid || $this->xid === null || !$pg->depth(1) || $pg->status() !== 'intrans') { $this->fail(); }
+		if ($this->failedFence || $this->xid === null || !$pg->depth(1) || $pg->status() !== 'intrans') { $this->fail(); }
 		$pg->requireIdentity();
-		$row = $pg->row("SELECT pg_catalog.pg_current_xact_id_if_assigned()::text AS xid,
-			current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS readonly");
+		try {
+			$row = $pg->row("SELECT pg_catalog.pg_current_xact_id_if_assigned()::text AS xid,
+				current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS readonly");
+		} catch (Throwable $e) { $this->fail(); }
 		if ($row['xid'] !== $this->xid || $row['isolation'] !== 'read committed' || $row['readonly'] !== 'off'
 			|| !$pg->depth(1) || $pg->status() !== 'intrans') { $this->fail(); }
 		return $this->observation(MsmDatabaseState::ACTIVE, true);
@@ -90,7 +94,7 @@ final class MsmPostgreSQLGuardedTransaction implements MsmActiveTransactionGuard
 	public function rollbackContext()
 	{
 		$pg = $this->pg();
-		if (!$this->invalid && $this->failedFence && $this->xid !== null && $pg->depth(1) && $pg->status() === 'inerror') {
+		if ($this->failedFence && $this->xid !== null && $pg->depth(1) && $pg->status() === 'inerror') {
 			$this->beforeCompletion = 'ROLLBACK';
 			return $this->observation(MsmDatabaseState::FAILED, true);
 		}
@@ -101,18 +105,19 @@ final class MsmPostgreSQLGuardedTransaction implements MsmActiveTransactionGuard
 
 	public function beforeCompletion()
 	{
-		$this->pg()->requireDurableCommit();
 		$this->active();
+		$this->pg()->requireDurableCommit();
 		$this->beforeCompletion = 'COMMIT';
 	}
 
 	public function completed($operation, $acknowledged)
 	{
 		$pg = $this->pg();
-		if ($this->invalid || $this->xid === null || $this->beforeCompletion !== $operation
+		if ($this->xid === null || $this->beforeCompletion !== $operation
 			|| !($operation === 'COMMIT' ? $acknowledged === 1 : MsmPostgreSQLContext::rollbackAcknowledged($acknowledged))
 			|| !$pg->depth(0) || $pg->status() !== 'idle') { $this->fail(); }
-		$row = $pg->row('SELECT pg_catalog.pg_xact_status($1::xid8) AS outcome', array($this->xid));
+		try { $row = $pg->row('SELECT pg_catalog.pg_xact_status($1::xid8) AS outcome', array($this->xid)); }
+		catch (Throwable $e) { $this->fail(); }
 		$pg->requireIdle();
 		if ($row['outcome'] !== ($operation === 'COMMIT' ? 'committed' : 'aborted')) { $this->fail(); }
 		$this->xid = $this->beforeCompletion = null;

@@ -11,6 +11,7 @@ final class MsmPostgreSQLContext
 	private $pid;
 	private $identity;
 	private $relations = array();
+	private $invalid = false;
 
 	public function __construct($db)
 	{
@@ -41,10 +42,18 @@ final class MsmPostgreSQLContext
 			&& ($handle instanceof PgSql\Connection || (is_resource($handle) && get_resource_type($handle) === 'pgsql link'));
 	}
 
-	private function requireNative()
+	/** One request binding stays invalid after a detected contradiction. */
+	public function invalidate()
+	{
+		$this->invalid = true;
+		throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+	}
+
+	public function requireNative()
 	{
 		try {
-			if ($this->db->db === $this->handle && $this->db->connected && $this->db->database_selected
+			if (!$this->invalid && ($GLOBALS['db'] ?? null) === $this->db && $this->db->type === 'pgsql'
+				&& $this->db->db === $this->handle && $this->db->connected && $this->db->database_selected
 				&& pg_connection_status($this->handle) === PGSQL_CONNECTION_OK && pg_get_pid($this->handle) === $this->pid
 				&& ($this->identity === null || ($this->identity['database'] === $this->db->database_name
 					&& $this->identity['role'] === $this->db->database_user && $this->db->prefix() === MAIN_DB_PREFIX
@@ -54,7 +63,7 @@ final class MsmPostgreSQLContext
 		} catch (Throwable $e) {
 			// Closed handles can throw on newer PHP.
 		}
-		throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+		$this->invalidate();
 	}
 
 	public function status()
@@ -74,7 +83,7 @@ final class MsmPostgreSQLContext
 	public function query($sql, array $parameters = array())
 	{
 		if (!in_array($this->status(), array('idle', 'intrans'), true)) {
-			throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
+			$this->invalidate();
 		}
 		$result = @pg_query_params($this->handle, $sql, $parameters);
 		$this->requireNative();
@@ -100,7 +109,9 @@ final class MsmPostgreSQLContext
 
 	public function requireIdentity()
 	{
-		if ($this->readIdentity() !== $this->identity) { throw new MsmDatabaseContextChanged('MSMTransactionUnknown'); }
+		try { $current = $this->readIdentity(); }
+		catch (Throwable $e) { $this->invalidate(); }
+		if ($current !== $this->identity) { $this->invalidate(); }
 	}
 
 	public function version()
@@ -111,7 +122,7 @@ final class MsmPostgreSQLContext
 
 	public function requireIdle()
 	{
-		if ($this->status() !== 'idle' || !$this->depth(0)) { throw new MsmDatabaseContextChanged('MSMTransactionUnknown'); }
+		if ($this->status() !== 'idle' || !$this->depth(0)) { $this->invalidate(); }
 		$this->requireIdentity();
 	}
 
@@ -130,9 +141,9 @@ final class MsmPostgreSQLContext
 
 	public function requireDurableCommit()
 	{
-		$row = $this->row("SELECT current_setting('fsync') AS fsync, current_setting('synchronous_commit') AS sync");
+		$row = $this->row("SELECT current_setting('fsync', true) AS fsync, current_setting('synchronous_commit', true) AS sync");
 		if ($row['fsync'] !== 'on' || !in_array($row['sync'], array('local', 'on', 'remote_write', 'remote_apply'), true)) {
-			throw new RuntimeException('MSMPostgreSQLCapabilities');
+			throw new RuntimeException('MSMPostgreSQLDurability');
 		}
 	}
 
@@ -145,19 +156,22 @@ final class MsmPostgreSQLContext
 SELECT c.oid::text AS oid, quote_ident(n.nspname)||'.'||quote_ident(c.relname) AS qualified,
 	c.relkind='r' AND c.relpersistence='p' AND NOT c.relispartition AND NOT c.relrowsecurity
 		AND NOT EXISTS(SELECT FROM pg_catalog.pg_inherits i WHERE i.inhrelid=c.oid OR i.inhparent=c.oid)
-		AND pg_catalog.to_regclass(pg_catalog.quote_ident(c.relname))=c.oid AS suitable,
+		AS suitable,
+	pg_catalog.to_regclass(pg_catalog.quote_ident($2))=c.oid AS resolved,
 	has_table_privilege(c.oid,'SELECT') AS read, has_table_privilege(c.oid,'UPDATE') AS update,
 	has_table_privilege(c.oid,'INSERT') AS insert
-FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
-WHERE n.nspname=$1 AND c.relname=$2
+FROM (VALUES (1)) AS lookup(dummy)
+LEFT JOIN pg_catalog.pg_namespace n ON n.nspname=$1
+LEFT JOIN pg_catalog.pg_class c ON c.relnamespace=n.oid AND c.relname=$2
 SQL
 		, array($this->identity['schema'], $name));
-		if ($row['suitable'] !== 't' || $row['read'] !== 't' || $row['update'] !== 't'
+		if (isset($this->relations[$suffix])
+			&& ($this->relations[$suffix] !== $row['oid'] || $row['resolved'] !== 't' || $row['suitable'] !== 't')) {
+			$this->invalidate();
+		}
+		if ($row['resolved'] !== 't' || $row['suitable'] !== 't' || $row['read'] !== 't' || $row['update'] !== 't'
 			|| (!in_array($suffix, array('adherent', 'adherent_type', 'product'), true) && $row['insert'] !== 't')) {
 			throw new RuntimeException('MSMPostgreSQLCapabilities');
-		}
-		if (isset($this->relations[$suffix]) && $this->relations[$suffix] !== $row['oid']) {
-			throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
 		}
 		$this->relations[$suffix] = $row['oid'];
 		return $row['qualified'];

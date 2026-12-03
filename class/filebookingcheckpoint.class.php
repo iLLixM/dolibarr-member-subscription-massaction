@@ -13,6 +13,7 @@ final class MsmFileBookingCheckpoint
 	private $confirmedOrigin;
 	private $attempted = array();
 	private $financeAttempted = array();
+	private $originContexts = array();
 	private $postEffects = array();
 	private $pdfEvidenceClaimed = array();
 	private $mailEvidenceClaimed = array();
@@ -65,7 +66,7 @@ final class MsmFileBookingCheckpoint
 		if (self::requireSession() !== $this->path || session_id() !== $this->session || session_status() !== PHP_SESSION_NONE) { throw new RuntimeException('MSMSessionFailure'); }
 	}
 	/** Independently read back the consumed run before admitting direct service DML. */
-	public function requireProcessing($id, array $binding, $user, array $expected, array $options)
+	public function requireProcessing($id, array $binding, $user, array $expected, array $options, MsmDatabaseContext $context = null)
 	{
 		$this->requireBinding();
 		if ($this->confirmedOrigin === null || isset($this->attempted[$id])) {
@@ -107,6 +108,7 @@ final class MsmFileBookingCheckpoint
 		// Once admitted, even an unsuccessful Core BEGIN may have an unknown
 		// acknowledgement. This in-process capability cannot be reused.
 		$this->attempted[$id] = true;
+		$this->originContexts[$id] = $context;
 	}
 	/** F38-03: attach the freshly fetched member identity at Booking's
 	 * verified-preview boundary, before any business DML. Never accept a
@@ -216,12 +218,13 @@ final class MsmFileBookingCheckpoint
 	}
 
 	/** PostgreSQL effects must consume the exact acknowledged invoice descriptor. */
-	public function requirePostgreSQLPdfEvidence($id, array $invoice, $actor, array $current)
+	public function requirePostgreSQLPdfEvidence($id, array $invoice, $actor, array $current, MsmDatabaseContext $context = null)
 	{
 		$this->requireBinding();
 		$origin = $this->confirmedOrigin;
 		$profile = $origin['profile'] ?? array();
-		if (($profile['profile'] ?? null) !== 'PostgreSQLGuarded'
+		if (!array_key_exists($id, $this->originContexts) || $this->originContexts[$id] !== $context
+			|| ($profile['profile'] ?? null) !== 'PostgreSQLGuarded'
 			|| ($current['profile'] ?? null) !== 'PostgreSQLGuarded'
 			|| ($profile['revision'] ?? null) !== ($current['revision'] ?? null)
 			|| empty($current['features']['invoice'])
@@ -240,11 +243,12 @@ final class MsmFileBookingCheckpoint
 	 * This proof never writes a DB row or opens another transaction.
 	 */
 	public function requireMailEvidence($id, $user, array $invoice = null, array $current = null,
-		$member = null, array $row = array())
+		$member = null, array $row = array(), MsmDatabaseContext $context = null)
 	{
 		$this->requireBinding();
 		$origin = $this->confirmedOrigin;
 		if (!is_int($id) || $id < 1 || !is_array($origin)
+			|| !array_key_exists($id, $this->originContexts) || $this->originContexts[$id] !== $context
 			|| !isset($this->postEffects[$id]['mail'])
 			|| ($this->postEffects[$id]['mail']['invoice'] ?? null) !== $invoice
 			|| isset($this->mailEvidenceClaimed[$id])

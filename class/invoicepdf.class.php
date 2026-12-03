@@ -127,7 +127,7 @@ class MsmInvoicePdfService
 		}
 		$this->context->requireEffectContext();
 		$profile = new MsmTransactionProfile($this->db, new MsmDatabaseState($this->db, $this->context), (int) $conf->entity);
-		$checkpoint->requirePostgreSQLPdfEvidence((int) $memberId, $identity, $user, $profile->current());
+		$checkpoint->requirePostgreSQLPdfEvidence((int) $memberId, $identity, $user, $profile->current(), $this->context);
 		return $this->generateInvoice($identity, $user);
 	}
 

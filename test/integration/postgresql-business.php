@@ -22,6 +22,7 @@ final class PgFixtureMember
 {
 	public $id;
 	public $entity = 1;
+	public $email = 'postgresql-fixture@example.invalid';
 	public $typeid = 2;
 	public $socid;
 	public $fk_soc;
@@ -62,11 +63,50 @@ final class PgFixtureInvoiceService extends MsmInvoiceService
 {
 	private $memberId;
 	private $failure;
-	public function __construct($db,$observer,$guard,$checkpoint,$id,$failure)
+	public function __construct($db,$observer,$guard,$checkpoint,$booking,$id,$failure)
 	{
-		parent::__construct($db,$observer,$guard,$checkpoint);
+		parent::__construct($db,$observer,$guard,$checkpoint,$booking);
 		$this->memberId = $id; $this->failure = $failure;
 	}
+	public function create($member,$subscription,array $row,$actor,array &$diagnostic)
+	{
+		if ($this->memberId === 1) {
+			// Each guard can independently observe the real scratch XID and an identical
+			// confirmed row. Only the original Booking operation can authorize finance.
+			$otherContext = clone $this->databaseState->context();
+			$otherGuard = clone $this->activeGuard;
+			$guardContext = new ReflectionProperty(MsmPostgreSQLGuardedTransaction::class,'context');
+			$guardContext->setAccessible(true);
+			$guardContext->setValue($otherGuard,$otherContext);
+			foreach (array(
+				array($this->databaseState,clone $this->activeGuard,$member,$row,$actor),
+				array(new MsmDatabaseState($this->db,$otherContext),$otherGuard,$member,$row,$actor),
+				array($this->databaseState,$this->activeGuard,clone $member,$row,$actor),
+				array($this->databaseState,$this->activeGuard,$member,array_replace($row,array('amount'=>9)),$actor),
+				array($this->databaseState,$this->activeGuard,$member,$row,clone $actor),
+			) as list($observer,$guard,$candidate,$proposed,$caller)) {
+				pgCheck($guard->active()['owned'], 'F107-03 fixture has independent active guard evidence');
+				$probe = new class($this->db,$observer,$guard,$this->coreCheckpoint,$this->booking ?? null) extends MsmInvoiceService {
+					protected function customer()
+					{
+						print "F107-03 foreign originating finance evidence reached Core customer boundary.\n";
+						throw new LogicException('Synthetic fail-on-call customer boundary');
+					}
+				};
+				pgReject(function () use ($probe,$candidate,$subscription,$proposed,$caller,&$diagnostic) {
+					$probe->create($candidate,$subscription,$proposed,$caller,$diagnostic);
+				},'F107-03 substituted originating evidence');
+			}
+		}
+		$result = parent::create($member,$subscription,$row,$actor,$diagnostic);
+		if ($this->memberId === 1) {
+			pgReject(function () use ($member,$subscription,$row,$actor,&$diagnostic) {
+				parent::create($member,$subscription,$row,$actor,$diagnostic);
+			},'F107-03 finance capability is one-shot');
+		}
+		return $result;
+	}
+
 	protected function customer()
 	{
 		return new class($this->databaseState->context()->postgresql()) {
@@ -149,7 +189,7 @@ final class PgFixtureBooking extends MsmBookingService
 	{
 		$service = parent::invoicing();
 		// Preserve the production factory's exact context, guard and checkpoint in the API-only double.
-		$state = (function () { return array($this->db,$this->databaseState,$this->activeGuard,$this->coreCheckpoint); })->call($service);
+		$state = (function () { return array($this->db,$this->databaseState,$this->activeGuard,$this->coreCheckpoint,$this->booking ?? null); })->call($service);
 		return new PgFixtureInvoiceService(...array_merge($state,array($this->memberId,$this->failure)));
 	}
 }
@@ -184,7 +224,7 @@ function pgBusinessFixtures(MsmDatabaseContext $context, $peer)
 		rollbackFixture($context,$guard);
 		foreach (array(1=>'existing',2=>'autocreate',3=>'wrong_total',4=>'changed_overlap',5=>'zero_contribution') as $id=>$case) {
 			$invoiced = $id <= 3;
-			$options = array('invoice'=>$invoiced,'autocreate'=>$id === 2 || $id === 3,'sendmail'=>false,'description'=>'Fee & term');
+			$options = array('invoice'=>$invoiced,'autocreate'=>$id === 2 || $id === 3,'sendmail'=>$id === 1,'description'=>'Fee & term');
 			$row = array('errors'=>array(),'overlaps'=>array(),'fingerprint'=>'exact-pg-fixture','start'=>msmReadDate('2091-01-01'),
 				'end'=>msmReadDate('2091-12-31'),'description'=>$options['description'],'amount'=>$id === 5 ? 0.0 : 35.25,
 				'default_amount'=>120.0,'amount_override'=>$id === 5 ? 0.0 : 35.25,'autocreate'=>$options['autocreate']);
@@ -199,7 +239,8 @@ function pgBusinessFixtures(MsmDatabaseContext $context, $peer)
 			session_id('msmpgfinance'.bin2hex(random_bytes(6))); session_start();
 			$_SESSION = array('msm_previews'=>array($key=>$initial));
 			$checkpoint = new MsmFileBookingCheckpoint($key);
-			$_SESSION['msm_previews'][$key] = msmConsumeConfirmation($initial,array('action'=>'book','revision'=>'1'));
+			$processing = msmConsumeConfirmation($initial,array('action'=>'book','revision'=>'1'));
+			$_SESSION['msm_previews'][$key] = $processing;
 			session_write_close();
 			$fresh = $row;
 			if ($id === 4) { $fresh['overlaps'] = array(array('id'=>9)); }
@@ -220,6 +261,30 @@ function pgBusinessFixtures(MsmDatabaseContext $context, $peer)
 			$saved = $peer->fetch_object($q);
 			pgCheck($good && $invoiced ? $saved && (float) $saved->total_ttc === $row['amount'] && $saved->fk_statut === '1' : !$saved,
 				'Independent invoice reconciliation '.$case);
+			if ($id === 1) {
+				$member = $result['_member'];
+				unset($result['_member']);
+				$result['mail'] = 'unknown';
+				$result['invoice']['pdf'] = array('status'=>'unknown');
+				$processing['results'][$id] = $result;
+				$checkpoint($processing);
+				$checkpoint->requirePostCommitEffect($id,'pdf');
+				$current = $config->current();
+				$otherContext = clone $context;
+				pgReject(function () use ($checkpoint,$id,$result,$actor,$current,$otherContext) {
+					$checkpoint->requirePostgreSQLPdfEvidence($id,$result['invoice'],$actor,$current,$otherContext);
+				},'PG PDF denies a distinct context with identical valid data');
+				$checkpoint->requirePostgreSQLPdfEvidence($id,$result['invoice'],$actor,$current,$context);
+				$result['invoice']['pdf'] = array('status'=>'verified');
+				$processing['results'][$id] = $result;
+				$checkpoint($processing);
+				$checkpoint->requirePostCommitEffect($id,'mail');
+				$verifiedRow = $row + array('_profile'=>$binding);
+				pgReject(function () use ($checkpoint,$id,$actor,$result,$current,$member,$verifiedRow,$otherContext) {
+					$checkpoint->requireMailEvidence($id,$actor,$result['invoice'],$current,$member,$verifiedRow,$otherContext);
+				},'PG mail denies a distinct context with identical verified attachment');
+				$checkpoint->requireMailEvidence($id,$actor,$result['invoice'],$current,$member,$verifiedRow,$context);
+			}
 		}
 	} finally {
 		if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }

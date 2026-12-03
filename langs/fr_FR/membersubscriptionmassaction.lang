@@ -242,4 +242,9 @@ MSMAppliedAmountTotal=Le total correspond aux montants déjà appliqués.
 MSMProfilePostgreSQLGuarded=PostgreSQLGuarded (connexion PostgreSQL directe)
 MSMPostgreSQLCapabilities=PostgreSQLGuarded nécessite PostgreSQL 15 ou ultérieur, des droits ordinaires sur les tables requises et l’accès aux fonctions d’identifiant de transaction. La connexion doit permettre des validations durables.
 MSMPostgreSQLFenceFailed=Le verrouillage de la table des cotisations PostgreSQL a échoué. Le traitement par lot a été arrêté.
-MSMProfileCheckPostgreSQLMet=Les prérequis PostgreSQL pour les identifiants de transaction, les tables et les sessions sur fichier ont été observés.
+MSMProfileCheckPostgreSQLCommonMet=Le contrôle indicatif a constaté une connexion PostgreSQL native inactive, la concordance de la base, du rôle et du schéma, l’accès aux fonctions XID, les réglages de durabilité et les droits effectifs sur les tables permanentes ordinaires de base. Il ne qualifie ni les enregistrements ni leurs effets métier.
+MSMProfileCheckPostgreSQLRelations=Impossible de vérifier les tables permanentes ordinaires des adhérents, types d’adhérents et cotisations, leur résolution dans le schéma ou les droits d’accès effectifs.
+MSMProfileCheckPostgreSQLUnsafe=Le contexte PostgreSQL natif ou son état de transaction n’a pas pu être vérifié.
+MSMProfileCheckPostgreSQLUnverified=Les éléments de preuve des capacités PostgreSQL sont incomplets.
+MSMPostgreSQLDurability=PostgreSQLGuarded requiert fsync=on et synchronous_commit réglé sur local, on, remote_write ou remote_apply pour la durabilité locale du WAL.
+MSMProfileCheckPostgreSQLMet=Les prérequis PostgreSQL pour les transactions, les tables, la durabilité, les sessions sur fichier et la journalisation sur fichier ont été observés.

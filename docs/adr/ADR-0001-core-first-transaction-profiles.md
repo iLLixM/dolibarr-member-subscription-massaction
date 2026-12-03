@@ -692,9 +692,15 @@ The profile targets a direct PostgreSQL 15+ connection using stock
 `DoliDBPgsql` and the native PHP handle. Admission checks database, role,
 backend, schema and name resolution, native status and Core depth. It checks
 permanent regular relation identity and effective access, and requires XID
-functions and durable database settings. Current PHP tests exercise object
-handles. The resource branch supports the PHP 7.4 representation subject to
-further runtime qualification. Transaction and statement pooling are
+functions and the D-PG-07 operating prerequisites: `fsync=on` and
+`synchronous_commit` in `local`, `on`, `remote_write` or `remote_apply`.
+Admission and pre-COMMIT both require the observed settings. The module
+leaves them in place. The prerequisite addresses local WAL durability.
+Replica durability depends on PostgreSQL configuration, and external effects
+retain separate completion and failure boundaries. PHP 8.2 tests exercise
+object handles. A scoped native PHP 7.4.33 witness with Core 22.0.5 and
+PostgreSQL 15 checks resource handles, XID completion and qualified rollback.
+Transaction and statement pooling are
 excluded. Session pooling and wrappers need separate qualification.
 
 Booking opens the only outer Core transaction. The guard sets transaction-local
@@ -703,7 +709,10 @@ relation with `LOCK TABLE ONLY … IN SHARE ROW EXCLUSIVE MODE` before row locks
 and fresh revalidation. The module respects the installed PostgreSQL
 `lock_timeout` and `statement_timeout`. This fence serializes writers on the
 relation while held. It is released at transaction end, before PDF or SMTP.
-The finance service uses the same guard, original session and member checkpoint.
+The finance service uses the exact Booking observer, guard and original
+one-shot session capability for the admitted member and transaction lifecycle. Finance uses the
+profile selection linearized before BEGIN. A later selection change is
+evaluated for the next member and by the existing independent effect gates.
 
 Core COMMIT success needs immediate same-context IDLE/depth-zero and
 `pg_xact_status` of the original XID as committed. A false positive Core
@@ -711,12 +720,18 @@ acknowledgement of an aborted transaction and a failed COMMIT with stale
 Core depth both stop processing. Rollback requires owned context and native
 ROLLBACK plus aborted XID evidence. The guard admits INERROR rollback only
 at its directly observed fence failure. Other unqualified transactions
-remain UNKNOWN/STOP without speculative rollback.
+remain UNKNOWN/STOP without speculative rollback. A detected identity or
+ownership contradiction invalidates the request binding permanently, including
+when a later observation appears to restore the earlier state. A guard for
+the same binding inherits that refusal.
 
 The original file session admits post-COMMIT effects after verified result
 persistence. Invoice mail requires the verified PDF for that invoice.
 PostgreSQLGuarded preserves acknowledged business SUCCESS and stops on
-uncertain PDF or mail, including the final member. ADR-08A's isolated SMTP
+uncertain PDF or mail, including the final member. A controller-side context
+failure after possible effect entry stops the batch with an unresolved
+outcome. Previously qualified and durably recorded effects retain their
+result. An unattempted effect is reported as NOT_PROCESSED. ADR-08A's isolated SMTP
 continuation remains specific to CoreGuarded. Context observation is sampled,
 and Core/extensions and external effects retain their existing contract and
 limitations. See the [PostgreSQL risk entry](ADR-0001-risk-register.md#postgresqlguarded).

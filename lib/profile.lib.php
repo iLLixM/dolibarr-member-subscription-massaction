@@ -23,7 +23,7 @@ function msmSyncPreviewProfile(array $state, $profiles, $user)
 }
 function msmProfileError($message)
 {
-	return in_array($message, array('MSMDebugBarDatabaseUnsupported', 'MSMProfileUnavailable', 'MSMProfileChanged', 'MSMProfileInvalid', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMCoreGuardedPending', 'MSMEnhancedUnavailable', 'MSMCoreGuardedSessionUnsupported', 'MSMCoreGuardedLoggerUnsupported', 'MSMPostgreSQLCapabilities', 'MSMProfileSaveConflict'), true);
+	return in_array($message, array('MSMDebugBarDatabaseUnsupported', 'MSMProfileUnavailable', 'MSMProfileChanged', 'MSMProfileInvalid', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMCoreGuardedPending', 'MSMEnhancedUnavailable', 'MSMCoreGuardedSessionUnsupported', 'MSMCoreGuardedLoggerUnsupported', 'MSMPostgreSQLCapabilities', 'MSMPostgreSQLDurability', 'MSMProfileSaveConflict'), true);
 }
 
 /** Authorization for the independent advisory POST. */
@@ -89,6 +89,8 @@ function msmAssessTransactionProfiles(MsmDatabaseContext $context, $entity)
 	$result = array('family' => '', 'version' => null, 'common' => 'Unverified',
 		'hint' => 'MSMProfileCheckCommonUnavailable', 'profiles' => array(), 'recommended' => '', 'current' => null);
 	$db = $context->driver();
+	$pg = ($db->type ?? null) === 'pgsql';
+	if ($pg) { $result['hint'] = 'MSMProfileCheckPostgreSQLUnverified'; }
 	$observer = new MsmDatabaseState($db, $context);
 	try {
 		msmRequireProfileCheckContext($context);
@@ -113,7 +115,7 @@ function msmAssessTransactionProfiles(MsmDatabaseContext $context, $entity)
 			}
 			if ($autocommit !== '1' || ($maria && $active !== '0')) { return $result; }
 		}
-		$result['hint'] = 'MSMProfileCheckEngines';
+		$result['hint'] = $pg ? 'MSMProfileCheckPostgreSQLRelations' : 'MSMProfileCheckEngines';
 		foreach (array('adherent', 'adherent_type', 'subscription') as $table) {
 			msmRequireProfileCheckContext($context);
 			$observer->requireTransactionalTables(array($table), true);
@@ -132,7 +134,7 @@ function msmAssessTransactionProfiles(MsmDatabaseContext $context, $entity)
 				: msmMysqlProfileGuidance($observer, $session);
 		}
 		msmRequireProfileCheckContext($context);
-		$result['common'] = 'Met'; $result['hint'] = 'MSMProfileCheckCommonMet'; $result['profiles'] = $assessments;
+		$result['common'] = 'Met'; $result['hint'] = $pg ? 'MSMProfileCheckPostgreSQLCommonMet' : 'MSMProfileCheckCommonMet'; $result['profiles'] = $assessments;
 		foreach ($assessments as $profile => $assessment) {
 			if ($assessment[0] === 'Met') { $result['recommended'] = $profile; break; }
 		}
@@ -146,11 +148,14 @@ function msmAssessTransactionProfiles(MsmDatabaseContext $context, $entity)
 			// Profile configuration may be unreadable under otherwise suitable observations.
 		}
 	} catch (MsmDatabaseContextChanged $e) {
-		$result['common'] = 'Unsuitable'; $result['hint'] = 'MSMProfileCheckUnsafe';
+		$result['common'] = 'Unsuitable'; $result['hint'] = $pg ? 'MSMProfileCheckPostgreSQLUnsafe' : 'MSMProfileCheckUnsafe';
 		$result['profiles'] = array(); $result['recommended'] = ''; $result['current'] = null;
 	} catch (Throwable $e) {
 		$known = array('MSMCoreVersionUnsupported' => 'MSMProfileCheckCoreVersion', 'MSMDatabaseUnsupported' => 'MSMProfileCheckDatabaseUnsupported',
-			'MSMTransactionUnsupported' => 'MSMProfileCheckEngines', 'MSMPostgreSQLCapabilities' => 'MSMPostgreSQLCapabilities');
+			'MSMTransactionUnsupported' => 'MSMProfileCheckEngines',
+			'MSMPostgreSQLCapabilities' => $result['hint'] === 'MSMProfileCheckPostgreSQLRelations'
+				? $result['hint'] : 'MSMPostgreSQLCapabilities',
+			'MSMPostgreSQLDurability' => 'MSMPostgreSQLDurability');
 		if (isset($known[$e->getMessage()])) {
 			$result['common'] = 'Unsuitable'; $result['hint'] = $known[$e->getMessage()];
 		}

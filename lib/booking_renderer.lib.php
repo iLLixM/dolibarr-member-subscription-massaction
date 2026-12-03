@@ -29,7 +29,7 @@ function msmBookingResultReason($message)
 		'MSMChangedConfirmation', 'MSMConsistencyError', 'MSMTransactionUnknown', 'MSMTransactionUnsupported',
 		'MSMUnsupportedAction', 'NotEnoughPermissions', 'MSMInvoiceFailed', 'MSMProductUnavailable',
 		'MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported', 'MSMDatabaseObservationUnavailable',
-		'MSMDatabaseUnsupported', 'MSMPostgreSQLCapabilities', 'MSMPostgreSQLFenceFailed', 'MSMDatabaseBootstrapUnavailable', 'MSMCoreGuardedSessionUnsupported',
+		'MSMDatabaseUnsupported', 'MSMPostgreSQLCapabilities', 'MSMPostgreSQLDurability', 'MSMPostgreSQLFenceFailed', 'MSMDatabaseBootstrapUnavailable', 'MSMCoreGuardedSessionUnsupported',
 		'MSMCoreGuardedLoggerUnsupported', 'MSMCoreGuardedPending', 'MSMProfileChanged', 'MSMProfileInvalid',
 		'MSMProfileUnavailable', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMEnhancedUnavailable',
 		'MSMProfileSaveConflict', 'MSMDebugBarDatabaseUnsupported');

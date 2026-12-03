@@ -98,6 +98,10 @@ See [architecture](adr/ADR-0001-core-first-transaction-profiles.md#postgresqlgua
 [test coverage](test-coverage.md#postgresqlguarded-implementation-qualification)
 and [#105](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105)
 for exact run evidence and remaining gates. Stable 0.1.3 and the historical
-observation above retain their original scope. Independent acceptance and
-real PostgreSQL business qualification are pending. AP-020-03–06 and
+observation above retain their original scope. D-PG-07 authorizes the focused corrections in Draft PR #107 for persistent
+context invalidation, truthful effect results, originating finance binding
+and PostgreSQL advisory messages. This correction retains `fsync=on` and
+`synchronous_commit` in `local`, `on`, `remote_write` or `remote_apply`
+as mandatory operating prerequisites. Independent acceptance and real
+PostgreSQL business qualification are pending. AP-020-03–06 and
 R020-03–10 remain pending.

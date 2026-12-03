@@ -242,4 +242,9 @@ MSMAppliedAmountTotal=Die Summe enthält die bisher übernommenen Beträge.
 MSMProfilePostgreSQLGuarded=PostgreSQLGuarded (direkte PostgreSQL-Verbindung)
 MSMPostgreSQLCapabilities=PostgreSQLGuarded benötigt PostgreSQL ab Version 15, gewöhnliche Rechte auf den erforderlichen Tabellen und ausführbare Transaktions-ID-Funktionen. Die Verbindung muss dauerhafte Commits zulassen.
 MSMPostgreSQLFenceFailed=Die PostgreSQL-Sperre der Beitragstabelle ist fehlgeschlagen. Die Stapelverarbeitung wurde angehalten.
-MSMProfileCheckPostgreSQLMet=Die Voraussetzungen für PostgreSQL-Transaktions-IDs, Tabellen und Dateisitzungen wurden bestätigt.
+MSMProfileCheckPostgreSQLCommonMet=Die Vorprüfung hat eine inaktive native PostgreSQL-Verbindung, die passende Datenbank, Rolle und das passende Schema, Zugriff auf die XID-Funktionen, die Dauerhaftigkeitseinstellungen und wirksame Rechte auf den regulären permanenten Basistabellen bestätigt. Sie qualifiziert keine Buchungen oder Geschäftseffekte.
+MSMProfileCheckPostgreSQLRelations=Die regulären permanenten Tabellen für Mitglieder, Mitgliedstypen und Beiträge, ihre Schemaauflösung oder ihre wirksamen Zugriffsrechte konnten nicht bestätigt werden.
+MSMProfileCheckPostgreSQLUnsafe=Der native PostgreSQL-Kontext oder sein Transaktionsstatus konnte nicht verifiziert werden.
+MSMProfileCheckPostgreSQLUnverified=Die Nachweise für die PostgreSQL-Voraussetzungen waren unvollständig.
+MSMPostgreSQLDurability=PostgreSQLGuarded erfordert für die lokale WAL-Dauerhaftigkeit fsync=on und synchronous_commit mit dem Wert local, on, remote_write oder remote_apply.
+MSMProfileCheckPostgreSQLMet=Die PostgreSQL-Voraussetzungen für Transaktionen, Tabellen, Dauerhaftigkeit, Dateisitzungen und Dateiprotokollierung wurden bestätigt.

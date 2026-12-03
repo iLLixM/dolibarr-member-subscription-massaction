@@ -78,7 +78,7 @@ print '<button type="submit" class="button" name="action" value="check">'.msmTex
 if ($checkError) { print '<p class="error">'.msmText($checkError).'</p>'; }
 if ($diagnostic !== null) {
 	$families = array('mysql' => 'Oracle MySQL', 'mariadb' => 'MariaDB', 'postgresql' => 'PostgreSQL');
-	$driverLabel = $diagnostic['family'] === 'postgresql' ? 'pgsql' : 'mysqli';
+	$driverLabel = $moduleDb->type === 'pgsql' ? 'pgsql' : 'mysqli';
 	$database = trim(($families[$diagnostic['family']] ?? '').' '.($diagnostic['version'] ?? ''));
 	print '<table class="noborder centpercent"><tr class="liste_titre"><th>'.msmText('Parameter').'</th><th>'.msmText('Value').'</th></tr>';
 	print '<tr class="oddeven"><td>'.msmText('MSMProfileCheckDatabase').'</td><td>'

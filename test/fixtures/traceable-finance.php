@@ -75,12 +75,12 @@ class F64FinanceFlow extends Cf05FinanceBooking
 	{
 		$model = $this->model;
 		$fault = $this->fault;
-		return new class($this->profileDb, $this->databaseState, $guard, $checkpoint, $model, $fault) extends MsmInvoiceService {
+		return new class($this->profileDb, $this->databaseState, $guard, $checkpoint, $model, $fault, $this) extends MsmInvoiceService {
 			private $model;
 			private $fault;
-			public function __construct($db, $observer, $guard, $checkpoint, $model, $fault)
+			public function __construct($db, $observer, $guard, $checkpoint, $model, $fault, $booking)
 			{
-				parent::__construct($db, $observer, $guard, $checkpoint);
+				parent::__construct($db, $observer, $guard, $checkpoint, $booking);
 				$this->model = $model; $this->fault = $fault;
 			}
 			protected function invoice()

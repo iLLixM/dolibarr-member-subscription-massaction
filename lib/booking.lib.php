@@ -129,7 +129,8 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 							? $pdf->generateWithEvidence($invoice, $user, $save, (int) $id)
 							: $pdf->generate($invoice, $user);
 					}
-					if ($context !== null) { $context->requireEffectContext(); }
+					// The adapter returned, but its outcome has yet to be verified and saved.
+					if ($context !== null) { $context->requireCurrentAfterEffect($pdf !== null && (!is_array($document) || ($document['status'] ?? null) !== 'failed')); }
 					$state['results'][$id]['invoice']['pdf'] = $document;
 					if (!is_array($state['results'][$id]['invoice']['pdf'])
 						|| !in_array($state['results'][$id]['invoice']['pdf']['status'] ?? '', array('verified', 'failed', 'unknown'), true)) {
@@ -184,14 +185,13 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 						// is an authoritative real-file/transport verifier.
 						if ($context !== null) { $context->requireEffectContext(); }
 						$delivery = $mailer->sendWithEvidence($member, $row, $user, true, $invoice, $save, (int) $id);
-						if ($context !== null) { $context->requireEffectContext(); }
-						if (!is_array($delivery)
-							|| !in_array($delivery['mail'] ?? '', array('transport', 'hook', 'failed', 'missing', 'disabled', 'denied', 'attachment_missing', 'unknown'), true)
-							|| !in_array($delivery['attachment'] ?? '', array('verified_for_transport', 'verified_before_hook', 'missing', 'not_sent', 'unknown', 'not_required'), true)
-							|| !msmValidMailAttachmentEvidence($delivery, $invoice !== null)
-							|| !msmValidMailContinuationEvidence($delivery)) {
-							throw new RuntimeException('MSMMailUnknown');
+						$qualified = is_array($delivery)
+							&& msmValidMailAttachmentEvidence($delivery, $invoice !== null)
+							&& msmValidMailContinuationEvidence($delivery);
+						if ($context !== null) {
+							$context->requireCurrentAfterEffect(!$qualified || in_array($delivery['mail'], array('transport', 'hook', 'unknown'), true));
 						}
+						if (!$qualified) { throw new RuntimeException('MSMMailUnknown'); }
 					} catch (MsmDatabaseContextChanged $e) {
 						return msmStopForDatabaseContext($state, $id, $save, $checkpointRequired, $e->effectStarted());
 					} catch (Throwable $e) {
@@ -209,7 +209,7 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 				try {
 					if ($context !== null) { $context->requireEffectContext(); }
 					$mail = $mailer->send($member, $row, $user, $state['options']['sendmail'], $invoice);
-					if ($context !== null) { $context->requireEffectContext(); }
+					if ($context !== null) { $context->requireCurrentAfterEffect(!empty($state['options']['sendmail'])); }
 					$state['results'][$id]['mail'] = $mail;
 				} catch (MsmDatabaseContextChanged $e) {
 					return msmStopForDatabaseContext($state, $id, $save, $checkpointRequired, $e->effectStarted());
@@ -251,6 +251,7 @@ function msmValidMailAttachmentEvidence(array $delivery, $withInvoice)
 {
 	$mail = $delivery['mail'] ?? null;
 	$attachment = $delivery['attachment'] ?? null;
+	if (!is_string($mail) || !is_string($attachment)) { return false; }
 	if (!$withInvoice) {
 		return $attachment === 'not_required'
 			&& in_array($mail,array('transport','hook','failed','denied','missing','disabled','unknown'),true);

@@ -242,4 +242,9 @@ MSMAppliedAmountTotal=The total reflects the amounts already applied.
 MSMProfilePostgreSQLGuarded=PostgreSQLGuarded (direct PostgreSQL connection)
 MSMPostgreSQLCapabilities=PostgreSQLGuarded requires PostgreSQL 15 or later, ordinary access to the required tables, and executable transaction ID functions. The connection must allow durable commits.
 MSMPostgreSQLFenceFailed=The PostgreSQL subscription table lock failed. The batch stopped.
-MSMProfileCheckPostgreSQLMet=The PostgreSQL transaction ID, relation and file-session prerequisites were observed.
+MSMProfileCheckPostgreSQLCommonMet=The advisory check observed an idle native PostgreSQL connection, matching database, role and schema, required XID function access, durability settings and effective rights on the regular permanent baseline tables. It does not qualify booking or business effects.
+MSMProfileCheckPostgreSQLRelations=The regular permanent member, member type and subscription tables, their schema resolution or their effective access rights could not be established.
+MSMProfileCheckPostgreSQLUnsafe=The native PostgreSQL context or its transaction state could not be verified.
+MSMProfileCheckPostgreSQLUnverified=The PostgreSQL capability evidence was incomplete.
+MSMPostgreSQLDurability=PostgreSQLGuarded requires fsync=on and synchronous_commit set to local, on, remote_write or remote_apply for local WAL durability.
+MSMProfileCheckPostgreSQLMet=The PostgreSQL transaction, relation, durability, file-session and file-logging prerequisites were observed.

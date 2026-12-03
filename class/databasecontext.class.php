@@ -81,11 +81,8 @@ final class MsmDatabaseContext
 	/** Local topology check, also usable for a qualified INERROR rollback. */
 	public function postgresql()
 	{
-		if ($this->postgresql === null || $this->invalid || ($GLOBALS['db'] ?? null) !== $this->handler
-			|| ($this->driver->type ?? null) !== 'pgsql') {
-			$this->invalid = true;
-			throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
-		}
+		if ($this->postgresql === null) { throw new MsmDatabaseContextChanged('MSMTransactionUnknown'); }
+		$this->postgresql->requireNative();
 		return $this->postgresql;
 	}
 
@@ -120,14 +117,9 @@ final class MsmDatabaseContext
 	public function requireCurrent($released = false)
 	{
 		if ($this->postgresql !== null) {
-			try {
-				if ($released) { throw new RuntimeException(); }
-				$this->postgresql()->requireIdentity();
-				return;
-			} catch (Throwable $e) {
-				$this->invalid = true;
-				throw new MsmDatabaseContextChanged('MSMTransactionUnknown');
-			}
+			if ($released) { $this->postgresql->invalidate(); }
+			$this->postgresql()->requireIdentity();
+			return;
 		}
 		try {
 			if ($this->invalid || ($GLOBALS['db'] ?? null) !== $this->handler || $this->driver->type !== 'mysqli'

@@ -62,7 +62,9 @@ Choose the transaction profile that matches your database system and hosting cap
 | `CoreGuarded` | Oracle MySQL | Suitable for environments without Performance Schema access, including restricted hosting. Requires supported PHP file sessions in a writable local directory, standard Dolibarr file-only logging, and the ability to set the next transaction to `REPEATABLE READ`. |
 | `EnhancedMySQL` | Oracle MySQL | Requires enabled Performance Schema transaction instrumentation, corresponding read permissions and REPEATABLE READ transaction isolation. |
 | `MariaDBSnapshot` | MariaDB | Uses sampled connection and transaction state to provide transaction safeguards. |
-| `PostgreSQLGuarded` | PostgreSQL | Direct native connection, required XID functions and table access, durable database settings, supported local PHP file sessions and standard Dolibarr file-only logging. Use regular permanent tables. Connection pooling and database wrappers are outside the qualified scope. |
+| `PostgreSQLGuarded` | PostgreSQL | Direct native connection, required XID functions and table access, `fsync=on`, `synchronous_commit` set to `local`, `on`, `remote_write` or `remote_apply`, supported local PHP file sessions and standard Dolibarr file-only logging. Use regular permanent tables. Connection pooling and database wrappers are outside the qualified scope. |
+
+PostgreSQLGuarded checks local WAL durability before transaction admission and again before COMMIT. It leaves the database settings in place. Replica guarantees depend on PostgreSQL configuration.
 
 Compatibility and qualification details for individual releases are available in the corresponding release and project documentation.
 
