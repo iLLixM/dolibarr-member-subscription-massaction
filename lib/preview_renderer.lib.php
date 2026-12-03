@@ -86,10 +86,67 @@ function msmInvoiceMayCreateContact(array $state)
 	return false;
 }
 
+/** Display the stored intent even when a changed setting invalidates it. */
+function msmAmountDisplay(array $row)
+{
+	global $conf;
+	$amount = $row['amount'];
+	$override = $row['amount_override'] ?? null;
+	$html = $amount === null ? '' : dol_escape_htmltag(price($amount).' '.$conf->currency);
+	if ($override !== null) {
+		$label = msmText('MSMCustomAmount');
+		if ($amount === null) { $label .= ' '.dol_escape_htmltag($override.' '.$conf->currency); }
+		$html .= '<div class="opacitymedium">'.$label.'</div>';
+		if (isset($row['default_amount'])) {
+			$html .= '<div class="opacitymedium">'.msmText('MSMDefaultAmount', price($row['default_amount']).' '.$conf->currency).'</div>';
+		}
+	}
+	return $html;
+}
+
+function msmRenderAmountEditor(array $state, $key)
+{
+	global $conf;
+	$fields = '<input type="hidden" name="token" value="'.dol_escape_htmltag(newToken()).'">'
+		.'<input type="hidden" name="preview" value="'.dol_escape_htmltag($key).'">'
+		.'<input type="hidden" name="revision" value="'.$state['revision'].'">';
+	$separator = '.';
+	$html = '<h2>'.msmText('MSMEditAmounts').'</h2>';
+	try {
+		$separator = msmAmountSeparator();
+		$settings = msmAmountContext(!empty($state['options']['invoice']));
+		$html .= '<p id="msm-amount-help">'.msmText('MSMAmountHelp', min(6, (int) $settings['UNIT'], (int) $settings['TOT'], (int) $settings['SHOWN']), $separator).'</p>';
+	} catch (InvalidArgumentException $e) { $html .= '<p id="msm-amount-help" class="warning">'.msmText($e->getMessage()).'</p>'; }
+	$ids = msmAmountEditorIds($state);
+	if ($ids) {
+		$html .= '<form method="post" id="msm-amount-form">'.$fields;
+		$html .= '<div class="div-table-responsive" style="width:0;min-width:100%"><table class="noborder centpercent">'
+			.'<tr class="liste_titre"><th>'.msmText('Member').'</th><th>'.msmText('Amount').'</th><th>'.msmText('MSMCustomAmount').'</th></tr>';
+		foreach ($ids as $id) {
+			$row = $state['rows'][$id];
+			$name = $row['member'].' #'.$id;
+			$override = $row['amount_override'] ?? null;
+			$html .= '<tr class="oddeven"><th scope="row">'.dol_escape_htmltag($name).'</th><td>'
+				.msmAmountDisplay($row);
+			foreach ($row['errors'] as $error) { $html .= '<div class="warning">'.msmText($error).'</div>'; }
+			$html .= '</td><td><select class="flat" name="amount_mode['.$id.']" aria-label="'.msmText('Amount').' '.dol_escape_htmltag($name).'">'
+				.'<option value="default"'.($override === null ? ' selected' : '').'>'.msmText('Default').'</option>'
+				.'<option value="custom"'.($override !== null ? ' selected' : '').'>'.msmText('MSMCustomAmount').'</option></select> '
+				.'<input class="flat" type="text" size="13" maxlength="13" inputmode="decimal" aria-describedby="msm-amount-help" name="amount_value['.$id.']"'
+				.' aria-label="'.msmText('MSMCustomAmount').' '.dol_escape_htmltag($name).'" value="'
+				.dol_escape_htmltag(str_replace('.', $separator, $override ?? '')).'"></td></tr>';
+		}
+		$html .= '</table></div><p><button class="button" type="submit" name="action" value="amount_apply">'.msmText('Apply').'</button></p></form>';
+	}
+	// The separate cancel form remains usable even with a truncated apply form.
+	return $html.'<form method="post">'.$fields.'<button class="button" type="submit" name="action" value="amount_cancel">'.msmText('Cancel').'</button></form>';
+}
+
 /** Pure rendering; dates/amounts/statuses come from the server-side services. */
 function msmRenderPreview(array $state, $key)
 {
 	global $conf, $langs, $user;
+	if (!empty($state['amount_editing'])) { return msmRenderAmountEditor($state, $key); }
 	$html = '<div class="info" role="status">'.msmText('MSMPreviewNotice').'</div>';
 	foreach (msmPreviewWarnings($state['rows']) as $warning) { $html .= '<div class="warning">'.msmText($warning).'</div>'; }
 	$html .= '<form method="post"><input type="hidden" name="token" value="'.dol_escape_htmltag(newToken()).'">';
@@ -118,13 +175,13 @@ function msmRenderPreview(array $state, $key)
 	$html .= '<div class="div-table-responsive" style="width:0;min-width:100%"><table class="noborder centpercent"><thead><tr class="liste_titre">';
 	foreach (array('Member', 'Type', 'Amount', 'DateSubscription', 'DateEndSubscription', 'ThirdParty', 'Status', 'MSMDetails') as $label) { $html .= '<th>'.msmText($label).'</th>'; }
 	$html .= '</tr></thead><tbody>';
-	$warnings = 0; $sum = 0.0;
+	$warnings = 0; $amounts = array();
 	foreach ($state['rows'] as $id => $row) {
 		$units = $row['quantity'] == 1 ? array('d' => 'Day', 'w' => 'Week', 'm' => 'Month', 'y' => 'Year') : array('d' => 'Days', 'w' => 'Weeks', 'm' => 'Months', 'y' => 'Years');
 		$name = ($row['member'] ?: $langs->transnoentities('Member')).' #'.$id;
 		$html .= '<tr class="oddeven" data-member="'.$id.'"><td>'.dol_escape_htmltag($name).'</td><td>'.dol_escape_htmltag($row['type']);
 		if ($row['quantity']) { $html .= ' ('.dol_escape_htmltag($row['quantity']).' '.msmText($units[$row['unit']] ?? $row['unit']).')'; }
-		$html .= '</td><td class="nowrap">'.($row['amount'] === null ? '' : dol_escape_htmltag(price($row['amount']).' '.$conf->currency)).'</td>';
+		$html .= '</td><td class="nowrap">'.msmAmountDisplay($row).'</td>';
 		foreach (array('start', 'end') as $field) {
 			$html .= '<td class="nowrap">'.msmDateField($field.'['.$id.']', $row[$field] > 0 ? dol_print_date($row[$field], '%Y-%m-%d') : '', $name.' '.$langs->transnoentities($field === 'start' ? 'DateSubscription' : 'DateEndSubscription'));
 			if ($field === 'end') { $html .= ' <button class="button small" style="min-width:0;width:1.8rem;padding:.2rem;margin:0" name="action" value="reset:'.$id.'" aria-label="'.dol_escape_htmltag($langs->transnoentities('SubscriptionBulkRecalculateEnd').' '.$name).'">&#8635;</button>'; }
@@ -139,13 +196,23 @@ function msmRenderPreview(array $state, $key)
 		if ($row['quantity'] == 1 && $row['unit'] === 'd' && $row['end'] > 0) { $html .= '<div>'.msmText('MSMOneDay', dol_print_date($row['end'], 'day')).'</div>'; }
 		$html .= '<div>'.dol_escape_htmltag($row['description']).'</div></td></tr>';
 		if ($row['warnings']) { $warnings++; }
-		if (!$row['errors'] && $row['amount'] !== null) { $sum += $row['amount']; }
+		if (!$row['errors'] && $row['amount'] !== null) { $amounts[] = $row['amount']; }
 	}
 	$counts = msmPreviewCounts($state['rows']);
-	$html .= '</tbody></table></div><p role="status">'.msmText('MSMCounts', (string) $counts['selected'], (string) $counts['ready'], (string) $counts['skipped'], (string) $warnings, price($sum).' '.$conf->currency).'</p>';
+	$html .= '</tbody></table></div><p role="status">'.msmText('MSMCounts', (string) $counts['selected'], (string) $counts['ready'], (string) $counts['skipped'], (string) $warnings, msmAmountTotal($amounts).' '.$conf->currency).'</p>';
 	$html .= msmFooterActionStyle();
 	$html .= '<button type="submit" class="button msm-footer-action" name="action" value="refresh">'.msmText('SubscriptionBulkRefresh').'</button> ';
-	$html .= '<button type="submit" class="button msm-footer-action" name="action" value="confirm">'.msmText('MSMReviewBooking').'</button> ';
+	if (msmAmountEditorIds($state)) {
+		$html .= '<button type="submit" class="button" name="action" value="amount_edit">'.msmText('MSMEditAmounts').'</button> ';
+	}
+	$invalidOverride = false;
+	try {
+		msmRequireValidOverrides($state);
+	} catch (InvalidArgumentException $e) {
+		$invalidOverride = true;
+		$html .= '<p class="warning">'.msmText('MSMAmountReview').'</p>';
+	}
+	$html .= '<button type="submit" class="button msm-footer-action" name="action" value="confirm"'.($invalidOverride ? ' disabled' : '').'>'.msmText('MSMReviewBooking').'</button> ';
 	$html .= '</form>';
 	return $html.'<p><a href="'.dol_escape_htmltag(msmListUrl()).'">'.msmText('MSMBack').'</a></p>';
 }

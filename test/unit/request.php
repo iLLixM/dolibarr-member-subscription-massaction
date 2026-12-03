@@ -42,7 +42,7 @@ class RequestProfiles
 }
 class RequestMailFence { public function send(...$args) { return 'not_selected'; } }
 $now = dol_now(); $key = str_repeat('c',32);
-$base = array('owner' => 1, 'entity' => 1, 'expires' => $now + 300, 'format' => 4,
+$base = array('owner' => 1, 'entity' => 1, 'expires' => $now + 300, 'format' => 5,
 	'phase' => 'confirm', 'revision' => 5, 'ids' => array(1), 'options' => array('invoice' => false, 'sendmail' => false, 'autocreate' => false, 'description' => 'Synthetic'),
 	'rows' => array(1 => array('member' => 'Synthetic <member>', 'type' => 'Synthetic type', 'amount' => 12, 'description' => '<safe description>',
 		'start' => stamp('2030-01-01'), 'end' => stamp('2030-12-31'), 'errors' => array(), 'notices' => array(), 'overlaps' => array(), 'quantity' => 1, 'unit' => 'y')));

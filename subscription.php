@@ -105,7 +105,7 @@ try {
 }
 if (in_array($state['phase'], array('preview', 'confirm'), true) && count($state['ids']) > msmBatchLimit()) { msmPrintBatchLimit(count($state['ids'])); }
 if ($method === 'POST') {
-	if (($_POST['action'] ?? null) === 'cancel' && $state['phase'] === 'preview') {
+	if (($_POST['action'] ?? null) === 'cancel' && $state['phase'] === 'preview' && empty($state['amount_editing'])) {
 		unset($_SESSION['msm_previews'][$key]);
 		header('Location: '.msmListUrl(), true, 303);
 		exit;
@@ -147,19 +147,28 @@ if ($method === 'POST') {
 		} elseif ($action === 'edit') {
 			$state = msmEditConfirmation($state, $_POST);
 			$_SESSION['msm_previews'][$key] = $state;
+		} elseif (in_array($action, array('amount_apply', 'amount_cancel'), true)) {
+			$state = msmUpdateAmounts($state, $_POST, static function ($proposed) use ($moduleDb, $user, $databaseContext) {
+				return msmEvaluatePreview($moduleDb, $user, $proposed, $databaseContext);
+			});
+			$_SESSION['msm_previews'][$key] = $state;
 		} else {
 			$state = msmUpdatePreview($state, $_POST);
 			$state = msmEvaluatePreview($moduleDb, $user, $state, $databaseContext);
 			if ($action === 'confirm') {
 				msmRequireBatchSize($state['ids']);
+				msmRequireValidOverrides($state);
 				$state['phase'] = 'confirm';
+			} elseif ($action === 'amount_edit') {
+				if (!msmAmountEditorIds($state)) { throw new InvalidArgumentException('MSMAmountReview'); }
+				$state['amount_editing'] = true;
 			}
 			$_SESSION['msm_previews'][$key] = $state;
 		}
 	} catch (Throwable $e) {
 		// Once consumed, keep results/pending uncertainty intact; never reopen booking.
 		if (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['msm_previews'][$key])) {
-			$_SESSION['msm_previews'][$key]['flash'] = msmProfileError($e->getMessage()) || in_array($e->getMessage(), array('SubscriptionBulkInvalidDate', 'SubscriptionBulkDescriptionInvalid', 'MSMBatchLimit', 'MSMTransactionUnknown', 'MSMTransactionUnsupported', 'MSMDatabaseObservationUnavailable', 'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMProductUnavailable'), true) ? $e->getMessage() : 'MSMInvalidForm';
+			$_SESSION['msm_previews'][$key]['flash'] = msmProfileError($e->getMessage()) || msmAmountError($e->getMessage()) || in_array($e->getMessage(), array('MSMAmountReview', 'SubscriptionBulkInvalidDate', 'SubscriptionBulkDescriptionInvalid', 'MSMBatchLimit', 'MSMTransactionUnknown', 'MSMTransactionUnsupported', 'MSMDatabaseObservationUnavailable', 'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMProductUnavailable'), true) ? $e->getMessage() : 'MSMInvalidForm';
 		}
 	}
 	header('Location: '.dol_buildpath('/membersubscriptionmassaction/subscription.php', 1).'?preview='.$key, true, 303);

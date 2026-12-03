@@ -50,7 +50,7 @@ function msmEditConfirmation(array $state, array $post)
 function msmConsumeConfirmation(array $state, array $post)
 {
 	$overlap = msmBookingPost($state, $post, 'book');
-	if (($state['phase'] ?? '') !== 'confirm') { throw new InvalidArgumentException('MSMInvalidForm'); }
+	if (($state['phase'] ?? '') !== 'confirm' || !empty($state['amount_editing'])) { throw new InvalidArgumentException('MSMInvalidForm'); }
 	msmRequireBatchSize($state['ids']);
 	$state['phase'] = 'processing'; $state['revision']++; $state['overlap'] = $overlap;
 	$state['results'] = array();

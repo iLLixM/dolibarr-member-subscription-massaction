@@ -75,6 +75,11 @@ checkMail(strpos($last_mail[0], '&lt;unsafe&gt;') !== false && strpos($last_mail
 checkMail($last_mail[1] === 'Member SYNTHETIC extra' && $last_mail[8] === 1, 'subject substitution and core format detection');
 checkMail($mail_language === 'de_DE' && $langs === $original, 'member language and global restoration');
 checkMail($GLOBALS['template_request'][0] === 'member' && $GLOBALS['template_request'][1] === 'Synthetic template', 'standard FormMail template selection');
+foreach (array('0','73.123456') as $effective) {
+	$custom = array_replace($row,array('amount'=>$effective));
+	checkMail($mail->send($member,$custom,new stdClass(),true) === 'transport'
+		&& strpos($last_mail[0], ' '.$effective.' SYNTHETIC') !== false, 'AMT mail template uses the effective fee '.$effective);
+}
 $plain_template = true;
 checkMail($mail->send($member, $row, new stdClass(), true) === 'transport' && $last_mail[8] === 0 && strpos($last_mail[0], '<unsafe>') !== false, 'plain description preserved without changing template format');
 $member->returnCode = -1; checkMail($mail->send($member, $row, new stdClass(), true) === 'failed', 'adapter propagates transport failure');

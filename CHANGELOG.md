@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added individual contribution amounts in the subscription preview, with per-member reset and a read-only confirmation of the resulting amounts.
+
 - Made booking results easier to scan with compact confirmation links, visible warnings and one control for technical details.
 
 ## 0.1.2

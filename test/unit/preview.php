@@ -283,4 +283,132 @@ verify(isset($m[0]) && strpos($m[0], ' disabled') === false, 'invoice renderer a
 verify(!MsmPreviewService::canCreateSubscriptionWithOptions($user, true, true), 'advanced permission denies combined invoice mail while invoice control remains available');
 $conf->global = $previousGlobals; $user->denied = $previousDenied;
 $conf->modules['societe'] = 1;
+$originalLangs = $langs;
+$originalGlobals = $conf->global;
+$conf->global = (object) array('MAIN_MAX_DECIMALS_UNIT' => '6', 'MAIN_MAX_DECIMALS_TOT' => '6', 'MAIN_MAX_DECIMALS_SHOWN' => '6...');
+foreach (array('en_US' => '.', 'de_DE' => ',', 'fr_FR' => ',') as $locale => $separator) {
+	$langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang($locale); $langs->load('main');
+	verify(msmAmountSeparator() === $separator && isset($langs->tab_translate['Apply'], $langs->tab_translate['Default'], $langs->tab_translate['Cancel']), 'AMT-15 Core labels and separator '.$locale);
+	foreach (array('0' => '0', '120' => '120', '099999' => '99999', '999999.999999' => '999999.999999', '0.000001' => '0.000001', '45.500000' => '45.5') as $input => $canonical) {
+		verify(msmReadAmountOverride(str_replace('.', $separator, (string) $input), false) === $canonical, 'AMT Core round trip '.$locale.' '.$input);
+	}
+	foreach (array('', ' 1', '1 ', '+1', '-1', '1e2', '1€', '1 234', 'NaN', 'INF', '1000000', '0.0000001', '1.', '.1', '1.2.3', '1,234.50', array('1'), null, 2, str_repeat('1', 50)) as $badValue) {
+		fails(static function () use ($badValue) { msmReadAmountOverride($badValue, false); }, 'MSMAmountInvalid');
+	}
+	$wrongLocale = $separator === ',' ? '1.5' : '1,5';
+	fails(static function () use ($wrongLocale) { msmReadAmountOverride($wrongLocale, false); }, 'MSMAmountInvalid');
+}
+$langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang('en_US'); $langs->load('main');
+foreach (array('UNIT', 'TOT', 'SHOWN') as $field) {
+	$property = 'MAIN_MAX_DECIMALS_'.$field;
+	$previous = $conf->global->$property;
+	$conf->global->$property = '0';
+	verify(msmReadAmountOverride('5', false) === '5', 'AMT-05 zero precision '.$field);
+	fails(static function () { msmReadAmountOverride('5.0', false); }, 'MSMAmountPrecision');
+	$conf->global->$property = 'bad';
+	fails(static function () { msmReadAmountOverride('5', false); }, 'MSMAmountPrecision');
+	$conf->global->$property = $previous;
+}
+$conf->global->MAIN_ROUNDING_RULE_TOT = '0.05';
+verify(msmReadAmountOverride('89.95', true) === '89.95' && msmReadAmountOverride('0', true) === '0', 'AMT-11 compatible rounding and zero');
+fails(static function () { msmReadAmountOverride('89.94', true); }, 'MSMAmountRounding');
+verify(msmReadAmountOverride('89.94', false) === '89.94', 'AMT-10 invoice rounding excludes subscription-only amounts');
+unset($conf->global->MAIN_ROUNDING_RULE_TOT);
+verify(msmAmountTotal(array(120.0, '30', '200.015', '0')) === price('350.015', 0, '', 0)
+	&& msmAmountTotal(array_fill(0, 1000, '999999.999999')) === price('999999999.999', 0, '', 0), 'AMT-16 mixed and maximum-size exact totals');
+
+$amountDb = new PreviewDatabase();
+$amountMember = new PreviewMember();
+$amountService = new PreviewFixtureService($amountDb, $amountMember);
+$amountService->type = (object) array('duration'=>'1y','label'=>'Annual','amount'=>'120','status'=>1,'subscription'=>1);
+$amountUser = new PreviewUser();
+$derive = static function ($amountService, $amountUser, $amount) {
+	$display = null;
+	return $amountService->previewSubscriptionWithOptions($amountUser, stamp('2027-01-01'), false, false, null, false, 'Fee', $display, null, $amount);
+};
+foreach (array(null, '30', '180.123456', '0', '120') as $override) {
+	$amountRow = $derive($amountService, $amountUser, $override);
+	verify($amountRow['default_amount'] === 120.0 && $amountRow['amount_override'] === $override
+		&& $amountRow['amount'] === ($override ?? 120.0) && !$amountRow['errors'], 'AMT-01–04 effective amount and explicit intent');
+}
+$amountService->type->amount = '';
+$amountDb->history = array(array('datec'=>'2026-10-04','rowid'=>1,'subscription'=>'30'));
+verify($derive($amountService, $amountUser, null)['amount'] === 30.0, 'AMT previous booked amount remains the existing fallback');
+$amountService->type->amount = '-1';
+$invalidDefault = $derive($amountService, $amountUser, '30');
+verify($invalidDefault['amount'] === null && $invalidDefault['amount_override'] === '30'
+	&& in_array('SubscriptionBulkAmountMissing', $invalidDefault['errors'], true), 'AMT-05 override cannot rescue an invalid default');
+$amountService->type->amount = '120';
+$amountMember->morphy = 'mor'; $conf->global->MEMBER_NEWFORM_DOLIBARRTURNOVER = 1;
+verify(in_array('SubscriptionBulkSpecialAmount', $derive($amountService, $amountUser, '30')['errors'], true), 'AMT-05 override cannot rescue a turnover exclusion');
+unset($conf->global->MEMBER_NEWFORM_DOLIBARRTURNOVER);
+$amountMember->morphy = 'phy';
+
+$state = array('phase'=>'preview','format'=>5,'revision'=>8,'owner'=>1,'entity'=>1,'expires'=>dol_now()+600,'ids'=>array(1,2),
+	'amount_editing'=>true,'amount_overrides'=>array(1=>'20'),'rows'=>array(1=>$derive($amountService,$amountUser,'20'),2=>$derive($amountService,$amountUser,null)),
+	'options'=>array('invoice'=>false,'sendmail'=>false,'autocreate'=>false,'description'=>'Fee'),'common'=>'','input'=>array());
+$evaluate = static function (array $candidate) use ($derive, $amountService, $amountUser) {
+	foreach ($candidate['ids'] as $id) {
+		$candidate['rows'][$id] = $derive($amountService, $amountUser, $candidate['amount_overrides'][$id] ?? null);
+	}
+	return $candidate;
+};
+$key = str_repeat('a',32);
+$apply = array('action'=>'amount_apply','revision'=>'8','token'=>'synthetic','preview'=>$key,
+	'amount_mode'=>array(1=>'custom',2=>'custom'),'amount_value'=>array(1=>'0',2=>'120'));
+$updated = msmUpdateAmounts($state,$apply,$evaluate);
+verify(!$updated['amount_editing'] && $updated['revision'] === 9 && $updated['amount_overrides'] === array(1=>'0',2=>'120')
+	&& $updated['rows'][1]['amount'] === '0' && $updated['rows'][2]['amount'] === '120', 'AMT-04 explicit zero and AMT-16 equal default remain overrides');
+foreach (array(array('revision'=>'7'), array('amount'=>9), array('amount_mode'=>array(1=>'custom')),
+	array('amount_value'=>array(1=>'30',7=>'0')), array('amount_value'=>array(1=>'30',2=>array('4'))),
+	array('amount_mode'=>array(1=>'custom',2=>'reset')), array('action'=>'confirm')) as $badPost) {
+	fails(static function () use ($state,$apply,$evaluate,$badPost) { msmUpdateAmounts($state,$badPost+$apply,$evaluate); }, 'MSMInvalidForm');
+}
+$ordinaryPost = array('description'=>'{Member type}','common'=>'2027-01-01','sendmail'=>'1',
+	'start'=>array(1=>'2026-01-10',2=>'2026-01-10'),'end'=>array(1=>'2026-02-09',2=>'2026-02-09'));
+$conf->global->MEMBER_SUBSCRIPTION_SUGGEST_END_OF_MONTH = 1;
+foreach (array('refresh','common','calendar','reset:1') as $action) {
+	$refreshed = $evaluate(msmUpdatePreview($updated, array('action'=>$action,'revision'=>'9') + $ordinaryPost));
+	verify($refreshed['amount_overrides'] === $updated['amount_overrides'] && $refreshed['rows'][1]['amount'] === '0'
+		&& $refreshed['options']['sendmail'], 'AMT ordinary edits preserve overrides '.$action);
+}
+unset($conf->global->MEMBER_SUBSCRIPTION_SUGGEST_END_OF_MONTH);
+$invalid = $apply; $invalid['amount_value'][2] = '';
+fails(static function () use ($state,$invalid,$evaluate) { msmUpdateAmounts($state,$invalid,$evaluate); }, 'MSMAmountInvalid');
+verify($state['amount_editing'] && $state['amount_overrides'] === array(1=>'20'), 'AMT invalid apply is atomic and keeps the editor unresolved');
+$cancelled = msmUpdateAmounts($state,array('action'=>'amount_cancel','revision'=>'8'),$evaluate);
+verify(!$cancelled['amount_editing'] && $cancelled['amount_overrides'] === $state['amount_overrides'], 'AMT cancels only editing');
+$reset = $apply; $reset['amount_mode'][1] = 'default'; $reset['amount_value'][1] = '';
+$amountService->type->amount = '140';
+$restored = msmUpdateAmounts($state,$reset,$evaluate);
+verify($restored['amount_overrides'] === array(2=>'120') && $restored['rows'][1]['amount'] === 140.0, 'AMT-07 restore freshly resolved default');
+$amountService->deny = true;
+fails(static function () use ($state,$apply,$evaluate) { msmUpdateAmounts($state,$apply,$evaluate); }, 'MSMAmountReview');
+$amountService->deny = false;
+$conf->global->MAIN_MAX_DECIMALS_UNIT = '0';
+$state['amount_overrides'][1] = '9.25';
+$staleAmount = $evaluate($state);
+verify($staleAmount['rows'][1]['amount'] === null && $staleAmount['amount_overrides'][1] === '9.25', 'AMT changed precision retains invalid intent without fallback');
+fails(static function () use ($staleAmount) { msmRequireValidOverrides($staleAmount); }, 'MSMAmountReview');
+verify(msmUpdateAmounts($staleAmount,$reset,$evaluate)['rows'][1]['amount'] === 140.0, 'AMT reset recovers invalid applied intent');
+foreach (array('confirm','processing','done') as $phase) {
+	$wrongPhase = array('phase'=>$phase) + $state;
+	fails(static function () use ($wrongPhase,$apply,$evaluate) { msmUpdateAmounts($wrongPhase,$apply,$evaluate); }, 'MSMInvalidForm');
+}
+foreach (array(array(2,1),array(1,2)) as list($actor,$entity)) {
+	fails(static function () use ($key,$state,$actor,$entity) { msmReadPreview(array('msm_previews'=>array($key=>$state)),$key,$actor,$entity,dol_now()); }, 'MSMInvalidRun');
+}
+$editor = msmRenderPreview($state,$key);
+verify(strpos($editor,'id="msm-amount-form"') !== false && strpos($editor,'amount_mode[2]') !== false
+	&& strpos($editor,'amount_cancel') !== false && strpos($editor,'value="confirm"') === false, 'AMT unresolved editor has only apply and cancel');
+$legacy = array_replace($state,array('format'=>4,'phase'=>'confirm','options'=>array('invoice'=>true,'sendmail'=>true,'autocreate'=>true)));
+$migrated = msmUpgradePreview($legacy);
+verify($migrated['format'] === 5 && $migrated['phase'] === 'preview' && $migrated['revision'] === 9
+	&& $migrated['options'] === $legacy['options'] && !$migrated['amount_overrides'], 'AMT-08 migration requires fresh consent and retains format-4 options');
+foreach (array('processing','done') as $phase) {
+	$consumed = array_replace($legacy,array('phase'=>$phase));
+	verify(msmUpgradePreview($consumed) === $consumed, 'AMT existing consumed session remains untouched '.$phase);
+}
+$conf->global = $originalGlobals; $langs = $originalLangs;
+echo "AMT strict locale, preview state and editor assertions passed.\n";
 echo $passed." assertions passed (Core ".DOL_VERSION." calendar APIs, synthetic business data; no database connection).\n";

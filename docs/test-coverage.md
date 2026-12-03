@@ -766,3 +766,22 @@ renderer with Core Eldy styling. It covers the global toggle, keyboard
 activation, accessible names, narrow widths and the JavaScript-free view.
 This evidence covers presentation only. Historical booking and delivery
 qualification retains its original scope.
+
+
+## Issue #98 individual contribution amounts
+
+The preview, request and booking runners cover localized input and precision,
+zero and equal-to-default overrides, whole-form validation, edit and reset,
+stale confirmations, and locked revalidation of the default, override and
+effective amount. The combined finance runner exercises the original consumed
+CoreGuarded checkpoint with synthetic invoices, PDF identities and mail
+parameters. The invoice runner checks zero and nonzero VAT, TTC equality and
+rollback on a stored total mismatch. Mail and post-commit runners retain the
+existing dispatch and checkpoint boundaries.
+
+A synthetic Chrome exercise uses the production preview and confirmation
+renderers, the Dolibarr 24.0.3 Eldy styling and a 390 px German view with
+JavaScript disabled. It covers keyboard access, invalid input and recovery,
+mixed amounts and zero, cancel, read-only confirmation and per-member reset.
+Real booking, PDF generation and mail delivery for this feature await
+separately authorized qualification.

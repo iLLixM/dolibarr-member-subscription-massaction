@@ -54,7 +54,7 @@ function profileStore($family='mysql',$raw=null)
 }
 function profileState()
 {
-	return array('owner'=>1,'entity'=>1,'expires'=>dol_now()+600,'phase'=>'preview','format'=>4,'revision'=>0,'ids'=>array(1),'rows'=>array(),'input'=>array(),'common'=>'',
+	return array('owner'=>1,'entity'=>1,'expires'=>dol_now()+600,'phase'=>'preview','format'=>5,'revision'=>0,'ids'=>array(1),'rows'=>array(),'input'=>array(),'common'=>'',
 		'options'=>array('invoice'=>false,'autocreate'=>false,'sendmail'=>false,'description'=>'Synthetic'));
 }
 $user=new PreviewUser();$admin=new ProfileAdmin();$conf->entity=1;
@@ -163,9 +163,11 @@ verify($state['phase']==='preview'&&$state['profile']['profile']==='EnhancedMySQ
 foreach(array_slice($pd->queries,$before) as $sql){verify(!preg_match('/BEGIN|COMMIT|ROLLBACK|SAVEPOINT|SET TRANSACTION|FOR UPDATE|performance_schema/i',$sql),'CF01 preview SQL is nonlocking read only');}
 $state['phase']='confirm';$state['profile']['confirmation_revision']=$state['revision'];
 $state['options']['invoice']=false;
+$state['amount_overrides'] = array(1 => '0');
 $edited=msmEditConfirmation($state,array('action'=>'edit','revision'=>(string)$state['revision']));
 $edited=msmSyncPreviewProfile($edited,$ps,$user);
 verify($edited['revision']===$state['revision']+1&&!isset($edited['flash']),'CF01 ordinary edit preserves profile binding without false config-change warning');
+verify($edited['amount_overrides'] === array(1 => '0'), 'AMT reopening a confirmation preserves explicitly applied zero');
 
 $observer=new SyntheticDatabaseState($pd);$service=new BookingServiceDouble($pd);
 fails(static function()use($state,$observer,$service,$ps,$user){msmRequireBookingDatabase($state,$observer,$service,$ps,$user);},'MSMEnhancedUnavailable');
@@ -176,6 +178,7 @@ $sync=msmSyncPreviewProfile($old,$ps,$user);
 verify($sync['phase']==='preview'&&$sync['revision']===8&&$sync['flash']==='MSMProfileChanged','CF01 old unbound confirmation needs fresh consent');
 $pd->profileRaw=profileRaw('mysql','CoreGuarded','c');$sync=msmSyncPreviewProfile($state,$ps,$user);
 verify($sync['phase']==='preview'&&$sync['revision']>$state['revision']&&$sync['profile_notice']==='' ,'CF01 changed admin config invalidates pending confirmation');
+verify($sync['amount_overrides'] === array(1 => '0'), 'AMT changed profile requires fresh consent while retaining applied intent');
 fails(static function()use($sync){msmConsumeConfirmation($sync,array('action'=>'book','revision'=>(string)$sync['revision']));},'MSMInvalidForm');
 foreach(array('done','processing')as $phase){$done=$state;$done['phase']=$phase;$pd->configDenied=true;$before=count($pd->queries);
 	verify(msmSyncPreviewProfile($done,$ps,$user)===$done&&count($pd->queries)===$before,'CF01 consumed result read bypasses profile storage');

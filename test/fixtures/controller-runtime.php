@@ -77,7 +77,7 @@ $conf->global->SYSLOG_FILE = $spec['directory'].'/synthetic.log';
 require_once DOL_DOCUMENT_ROOT.'/core/modules/syslog/mod_syslog_file.php';
 $conf->loghandlers = array($spec['case']==='logger' ? new stdClass() : new mod_syslog_file());
 if (!isset($_SESSION['msm_previews'])) {
-	$initial = array('format'=>4,'owner'=>1,'entity'=>1,'expires'=>dol_now()+300,'phase'=>'confirm','revision'=>5,'ids'=>array(1),
+	$initial = array('format'=>5,'owner'=>1,'entity'=>1,'expires'=>dol_now()+300,'phase'=>'confirm','revision'=>5,'ids'=>array(1),
 		'options'=>array('invoice'=>false,'sendmail'=>false,'autocreate'=>false,'description'=>'Synthetic'),
 		'rows'=>array(1=>array('member'=>'Synthetic','type'=>'Synthetic','amount'=>12,'description'=>'Synthetic','start'=>1,'end'=>2,'errors'=>array(),'notices'=>array(),'overlaps'=>array(),'quantity'=>1,'unit'=>'y')));
 	$initial['profile']=$GLOBALS['f28profiles']->binding($GLOBALS['f28profiles']->current(),$user,5);

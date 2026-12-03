@@ -228,3 +228,12 @@ MSMProfileCheckNoRecommendation=Keine Empfehlung
 MSMProfileCheckMismatch=Das empfohlene Profil weicht vom gespeicherten Profil ab. Prüfen Sie die Ergebnisse, bevor Sie über eine Änderung entscheiden.
 MSMProfileCheckOracleBoundary=Bei Oracle MySQL kann die Prüfung eine verborgene Transaktion nicht ausschließen, wenn deren Status nicht beobachtet werden kann. Performance Schema liefert Momentaufnahmen.
 MSMProfileCheckLimits=Die Prüfung dient der Orientierung. Die Buchung prüft weiterhin den Transaktionsstart, die aktive Isolation, gegebenenfalls die SAVEPOINT-Kontinuität, Berechtigungen, Geschäftsoptionen, Rechnungen, PDFs, E-Mail und dauerhafte Sicherungspunkte.
+
+MSMEditAmounts=Beträge bearbeiten
+MSMCustomAmount=Individueller Betrag
+MSMDefaultAmount=Standardbetrag: %s
+MSMAmountHelp=Geben Sie bis zu sechs Ziffern vor und bis zu %s nach dem Dezimaltrennzeichen ein. Verwenden Sie „%s“ als Dezimaltrennzeichen und lassen Sie Tausendertrennzeichen und Währungssymbole weg. Wählen Sie Standard und übernehmen Sie die Auswahl, um den aktuellen Standardbetrag wiederherzustellen.
+MSMAmountInvalid=Geben Sie einen nicht negativen Dezimalbetrag im angezeigten Format ein.
+MSMAmountPrecision=Der individuelle Betrag passt nicht zur aktiven Anzahl der Dezimalstellen oder zum Zahlenformat.
+MSMAmountRounding=Die Rundungsregel für Rechnungssummen würde den individuellen Betrag verändern.
+MSMAmountReview=Prüfen Sie die individuellen Beträge oder setzen Sie sie vor dem Bestätigen zurück.

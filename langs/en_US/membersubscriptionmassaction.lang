@@ -228,3 +228,12 @@ MSMProfileCheckNoRecommendation=No recommendation
 MSMProfileCheckMismatch=The suggested profile differs from the saved profile. Review the results before deciding whether to change it.
 MSMProfileCheckOracleBoundary=On Oracle MySQL this check cannot rule out a hidden transaction when its state cannot be observed. Performance Schema observations are samples.
 MSMProfileCheckLimits=This is advisory. Booking still checks transaction entry, active isolation, SAVEPOINT continuity where applicable, permissions, business options, finance, PDFs, mail and durable checkpoints.
+
+MSMEditAmounts=Edit amounts
+MSMCustomAmount=Custom amount
+MSMDefaultAmount=Default amount: %s
+MSMAmountHelp=Enter up to six digits before the decimal separator and up to %s after it. Use “%s” as the decimal separator and omit grouping and currency symbols. Select Default and apply to restore the current standard fee.
+MSMAmountInvalid=Enter a non-negative decimal amount in the format shown.
+MSMAmountPrecision=The manual amount is incompatible with the active decimal precision or number format.
+MSMAmountRounding=The invoice total rounding rule would change the manual amount.
+MSMAmountReview=Review or reset the individual amounts before confirming.
