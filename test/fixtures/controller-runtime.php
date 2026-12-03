@@ -18,15 +18,24 @@ session_start();
 class F28Profiles
 {
 	public $name;
-	public function current() { return array('family' => $this->name === 'MariaDBSnapshot' ? 'mariadb' : 'mysql', 'profile' => $this->name, 'revision' => str_repeat('b',64), 'features' => array('booking'=>true,'invoice'=>true,'autocreate'=>true,'sendmail'=>true), 'reason'=>''); }
+	public function current() { return array('family' => array('MariaDBSnapshot'=>'mariadb','PostgreSQLGuarded'=>'postgresql')[$this->name] ?? 'mysql', 'profile' => $this->name, 'revision' => str_repeat('b',64), 'features' => array('booking'=>true,'invoice'=>true,'autocreate'=>true,'sendmail'=>true), 'reason'=>''); }
 	public function binding($c,$user,$rev) { return array('family'=>$c['family'],'profile'=>$c['profile'],'revision'=>$c['revision'],'features'=>$c['features'],'owner'=>1,'entity'=>1,'confirmation_revision'=>$rev); }
 	public function admit(...$args) { $GLOBALS['events'][] = 'admission_spy'; return $this->current(); }
 }
-class F28Database extends BookingDatabase { public function close() { $GLOBALS['events'][]='db_close_spy'; } }
+class F28Database extends BookingDatabase
+{
+	public function begin() { $GLOBALS['events'][] = 'db_begin_spy'; return parent::begin(); }
+	public function close() { $GLOBALS['events'][] = 'db_close_spy'; }
+}
 class F28Observer { public function beforeBegin() { return array('state'=>'IDLE','fresh'=>true); } }
 class F28Service
 {
 	public function coreGuardedReadiness() { $GLOBALS['events'][] = 'core_guarded_readiness_spy'; }
+	public function postgreSQLReadiness()
+	{
+		$GLOBALS['events'][] = 'postgresql_readiness_spy';
+		throw new RuntimeException('MSMPostgreSQLDurability');
+	}
 	public function checkTables(...$args) { $GLOBALS['events'][] = 'tables_spy'; }
 	public function book(...$args) {
 		$GLOBALS['bookCalls']++; $GLOBALS['events'][] = 'book_possible_DML_spy';
@@ -156,7 +165,8 @@ register_shutdown_function(static function () use ($spec,$key,$originalId,$sourc
 			'has_draft'=>isset($stored['amount_draft']), 'html'=>$html));
 		return;
 	}
-	$error=$spec['case']==='session'?'MSMCoreGuardedSessionUnsupported':'MSMCoreGuardedLoggerUnsupported';
+	$error = array('session'=>'MSMCoreGuardedSessionUnsupported', 'durability'=>'MSMPostgreSQLDurability')[$spec['case']]
+		?? 'MSMCoreGuardedLoggerUnsupported';
 	$label=$GLOBALS['langs']->labels[$error];
 	echo json_encode(array('case'=>$spec['case'],'method'=>$spec['method'],'profile'=>$spec['profile'],'source_sha256'=>$sourceSha,
 		'phase'=>$stored['phase']??null,'revision'=>$stored['revision']??null,'initial_phase'=>$initialPhase,'flash'=>$stored['flash']??null,
