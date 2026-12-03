@@ -51,6 +51,8 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$MSM_PG_PORT" -U postgres -d msm_ci -f test/fixtures/postgresql.sql
           php test/integration/postgresql.php
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$MSM_PG_PORT" -U postgres -d msm_ci -c "REVOKE UPDATE ON msm_ci_scope.llx_adherent_type FROM msm_ci_app"
+          php test/integration/postgresql.php --expect-missing-table-rights
           psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$MSM_PG_PORT" -U postgres -d msm_ci -c "REVOKE EXECUTE ON FUNCTION pg_catalog.pg_xact_status(xid8) FROM PUBLIC"
           php test/integration/postgresql.php --expect-missing-xid-rights
           php test/unit/postgresql-effects.php

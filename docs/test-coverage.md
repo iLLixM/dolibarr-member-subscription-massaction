@@ -836,6 +836,6 @@ remain pending.
 | Requirements | Implementation-stage evidence |
 | --- | --- |
 | PG-Q01–04 | `test/integration/postgresql.php` on native PostgreSQL 15/17 with pinned Core. Direct non-owner connections, supported and unqualified relations, profile CAS, CSRF, batch upsert, XID ownership/completion, owned rollback and bounded writer conflict. |
-| PG-Q05–08 | Existing business API doubles and focused PostgreSQL-specific gates exercise shared workflow code without real financial writes. Exact results and gaps are tracked in the AP-020-02 PR. |
+| PG-Q05–08 | Native PostgreSQL scratch fixtures with Core business API doubles exercise production Booking and Invoice admission and persisted amount, member-end, customer and invoice checks. A separate file-session test exercises PDF and mail gates, replay refusal and STOP, with effect spies. Exact results and gaps are tracked in the AP-020-02 PR. |
 | PG-Q09 | Existing profile regressions and complete automatic CI attempts. Exact evidence is recorded in the AP-020-02 PR. |
 | PG-Q10 | Independent review pending. Real contributions, finance, PDF, SMTP, mixed writers and hosting remain separate. |

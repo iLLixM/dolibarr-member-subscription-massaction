@@ -1,4 +1,5 @@
 <?php
+ob_start();
 /* Copyright (C) 2026 iLLixM
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -10,6 +11,7 @@ $major = getenv('MSM_PG_MAJOR');
 if (!$root || !ctype_digit($port ?: '') || !in_array($major, array('15', '17'), true)) { throw new RuntimeException('Disposable test configuration is required'); }
 define('DOL_DOCUMENT_ROOT', $root.'/htdocs');
 define('MAIN_DB_PREFIX', 'llx_');
+define('DOL_URL_ROOT', '');
 require DOL_DOCUMENT_ROOT.'/version.inc.php';
 require DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require DOL_DOCUMENT_ROOT.'/core/db/pgsql.class.php';
@@ -17,7 +19,7 @@ require_once __DIR__.'/../../class/postgresqlguardedtransaction.class.php';
 require_once __DIR__.'/../../lib/profile.lib.php';
 require_once __DIR__.'/../../lib/membersubscriptionmassaction.lib.php';
 
-$conf = (object) array('global'=>(object) array('MAIN_MODULE_MEMBERSUBSCRIPTIONMASSACTION'=>1), 'modules'=>array('membersubscriptionmassaction'=>1), 'entity'=>1);
+$conf = (object) array('global'=>(object) array('MAIN_MODULE_MEMBERSUBSCRIPTIONMASSACTION'=>1), 'modules'=>array('membersubscriptionmassaction'=>1), 'entity'=>1, 'tzuserinputkey'=>'gmt');
 $dolibarr_main_db_name = 'msm_ci';
 
 function pgCheck($ok, $label)
@@ -69,6 +71,13 @@ if (array_slice($argv,1) === array('--expect-missing-xid-rights')) {
 	pgReject(function () use ($context) { (new MsmPostgreSQLGuardedTransaction($context))->beforeBegin(); }, 'missing XID EXECUTE');
 	pgCheck($db->transaction_opened === 0 && pg_transaction_status($db->db) === PGSQL_TRANSACTION_IDLE, 'Refusal before BEGIN');
 	print "PASS: missing XID procedure privilege refuses admission before BEGIN.\n";
+	exit(0);
+}
+if (array_slice($argv,1) === array('--expect-missing-table-rights')) {
+	$context->postgresql()->requireCapabilities();
+	pgReject(function () use ($observer) { $observer->requireTransactionalTables(array('adherent_type')); }, 'missing row-lock UPDATE right');
+	pgCheck($db->transaction_opened === 0 && pg_transaction_status($db->db) === PGSQL_TRANSACTION_IDLE, 'Refusal before BEGIN');
+	print "PASS: insufficient effective relation access refuses admission before BEGIN.\n";
 	exit(0);
 }
 $observer->requireTransactionalTables(array('adherent','adherent_type','subscription','const'));
@@ -161,6 +170,13 @@ pgReject(function () use ($guard) { $guard->active(); }, 'no assigned XID after 
 pgReject(function () use ($guard) { $guard->rollbackContext(); }, 'replacement not owned by the guard');
 $db->rollback(); // Explicitly owned by this disposable negative fixture.
 $db->close();
+$db = connectFixture($port,$major);
+$context = new MsmDatabaseContext($db);
+require __DIR__.'/postgresql-business.php';
+pgBusinessFixtures($context,$peer);
+$db->close();
 $peer->close();
 print "PASS: native PostgreSQL ".$major." / Core ".DOL_VERSION." / PHP ".PHP_VERSION
 	." / server ".(int) $peerFixtureVersion." context, setup, locks, XID completion and rollback (disposable scratch only).\n";
+
+ob_end_flush();
