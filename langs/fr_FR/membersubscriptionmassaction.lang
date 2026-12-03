@@ -228,3 +228,14 @@ MSMProfileCheckNoRecommendation=Aucune recommandation
 MSMProfileCheckMismatch=Le profil suggéré diffère du profil enregistré. Vérifiez les résultats avant de décider de le modifier.
 MSMProfileCheckOracleBoundary=Sur Oracle MySQL, cette vérification ne peut pas exclure une transaction cachée lorsque son état ne peut pas être observé. Les observations de Performance Schema sont ponctuelles.
 MSMProfileCheckLimits=Cette vérification est indicative. L’enregistrement vérifie encore l’entrée en transaction, l’isolation active, la continuité des SAVEPOINT le cas échéant, les droits, les options métier, la facturation, les PDF, les e-mails et les points de contrôle durables.
+
+MSMEditAmounts=Modifier les montants
+MSMCustomAmount=Montant personnalisé
+MSMDefaultAmount=Montant par défaut : %s
+MSMAmountHelp=Saisissez au plus six chiffres avant le séparateur décimal et au plus %s après. Utilisez « %s » comme séparateur décimal, sans séparateur de milliers ni symbole monétaire. Sélectionnez Par défaut puis appliquez la sélection pour rétablir le montant standard actuel.
+MSMAmountInvalid=Saisissez un montant décimal positif ou nul au format indiqué.
+MSMAmountPrecision=Le montant personnalisé est incompatible avec la précision décimale ou le format numérique actif.
+MSMAmountRounding=La règle d’arrondi du total de facture modifierait le montant personnalisé.
+MSMAmountReview=Vérifiez ou réinitialisez les montants personnalisés avant de confirmer.
+MSMApplyAmounts=Appliquer les montants
+MSMAppliedAmountTotal=Le total correspond aux montants déjà appliqués.

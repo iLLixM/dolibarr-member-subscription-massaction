@@ -127,6 +127,22 @@ foreach (array('success', 'customer', 'commit') as $mode) {
 }
 list($db, $service, $row) = invoiceBookingFixture(); $row['amount'] = 0; $service->reader->row = $row; $opts['autocreate'] = false;
 verify($service->book(1, $row, $opts, $user, false)['status'] === 'success', 'zero gross invoice allowed');
+foreach (array(array('0', 0, ''), array('73.125', 19, ''), array('73.125', 19, 'amount')) as list($amount, $vat, $mode)) {
+	list($db, $service, $row) = invoiceBookingFixture();
+	$row['default_amount'] = $row['amount'];
+	$row['amount'] = $row['amount_override'] = $amount;
+	$row['invoice']['vat'] = $vat;
+	$service->reader->row = $row; $db->mode = $mode;
+	$result = $service->book(1, $row, $opts, $user, false);
+	if ($mode === '') {
+		verify($result['status'] === 'success' && (float) $db->saved->subscription === (float) $amount
+			&& (float) $db->invoice->total_ttc === (float) $amount && (float) $db->invoiceLine->total === (float) $amount
+			&& (float) $db->invoiceLine->vat === (float) $vat, 'AMT override subscription and TTC line/header match '.$amount.'/'.$vat);
+	} else {
+		verify($result['status'] === 'failed' && $result['rollback'] === 'confirmed'
+			&& $db->saved === null && $db->invoice === null, 'AMT override invoice mismatch rolls back');
+	}
+}
 // Independent literal expectations: one HTML rendering must reproduce confirmed plain text.
 $descriptions = array(
 	array('Fee &amp;', 'Fee &amp;amp;'),

@@ -239,6 +239,7 @@ class Cf05FinanceBooking extends BookingServiceDouble
 /** Shared DB double for a mixed batch, recording only outer commits. */
 class Cf05MixedFinanceDb extends Cf05FinanceDb
 {
+	public $committedAmounts = array();
 	public $memberCustomers = array(1 => 4, 2 => 0);
 	public $committed = array();
 
@@ -264,6 +265,7 @@ class Cf05MixedFinanceDb extends Cf05FinanceDb
 				'validated' => ($this->invoice->fk_statut ?? null) === 1,
 				'linked' => $this->link,
 			);
+			$this->committedAmounts[] = array($this->invoice->total_ttc ?? null, $this->saved->subscription);
 		}
 		return $ack;
 	}
@@ -347,9 +349,10 @@ function cf05LosePersistedCheckpoint($key)
 }
 class Cf05FinancePdfSpy
 {
-	public $calls=0; public $status='verified'; public $throws=false; public $loseCheckpointKey=null;
+	public $calls=0; public $identities=array(); public $status='verified'; public $throws=false; public $loseCheckpointKey=null;
 	public function generate($identity,$user) {
 		$this->calls++;
+		$this->identities[] = $identity;
 		if ($this->loseCheckpointKey !== null) { cf05LosePersistedCheckpoint($this->loseCheckpointKey); }
 		if ($this->throws) { throw new RuntimeException('Synthetic PDF interruption after attempted effect'); }
 		return array('status'=>$this->status,
@@ -385,7 +388,7 @@ class Cf05InvalidWrittenPdf extends MsmInvoicePdfService
 class Cf05FinanceMailSpy extends MsmSubscriptionMail
 {
 	public $calls=0; public $status='transport'; public $throws=false; public $loseCheckpointKey=null;
-	public $transportFailures=array(); public $members=array(); public $opaqueFailure=false;
+	public $transportFailures=array(); public $members=array(); public $amounts=array(); public $opaqueFailure=false;
 	protected function evidenceProfile() {
 		global $conf;
 		return new Cf05QualifiedFinanceProfile($this->db,new SyntheticDatabaseState($this->db),(int)$conf->entity);
@@ -395,6 +398,7 @@ class Cf05FinanceMailSpy extends MsmSubscriptionMail
 	protected function sendInternal($member,array $row,$user,$selected,$invoice,&$afterEffect,&$isolatedSmtpFailure=null) {
 		$this->calls++;
 		$this->members[] = $member->id;
+		$this->amounts[$member->id] = $row['amount'] ?? null;
 		$afterEffect=true;
 		if ($this->loseCheckpointKey !== null) { cf05LosePersistedCheckpoint($this->loseCheckpointKey); }
 		if (in_array($member->id, $this->transportFailures, true)) {
@@ -802,8 +806,12 @@ try {
 
 	// F40-M5-01: run the real per-member preview, confirmation consumption,
 	// Booking and Invoice checkpoint with distinct records on one DB double.
-	foreach (array(array(1,2), array(2,1)) as $order) {
-		$label = 'F40-M5-01 mixed batch '.implode(',', $order);
+	$previousAmountGlobals = clone $conf->global;
+	$previousAmountLangs = $langs;
+	foreach (array('UNIT', 'TOT', 'SHOWN') as $precision) { $conf->global->{'MAIN_MAX_DECIMALS_'.$precision} = '6'; }
+	$langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang('en_US'); $langs->load('main');
+	foreach (array(array(array(1,2), array()), array(array(2,1), array()), array(array(1,2), array(1=>'0',2=>'73.123456'))) as list($order,$overrides)) {
+		$label = ($overrides ? 'AMT CoreGuarded override' : 'F40-M5-01').' mixed batch '.implode(',', $order);
 		$db = new Cf05MixedFinanceDb();
 		$hookmanager = null; // Core constructs an empty manager for the synthetic site.
 		$db->family = 'mysql';
@@ -827,8 +835,9 @@ try {
 			$member->email = 'member@example.invalid';
 			$member->subscriptionId = 8 + $id;
 			$flow->members[$id] = $member;
+			$display = null;
 			$row = $flow->preview($member)->previewSubscriptionWithOptions($user, stamp('2026-10-10'),
-				true, true, null, true, $options['description']);
+				true, true, null, true, $options['description'], $display, null, $overrides[$id] ?? null);
 			verify(!$row['errors'] && $row['autocreate'] === ($id === 2)
 				&& $row['invoice']['create_customer'] === ($id === 2)
 				&& $row['invoice']['customer_id'] === $db->memberCustomers[$id], $label.' confirmed plan '.$id);
@@ -856,12 +865,16 @@ try {
 		foreach ($order as $index => $id) {
 			$customer = $id === 1 ? 4 : 5;
 			$result = $done['results'][$id];
+			$effective = $overrides[$id] ?? 24.5;
+			verify($result['amount'] === $effective && $mail->amounts[$id] === $effective
+				&& $pdf->identities[$index]['subscription_id'] === 8 + $id, $label.' confirmed amount reaches result, mail and linked PDF '.$id);
 			verify($result['status'] === 'success' && $result['id'] === 8 + $id
 				&& $result['completion'] === 'nonterminal_acknowledged', $label.' contribution and completion '.$id);
 			verify($result['invoice']['id'] === 41 + $id && $result['invoice']['member_id'] === $id
 				&& $result['invoice']['subscription_id'] === 8 + $id && $result['invoice']['customer_id'] === $customer
 				&& $result['invoice']['customer_created'] === ($id === 2) && $flow->members[$id]->socid === $customer
-				&& $db->committed[$index] === array('member'=>$id,'customer'=>$customer,'validated'=>true,'linked'=>true),
+				&& $db->committed[$index] === array('member'=>$id,'customer'=>$customer,'validated'=>true,'linked'=>true)
+				&& $db->committedAmounts[$index] === array($effective, $effective),
 				$label.' persisted invoice and linked customer '.$id);
 			verify($result['invoice']['pdf']['status'] === 'verified' && $result['mail'] === 'transport'
 				&& $result['attachment_status'] === 'verified_for_transport', $label.' post-commit effects '.$id);
@@ -879,6 +892,8 @@ try {
 		verify(session_write_close(), $label.' close persisted results');
 		fails(static function () use ($done, $post) { msmConsumeConfirmation($done, $post); }, 'MSMInvalidForm');
 	}
+	$conf->global = $previousAmountGlobals; $langs = $previousAmountLangs;
+	echo "AMT CoreGuarded confirmed amounts, invoice gross and post-commit evidence passed.\n";
 	if (getenv('MSM_WIRE_SOCKET')) { require __DIR__.'/../fixtures/traceable-finance.php'; }
 } finally {
 	if (session_status()===PHP_SESSION_ACTIVE) { session_abort(); }

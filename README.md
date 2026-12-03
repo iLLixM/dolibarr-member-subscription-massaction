@@ -90,8 +90,14 @@ Under **Batch processing** in module setup, administrators can set a maximum of 
 ## Book subscriptions
 
 1. Open **Members**, select eligible members, and choose **Create member subscriptions (bulk)**.
-2. Review the read-only preview. Check dates, amounts, and invoice, customer-creation, and email options. Confirm each intended overlap. Unchecked overlaps are skipped.
-3. Confirm the run once and review the per-member results.
+2. In the preview, check dates, amounts, and invoice, customer-creation, and email options. Use **Edit amounts** to set an individual contribution. Confirm each intended overlap. Unchecked overlaps are skipped.
+3. Review the read-only confirmation, submit it once and check the per-member results.
+
+Automatic amounts are used initially. Select **Edit amounts** beside **Refresh preview** above the table. The full preview stays visible while you edit the amount column. For each eligible member, select **Custom amount**, enter the amount and choose **Apply amounts**. Select **Default** and apply to restore that member’s current automatic amount. **Cancel** discards your pending edits. The total reflects the applied amounts. Review it before confirming.
+
+Custom amounts allow up to six digits before and after the decimal separator. Dolibarr’s configured unit, total and display precision may further limit decimal places. Use a comma in German or French and a dot in English. Enter digits and, where needed, a decimal separator followed by digits. Explicit zero and amounts equal to the default are valid custom amounts. With invoicing selected, the amount must also fit the configured total rounding rule. Mixed totals combine the amounts before rounding for display. The displayed total uses Dolibarr’s configured decimal places, separators and grouping.
+
+Overrides apply to the current run. If a member type has no configured fee, a booked custom amount may become the next automatic amount through Dolibarr’s existing last-subscription fallback.
 
 The results show links to the confirmed contribution and any invoice you can open. Review visible warnings even when a contribution was saved. Use **Show details** to expand the technical results for the whole batch.
 

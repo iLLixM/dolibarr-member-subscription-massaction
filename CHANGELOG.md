@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added inline editing of individual contribution amounts in the subscription preview, with per-member reset, precise mixed totals and read-only confirmation.
+
 - Made booking results easier to scan with compact confirmation links, visible warnings and one control for technical details.
 
 ## 0.1.2

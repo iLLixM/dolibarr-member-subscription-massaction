@@ -36,7 +36,7 @@ function msmBookingResultReason($message)
 }
 
 /** Render the saved evidence only. Access was resolved by the controller. */
-function msmRenderBookingResult($memberId, array $result, array $options, $profile, array $access, array &$counts, &$sum)
+function msmRenderBookingResult($memberId, array $result, array $options, $profile, array $access, array &$counts, array &$amounts)
 {
 	$status = $result['status'] ?? '';
 	$subscription = msmResultId($result['id'] ?? null);
@@ -50,7 +50,7 @@ function msmRenderBookingResult($memberId, array $result, array $options, $profi
 	$details = '';
 	$message = $result['message'] ?? '';
 	if ($status === 'success') {
-		if (is_numeric($result['amount'] ?? null) && is_finite((float) $result['amount'])) { $sum += $result['amount']; }
+		if (is_numeric($result['amount'] ?? null) && is_finite((float) $result['amount'])) { $amounts[] = $result['amount']; }
 		$label = msmText('Subscription').' #'.$subscription;
 		$memberId = msmResultId($memberId);
 		if ($memberId) {
@@ -231,9 +231,10 @@ function msmRenderBooking(array $state, $key, array $access = array())
 	$html .= '<div'.($confirm ? '' : ' id="msm-booking-results"').' class="div-table-responsive" style="width:0;min-width:100%"><table class="noborder centpercent"><tr class="liste_titre">';
 	foreach (array('Member', 'Type', 'Amount', 'DateSubscription', 'DateEndSubscription', 'Label', 'Status') as $label) { $html .= '<th>'.msmText($label).'</th>'; }
 	$html .= '</tr>';
-	$counts = array('success' => 0, 'not_processed' => 0, 'skipped' => 0, 'failed' => 0, 'unknown' => 0, 'transport' => 0, 'hook' => 0, 'mailwarning' => 0, 'invoice' => 0, 'pdf' => 0, 'pdfwarning' => 0, 'customer' => 0); $sum = 0;
+	$counts = array('success' => 0, 'not_processed' => 0, 'skipped' => 0, 'failed' => 0, 'unknown' => 0, 'transport' => 0, 'hook' => 0, 'mailwarning' => 0, 'invoice' => 0, 'pdf' => 0, 'pdfwarning' => 0, 'customer' => 0); $amounts = array();
 	foreach ($state['rows'] as $id => $row) {
-		$html .= '<tr><td>'.dol_escape_htmltag($row['member']).'</td><td>'.dol_escape_htmltag($row['type']).'</td><td>'.dol_escape_htmltag(price($row['amount']).' '.$conf->currency).'</td>';
+		$html .= '<tr><td>'.dol_escape_htmltag($row['member']).'</td><td>'.dol_escape_htmltag($row['type']).'</td><td>'
+			.($confirm ? msmAmountDisplay($row) : dol_escape_htmltag(price($row['amount'], 0, '', is_string($row['amount']) ? 0 : 1).' '.$conf->currency)).'</td>';
 		foreach (array('start', 'end') as $field) { $html .= '<td>'.dol_escape_htmltag($row[$field] > 0 ? dol_print_date($row[$field], 'day') : '').'</td>'; }
 		$html .= '<td>'.dol_escape_htmltag($row['description']).'</td><td>';
 		if ($confirm) {
@@ -249,17 +250,17 @@ function msmRenderBooking(array $state, $key, array $access = array())
 				$raw = ($start !== '' ? $overlap['start'] : '').' – '.($end !== '' ? $overlap['end'] : '');
 				$html .= '<div title="'.dol_escape_htmltag($raw).'">#'.((int) $overlap['id']).' '.dol_escape_htmltag($start.' – '.$end).'</div>';
 			}
-			if (!$row['errors']) { $counts['success']++; $sum += $row['amount']; }
+			if (!$row['errors']) { $counts['success']++; $amounts[] = $row['amount']; }
 			else { $counts['skipped']++; }
 			if ($row['overlaps'] && !$row['errors']) { $html .= '<label><input type="checkbox" name="overlap['.$id.']" value="1"> '.msmText('MSMConfirmOverlap').'</label>'; }
 		} else {
 			$result = $state['results'][$id] ?? null;
 			$html .= msmRenderBookingResult($id, is_array($result) ? $result : array(), is_array($state['options'] ?? null) ? $state['options'] : array(),
-				$state['profile']['profile'] ?? null, $access[$id] ?? array(), $counts, $sum);
+				$state['profile']['profile'] ?? null, $access[$id] ?? array(), $counts, $amounts);
 		}
 		$html .= '</td></tr>';
 	}
-	$html .= '</table></div><p>'.msmText($confirm ? 'MSMConfirmTotals' : 'MSMResultTotals', $counts['success'], $counts['skipped'], $counts['failed'], $counts['unknown'], price($sum).' '.$conf->currency).'</p>';
+	$html .= '</table></div><p>'.msmText($confirm ? 'MSMConfirmTotals' : 'MSMResultTotals', $counts['success'], $counts['skipped'], $counts['failed'], $counts['unknown'], msmAmountTotal($amounts).' '.$conf->currency).'</p>';
 	if (!$confirm) {
 		$html .= '<p>'.msmText('MSMNotProcessedTotal', $counts['not_processed']).'</p>';
 		if (!empty($state['batch_stop'])) { $html .= '<div class="warning">'.msmText('MSMTerminalBatchStop').'</div>'; }

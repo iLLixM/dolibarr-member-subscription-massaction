@@ -248,8 +248,11 @@ class MsmBookingService
 			$user = $this->currentUser($user, $coreGuarded);
 			if (!MsmPreviewService::canCreateSubscriptionWithOptions($user, !empty($options['invoice']), !empty($options['sendmail']))) { throw new RuntimeException('NotEnoughPermissions'); }
 			$member = $this->member($id);
-			$row = $this->preview($member)->previewSubscriptionWithOptions($user, $expected['start'], !empty($options['invoice']), $options['sendmail'], $expected['end'], !empty($options['autocreate']), $options['description']);
-			if ($row['errors'] || !hash_equals($expected['fingerprint'], $row['fingerprint']) || ($row['overlaps'] && !$overlapConfirmed)) {
+			$invoiceDisplay = null;
+			$row = $this->preview($member)->previewSubscriptionWithOptions($user, $expected['start'], !empty($options['invoice']), $options['sendmail'], $expected['end'], !empty($options['autocreate']), $options['description'], $invoiceDisplay, null, $expected['amount_override'] ?? null);
+			$amountFields = array_flip(array('default_amount', 'amount_override', 'amount', 'amount_context'));
+			if ($row['errors'] || array_intersect_key($expected, $amountFields) !== array_intersect_key($row, $amountFields)
+				|| !hash_equals($expected['fingerprint'], $row['fingerprint']) || ($row['overlaps'] && !$overlapConfirmed)) {
 				$result['status'] = 'skipped';
 				throw new RuntimeException('MSMChangedConfirmation');
 			}

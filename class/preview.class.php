@@ -200,11 +200,11 @@ class MsmPreviewService
 	 * @param MsmDatabaseContext|null $context Bound driver context for auxiliary UI reads
 	 * @return array<string,mixed> Display values, errors, warnings and server-side snapshot
 	 */
-	public function previewSubscriptionWithOptions($user, $date, $invoice, $sendmail, $end = null, $autocreate = false, $descriptiontemplate = null, ?array &$invoiceDisplay = null, ?MsmDatabaseContext $context = null)
+	public function previewSubscriptionWithOptions($user, $date, $invoice, $sendmail, $end = null, $autocreate = false, $descriptiontemplate = null, ?array &$invoiceDisplay = null, ?MsmDatabaseContext $context = null, $amountOverride = null)
 	{
 		require_once __DIR__.'/../lib/preview.lib.php';
 		global $langs;
-		$row = array('member' => '', 'type' => '', 'quantity' => 0, 'unit' => '', 'amount' => null, 'start' => $date, 'end' => $end, 'thirdparty' => '', 'description' => '', 'overlaps' => array(), 'notices' => array(), 'errors' => array(), 'warnings' => array(), 'status' => 'error', 'autocreate' => false, 'fingerprint' => '');
+		$row = array('member' => '', 'type' => '', 'quantity' => 0, 'unit' => '', 'amount' => null, 'default_amount' => null, 'amount_override' => $amountOverride, 'amount_context' => null, 'start' => $date, 'end' => $end, 'thirdparty' => '', 'description' => '', 'overlaps' => array(), 'notices' => array(), 'errors' => array(), 'warnings' => array(), 'status' => 'error', 'autocreate' => false, 'fingerprint' => '');
 		if (!self::canCreateSubscriptionWithOptions($user)) {
 			$row['errors'][] = 'NotEnoughPermissions';
 			if (in_array('SubscriptionBulkDatabaseError', $row['errors'], true)) { throw new RuntimeException('SubscriptionBulkDatabaseError'); }
@@ -228,9 +228,17 @@ class MsmPreviewService
 			return $row;
 		}
 		try {
-			$row['amount'] = $this->getSubscriptionAmountForBatch($type->amount);
+			$row['default_amount'] = $this->getSubscriptionAmountForBatch($type->amount);
 		} catch (Throwable $e) {
 			$row['errors'][] = $e->getMessage() === 'SubscriptionBulkAmountMissing' ? $e->getMessage() : 'SubscriptionBulkDatabaseError';
+		}
+		if ($amountOverride === null) {
+			$row['amount'] = $row['default_amount'];
+		} elseif ($row['default_amount'] !== null) {
+			try {
+				$row['amount_context'] = msmAmountContext($invoice);
+				$row['amount'] = msmValidateAmount($amountOverride, $row['amount_context']);
+			} catch (InvalidArgumentException $e) { $row['errors'][] = $e->getMessage(); }
 		}
 		try {
 			$row['start'] = $date === null ? MsmPeriodService::subscriptionStartDateForBatch($this->member, dol_now()) : $date;

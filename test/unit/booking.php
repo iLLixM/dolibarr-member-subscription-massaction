@@ -120,6 +120,39 @@ foreach (array('commit', 'rollback', 'foreign') as $case) {
 	verify($res['stop'] && $res['status'] === 'unknown', 'stop ambiguous '.$case);
 	if ($case === 'foreign') { verify(!$db->events, 'foreign transaction untouched'); }
 }
+$originalGlobals = $conf->global; $originalLangs = $langs; $originalCurrency = $conf->currency;
+$conf->global = (object) array('MAIN_MAX_DECIMALS_UNIT'=>'6','MAIN_MAX_DECIMALS_TOT'=>'6','MAIN_MAX_DECIMALS_SHOWN'=>'6...');
+$langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang('en_US'); $langs->load('main');
+foreach (array('mariadb','mysql') as $family) {
+	foreach (array('default','zero','reduced','increased','default-changed','override-changed','context-changed','amount-changed','currency','precision') as $case) {
+		list($amountDb, $amountFlow) = bookingFixture();
+		$amountDb->family = $family;
+		$amountFlow->reader = new PreviewFixtureService(new PreviewDatabase(), new PreviewMember());
+		$amountFlow->reader->type = (object) array('duration'=>'1y','label'=>'Annual','amount'=>'120','status'=>1,'subscription'=>1);
+		$override = array('default'=>null,'zero'=>'0','reduced'=>'60.123456','increased'=>'180.25')[$case] ?? '60.123456';
+		if ($case === 'default') { $override = null; }
+		$display = null;
+		$confirmed = $amountFlow->reader->previewSubscriptionWithOptions($user,stamp('2027-01-01'),false,false,null,false,$options['description'],$display,null,$override);
+		if ($case === 'default-changed') { $amountFlow->reader->type->amount = '121'; }
+		if ($case === 'override-changed') { $confirmed['amount_override'] = '70'; }
+		if ($case === 'context-changed') { $confirmed['amount_context']['currency'] = 'USD'; }
+		if ($case === 'amount-changed') { $confirmed['amount'] = '20'; }
+		if ($case === 'currency') { $conf->currency = 'USD'; }
+		if ($case === 'precision') { $conf->global->MAIN_MAX_DECIMALS_TOT = '2'; }
+		$outcome = $amountFlow->book(1,$confirmed,$options,$user,false);
+		$conf->currency = $originalCurrency; $conf->global->MAIN_MAX_DECIMALS_TOT = '6';
+		if (in_array($case,array('default','zero','reduced','increased'),true)) {
+			verify($outcome['status'] === 'success' && $outcome['amount'] === ($override ?? 120.0)
+				&& $amountDb->saved->subscription === $outcome['amount'], 'AMT-01–04/10 effective amount after locked real preview '.$family.' '.$case);
+		} else {
+			verify($outcome['status'] === 'skipped' && !in_array('subscription',$amountDb->events,true)
+				&& $outcome['rollback'] === 'confirmed', 'AMT-09 copied fingerprint or changed context cannot book '.$family.' '.$case);
+		}
+	}
+}
+$conf->global = $originalGlobals; $langs = $originalLangs;
+echo "AMT locked booking revalidation assertions passed.\n";
+
 // Request consumption and server-held selection. No database operations here.
 $state = array('phase' => 'confirm', 'revision' => 7, 'ids' => array(1), 'options' => $options, 'rows' => array(1 => $row));
 $post = array('action' => 'book', 'revision' => '7');
@@ -128,7 +161,7 @@ fails(static function () use ($consumed, $post) { msmConsumeConfirmation($consum
 $invoiceState = $state; $invoiceState['options']['invoice'] = true; $invoiceState['options']['autocreate'] = true;
 $invoiceConsumed = msmConsumeConfirmation($invoiceState, $post);
 verify($invoiceConsumed['phase'] === 'processing' && $invoiceConsumed['options']['invoice'] && $invoiceConsumed['options']['autocreate'], 'server-held invoice consent consumed');
-foreach (array('amount', 'invoice', 'autocreate', 'ids', 'email') as $field) { $bad = $post; $bad[$field] = '1'; fails(static function () use ($state, $bad) { msmConsumeConfirmation($state, $bad); }, 'MSMInvalidForm'); }
+foreach (array('amount', 'amount_override', 'default_amount', 'amount_context', 'amount_mode', 'amount_value', 'invoice', 'autocreate', 'ids', 'email') as $field) { $bad = $post; $bad[$field] = '1'; fails(static function () use ($state, $bad) { msmConsumeConfirmation($state, $bad); }, 'MSMInvalidForm'); }
 $bad = $post; $bad['overlap'] = array(999 => '1'); fails(static function () use ($state, $bad) { msmConsumeConfirmation($state, $bad); }, 'MSMInvalidForm');
 // Mail hooks use the production dispatcher, but never a transport or real hook loader.
 class MailHooksDouble
@@ -155,7 +188,10 @@ foreach (array('off', 'transport', 'negative', 'positive', 'exception', 'replace
 	$expected = 'transport'; $selected = true;
 	if ($case === 'off') { $selected = false; $expected = 'not_selected'; }
 	if ($case === 'negative') { $mail->manager->code = -1; $expected = 'failed'; }
-	if ($case === 'positive') { $mail->manager->code = 1; $expected = 'hook'; }
+	if ($case === 'positive') {
+		$mail->manager->code = 1; $expected = 'hook';
+		$row['amount'] = $row['amount_override'] = '73.123456';
+	}
 	if ($case === 'exception') { $mail->manager->throws = true; $expected = 'unknown'; }
 	if ($case === 'replace') { $mail->manager->replace = true; }
 	if ($case === 'redirect') { $mail->manager->changeEmail = true; $expected = 'failed'; }
@@ -408,6 +444,28 @@ function bookingResultParts($html)
 }
 
 $conf->file = (object) array('dol_document_root' => array('main' => DOL_DOCUMENT_ROOT));
+$totalGlobals = clone $conf->global;
+foreach (array('UNIT','TOT','SHOWN') as $precision) { $conf->global->{'MAIN_MAX_DECIMALS_'.$precision} = '6'; }
+// Compare the reported totals rather than individual amount cells.
+$totalState = array('phase'=>'preview','revision'=>2,'ids'=>array(1,2,3),'common'=>'',
+	'options'=>array('invoice'=>false,'sendmail'=>false,'autocreate'=>false,'description'=>'Fee'));
+foreach (array(1e12, '0.000001', 99.0) as $index => $amount) {
+	$id = $index+1;
+	$totalState['rows'][$id] = array('member'=>'Member '.$id,'type'=>'Annual','quantity'=>1,'unit'=>'y',
+		'amount'=>$amount,'start'=>stamp('2090-01-01'),'end'=>stamp('2090-12-31'),'thirdparty'=>'','description'=>'Fee',
+		'errors'=>$id === 3 ? array('Ineligible') : array(),'status'=>$id === 3 ? 'error' : 'ready',
+		'notices'=>array(),'warnings'=>array(),'overlaps'=>array());
+	$totalState['results'][$id] = array('status'=>$id === 3 ? 'skipped' : 'success','amount'=>$amount,'id'=>$id,'mail'=>'not_selected');
+}
+$totalHtml = array(msmRenderPreview($totalState,str_repeat('a',32)),
+	msmRenderBooking(array('phase'=>'confirm') + $totalState,str_repeat('a',32)),
+	msmRenderBooking(array('phase'=>'done') + $totalState,str_repeat('a',32)));
+foreach (array('MSMCounts','MSMConfirmTotals','MSMResultTotals') as $index => $label) {
+	// Test the summary paragraph so an individual row cannot satisfy the assertion.
+	verify(preg_match('/<p[^>]*>[^<]*'.preg_quote($label,'/').'[^<]*1 000 000 000 000,000001 EUR[^<]*<\/p>/', $totalHtml[$index]) === 1,
+		'F103-01 consistent exact total in '.$label);
+}
+$conf->global = $totalGlobals;
 $ui['phase'] = 'done'; $ui['results'] = array(1 => array('status' => 'success', 'message' => 'MSMBooked', 'id' => 9, 'amount' => 12, 'mail' => 'failed'));
 $html = msmRenderBooking($ui, str_repeat('a', 32));
 verify(strpos($html, 'data-msm-options') === false, 'options table absent from completed results');

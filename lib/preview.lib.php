@@ -5,6 +5,217 @@
 
 require_once __DIR__.'/batch.lib.php';
 
+/** A manually entered fee has its own bounded contract. Automatic fees bypass it. */
+function msmAmountContext($invoice)
+{
+	global $conf;
+	$settings = array();
+	foreach (array('UNIT', 'TOT', 'SHOWN') as $field) {
+		$value = getDolGlobalString('MAIN_MAX_DECIMALS_'.$field);
+		$pattern = $field === 'SHOWN' ? '/\A[0-9]{1,2}(?:\.\.\.)?\z/' : '/\A[0-9]{1,2}\z/';
+		if (!preg_match($pattern, $value)) { throw new InvalidArgumentException('MSMAmountPrecision'); }
+		$settings[$field] = $value;
+	}
+	$settings['currency'] = (string) $conf->currency;
+	if ($invoice) {
+		$increment = getDolGlobalString('MAIN_ROUNDING_RULE_TOT');
+		if ($increment !== '' && $increment !== '0'
+			&& (!preg_match('/\A[0-9]+(?:\.[0-9]+)?\z/', $increment) || !is_finite((float) $increment) || (float) $increment <= 0)) {
+			throw new InvalidArgumentException('MSMAmountRounding');
+		}
+		$settings['rounding'] = $increment;
+	}
+	return $settings;
+}
+
+/** Locale notation is only accepted at the input boundary. */
+function msmAmountSeparator()
+{
+	global $langs;
+	$separator = $langs->transnoentitiesnoconv('SeparatorDecimal');
+	if (!in_array($separator, array('.', ','), true)) { throw new InvalidArgumentException('MSMAmountPrecision'); }
+	return $separator;
+}
+
+function msmCanonicalAmount($amount)
+{
+	$parts = explode('.', $amount, 2);
+	$whole = ltrim($parts[0], '0');
+	$fraction = rtrim($parts[1] ?? '', '0');
+	return ($whole === '' ? '0' : $whole).($fraction === '' ? '' : '.'.$fraction);
+}
+
+/** Check a canonical value before Core normalization can round or sanitize it. */
+function msmValidateAmount($amount, array $settings)
+{
+	if (!is_string($amount) || strlen($amount) > 13 || !preg_match('/\A[0-9]{1,6}(?:\.[0-9]{1,6})?\z/', $amount)
+		|| msmCanonicalAmount($amount) !== $amount) {
+		throw new InvalidArgumentException('MSMAmountInvalid');
+	}
+	$precision = min(6, (int) $settings['UNIT'], (int) $settings['TOT'], (int) $settings['SHOWN']);
+	$fraction = strstr($amount, '.');
+	if ($fraction !== false && strlen($fraction) - 1 > $precision) { throw new InvalidArgumentException('MSMAmountPrecision'); }
+	// Avoid float stringification of small values (scientific notation) when
+	// comparing the result of conversion and the Core display round trip.
+	$normalized = price2num($amount, '', 1);
+	$display = price2num(price($amount), '', 2);
+	if (!is_numeric($normalized) || !is_finite((float) $normalized) || !is_numeric($display)
+		|| msmCanonicalAmount(sprintf('%.6F', (float) $normalized)) !== $amount
+		|| msmCanonicalAmount(sprintf('%.6F', (float) $display)) !== $amount) {
+		throw new InvalidArgumentException('MSMAmountPrecision');
+	}
+	if (!empty($settings['rounding'])) {
+		$increment = (float) $settings['rounding'];
+		$number = (float) $amount;
+		$rounded = round($number / $increment) * $increment;
+		if (!is_finite($rounded)) { throw new InvalidArgumentException('MSMAmountRounding'); }
+		$gross = price2num($rounded, 'MT');
+		if (!is_numeric($gross) || (float) $gross !== $number) { throw new InvalidArgumentException('MSMAmountRounding'); }
+	}
+	return $amount;
+}
+
+function msmReadAmountOverride($value, $invoice)
+{
+	if (!is_string($value) || strlen($value) > 13) { throw new InvalidArgumentException('MSMAmountInvalid'); }
+	$separator = msmAmountSeparator();
+	if (!preg_match('/\A[0-9]{1,6}(?:'.preg_quote($separator, '/').'[0-9]{1,6})?\z/', $value)) {
+		throw new InvalidArgumentException('MSMAmountInvalid');
+	}
+	$settings = msmAmountContext($invoice);
+	if (strlen(explode($separator, $value, 2)[1] ?? '') > min(6, (int) $settings['UNIT'], (int) $settings['TOT'], (int) $settings['SHOWN'])) {
+		throw new InvalidArgumentException('MSMAmountPrecision');
+	}
+	return msmValidateAmount(msmCanonicalAmount(str_replace($separator, '.', $value)), $settings);
+}
+
+function msmAmountError($key)
+{
+	return in_array($key, array('MSMAmountInvalid', 'MSMAmountPrecision', 'MSMAmountRounding'), true);
+}
+
+/** Rows with an existing override remain in the editor so they can be reset. */
+function msmAmountEditorIds(array $state)
+{
+	$ids = array();
+	foreach ($state['ids'] ?? array() as $id) {
+		$row = $state['rows'][$id] ?? array();
+		if (isset($state['amount_overrides'][$id]) || (isset($row['default_amount']) && empty($row['errors']))) {
+			$ids[] = $id;
+		}
+	}
+	return $ids;
+}
+
+function msmRequireValidOverrides(array $state)
+{
+	foreach ($state['amount_overrides'] ?? array() as $id => $override) {
+		$row = $state['rows'][$id] ?? array();
+		if (!isset($row['default_amount']) || !empty($row['errors']) || ($row['amount'] ?? null) !== $override) {
+			throw new InvalidArgumentException('MSMAmountReview');
+		}
+	}
+}
+
+/** Update only the override map, after a fresh validation of the whole proposal. */
+function msmUpdateAmounts(array $state, array $post, callable $evaluate, array &$draft = array())
+{
+	$draft = array();
+	$action = $post['action'] ?? null;
+	$apply = $action === 'amount_apply';
+	$allowed = array('token', 'preview', 'revision', 'action');
+	if ($apply) { $allowed = array_merge($allowed, array('amount_mode', 'amount_value')); }
+	if (($state['phase'] ?? '') !== 'preview' || empty($state['amount_editing'])
+		|| (!$apply && $action !== 'amount_cancel') || array_diff(array_keys($post), $allowed)
+		|| ($post['revision'] ?? null) !== (string) $state['revision']) {
+		throw new InvalidArgumentException('MSMInvalidForm');
+	}
+	if ($apply) {
+		msmRequireBatchSize($state['ids']);
+		$ids = msmAmountEditorIds($state);
+		foreach (array('amount_mode', 'amount_value') as $field) {
+			if (!is_array($post[$field] ?? null) || count($post[$field]) !== count($ids)
+				|| array_diff(array_keys($post[$field]), $ids)) { throw new InvalidArgumentException('MSMInvalidForm'); }
+		}
+		$proposal = array();
+		foreach ($ids as $id) {
+			$mode = $post['amount_mode'][$id];
+			$value = $post['amount_value'][$id];
+			if (!in_array($mode, array('default', 'custom'), true) || !is_string($value) || strlen($value) > 13) {
+				throw new InvalidArgumentException('MSMInvalidForm');
+			}
+			$proposal[$id] = array('mode' => $mode, 'value' => $value);
+		}
+		$draft = $proposal;
+		foreach ($proposal as $id => $input) {
+			if ($input['mode'] === 'default') { unset($state['amount_overrides'][$id]); }
+			else { $state['amount_overrides'][$id] = msmReadAmountOverride($input['value'], !empty($state['options']['invoice'])); }
+		}
+		$state = $evaluate($state);
+		msmRequireValidOverrides($state);
+	}
+	$state['amount_editing'] = false;
+	$state['revision']++;
+	if (isset($state['profile'])) { $state['profile']['confirmation_revision'] = $state['revision']; }
+	return $state;
+}
+
+/** Expand PHP's decimal string for a resolved automatic amount, including exponents. */
+function msmTotalDecimalParts($amount)
+{
+	$parts = explode('E', strtoupper(str_replace(',', '.', (string) $amount)), 2);
+	list($whole, $fraction) = array_pad(explode('.', $parts[0], 2), 2, '');
+	$digits = $whole.$fraction;
+	$scale = strlen($fraction) - (int) ($parts[1] ?? 0);
+	if ($scale < 0) { $digits .= str_repeat('0', -$scale); }
+	return array($digits, max(0, $scale));
+}
+
+/** Add unsigned integer strings without depending on machine integer size. */
+function msmAddAmountDigits($left, $right)
+{
+	$sum = '';
+	$carry = 0;
+	for ($i = strlen($left)-1, $j = strlen($right)-1; $i >= 0 || $j >= 0 || $carry; $i--, $j--) {
+		$column = $carry + ($i >= 0 ? (int) $left[$i] : 0) + ($j >= 0 ? (int) $right[$j] : 0);
+		$sum .= $column % 10;
+		$carry = intdiv($column, 10);
+	}
+	return ltrim(strrev($sum), '0') ?: '0';
+}
+
+/** Sum mixed decimal values exactly, then round once to the Core display precision. */
+function msmAmountTotal(array $amounts)
+{
+	global $langs;
+	// Only manual overrides are strings in the resolved row contract.
+	if (!array_filter($amounts, 'is_string')) { return price(array_sum($amounts)); }
+	$sum = '0';
+	$scale = 0;
+	foreach ($amounts as $amount) {
+		list($digits, $fractionLength) = msmTotalDecimalParts($amount);
+		$aligned = max($scale, $fractionLength);
+		$sum = msmAddAmountDigits($sum.str_repeat('0', $aligned - $scale), $digits.str_repeat('0', $aligned - $fractionLength));
+		$scale = $aligned;
+	}
+	$sum = str_pad($sum, $scale + 1, '0', STR_PAD_LEFT);
+	$wholeLength = strlen($sum) - $scale;
+	$fraction = rtrim(substr($sum, $wholeLength), '0');
+	$shown = getDolGlobalString('MAIN_MAX_DECIMALS_SHOWN');
+	$wanted = max(strlen($fraction), min(getDolGlobalInt('MAIN_MAX_DECIMALS_UNIT'), getDolGlobalInt('MAIN_MAX_DECIMALS_TOT')));
+	$precision = min($wanted, max(0, (int) $shown));
+	$kept = str_pad(substr($sum, 0, $wholeLength + $precision), $wholeLength + $precision, '0');
+	if ((int) ($fraction[$precision] ?? '0') >= 5) { $kept = msmAddAmountDigits($kept, '1'); }
+	$kept = str_pad($kept, $precision + 1, '0', STR_PAD_LEFT);
+	$whole = substr($kept, 0, strlen($kept) - $precision);
+	$decimal = $langs->transnoentitiesnoconv('SeparatorDecimal');
+	$group = $langs->transnoentitiesnoconv('SeparatorThousand');
+	$group = array('SeparatorThousand' => ' ', 'Space' => ' ', 'None' => '')[$group] ?? $group;
+	$groups = array_reverse(array_map('strrev', str_split(strrev($whole), 3)));
+	$suffix = $wanted > $precision && strpos($shown, '...') !== false ? '...' : '';
+	return implode($group, $groups).($precision ? ($decimal === 'SeparatorDecimal' ? ',' : $decimal).substr($kept, -$precision) : '').$suffix;
+}
+
 /**
  * Resolve only the three supported tokens, without evaluating template code.
  * @param string $template Plain text template (at most 1024 characters)
@@ -131,7 +342,7 @@ function msmCreatePreview(array &$session, array $selection, $now)
 	}
 	$key = bin2hex(random_bytes(16));
 	$runs[$key] = array('owner' => $selection['owner'], 'entity' => $selection['entity'], 'expires' => $now + 3600,
-		'format' => 4, 'phase' => 'preview', 'ids' => $selection['ids'], 'revision' => 0, 'rows' => array(), 'input' => array(), 'common' => '',
+		'format' => 5, 'amount_overrides' => array(), 'amount_editing' => false, 'phase' => 'preview', 'ids' => $selection['ids'], 'revision' => 0, 'rows' => array(), 'input' => array(), 'common' => '',
 		'options' => array('invoice' => msmInvoiceDefault($user), 'sendmail' => (bool) getDolGlobalInt('ADHERENT_DEFAULT_SENDINFOBYMAIL'), 'autocreate' => false,
 			'description' => $langs->transnoentities('Subscription').', {Member type}, {Start date} - {End date}'));
 	$session['msm_previews'] = $runs;
@@ -155,7 +366,7 @@ function msmCanPlanThirdParty($invoice, $user)
 function msmUpdatePreview(array $state, array $post)
 {
 	global $user;
-	if (isset($state['phase']) && $state['phase'] !== 'preview') { throw new InvalidArgumentException('MSMInvalidForm'); }
+	if (!empty($state['amount_editing']) || (isset($state['phase']) && $state['phase'] !== 'preview')) { throw new InvalidArgumentException('MSMInvalidForm'); }
 	$allowed = array('token', 'preview', 'revision', 'action', 'common', 'description', 'invoice', 'sendmail', 'autocreate', 'start', 'end');
 	if (array_diff(array_keys($post), $allowed) || !is_string($post['revision'] ?? null)
 		|| $post['revision'] !== (string) $state['revision'] || !is_string($post['action'] ?? null)) {
@@ -164,7 +375,7 @@ function msmUpdatePreview(array $state, array $post)
 	$action = $post['action'];
 	$reset = null;
 	if (preg_match('/^reset:([1-9][0-9]*)$/D', $action, $m)) { $reset = (int) $m[1]; }
-	if (!in_array($action, array('refresh', 'common', 'calendar', 'confirm'), true) && !in_array($reset, $state['ids'], true)) {
+	if (!in_array($action, array('refresh', 'common', 'calendar', 'confirm', 'amount_edit'), true) && !in_array($reset, $state['ids'], true)) {
 		throw new InvalidArgumentException('MSMInvalidForm');
 	}
 	if ($action === 'calendar' && !getDolGlobalInt('MEMBER_SUBSCRIPTION_SUGGEST_END_OF_MONTH') && !getDolGlobalInt('MEMBER_SUBSCRIPTION_SUGGEST_END_OF_YEAR')) {
@@ -218,7 +429,7 @@ function msmEvaluatePreview($db, $user, array $state, MsmDatabaseContext $contex
 		$options = $state['options'];
 		if (!$input['manualend']) { $input['end'] = null; }
 		$display = array();
-		$row = $service->previewSubscriptionWithOptions($user, $input['start'], $options['invoice'], $options['sendmail'], $input['end'], $options['autocreate'], $options['description'], $display, $context);
+		$row = $service->previewSubscriptionWithOptions($user, $input['start'], $options['invoice'], $options['sendmail'], $input['end'], $options['autocreate'], $options['description'], $display, $context, $state['amount_overrides'][$id] ?? null);
 		if ($context !== null) { $context->requireCurrent(); }
 		$row['manualend'] = $input['manualend'];
 		$state['rows'][$id] = $row;
@@ -237,10 +448,12 @@ function msmInvoiceDefault($user)
 /** Old confirmed previews need fresh consent; consumed runs must never reopen. */
 function msmUpgradePreview(array $state)
 {
-	if (($state['format'] ?? 0) === 4) { return $state; }
-	if (in_array($state['phase'] ?? '', array('processing', 'done'), true)) { return $state; }
-	$state['format'] = 4; $state['phase'] = 'preview'; $state['revision']++;
-	$state['options']['invoice'] = false; $state['options']['autocreate'] = false;
+	if (($state['format'] ?? 0) === 5 || in_array($state['phase'] ?? '', array('processing', 'done'), true)) { return $state; }
+	if (($state['format'] ?? 0) !== 4) {
+		$state['options']['invoice'] = false; $state['options']['autocreate'] = false;
+	}
+	$state['format'] = 5; $state['phase'] = 'preview'; $state['revision']++;
+	$state['amount_overrides'] = array(); $state['amount_editing'] = false;
 	$state['rows'] = array();
 	return $state;
 }
