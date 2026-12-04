@@ -4,7 +4,7 @@
  */
 // Included by request.php; isolated workers execute the instrumented real controller.
 $controllerBaseline=$passed;$controllerEvidence=array();
-foreach (array(array('session','CoreGuarded'),array('logger','CoreGuarded'),array('binding','CoreGuarded'),array('after_dml','CoreGuarded'),array('logger','MariaDBSnapshot'),array('logger','EnhancedMySQL'),array('csrf','CoreGuarded'),array('entity','CoreGuarded'),array('debugbar','CoreGuarded'),array('debugbar-result','CoreGuarded')) as $case) {
+foreach (array(array('session','CoreGuarded'),array('logger','CoreGuarded'),array('binding','CoreGuarded'),array('after_dml','CoreGuarded'),array('logger','MariaDBSnapshot'),array('logger','EnhancedMySQL'),array('durability','PostgreSQLGuarded'),array('csrf','CoreGuarded'),array('entity','CoreGuarded'),array('debugbar','CoreGuarded'),array('debugbar-result','CoreGuarded')) as $case) {
 	$directory=sys_get_temp_dir().'/f28'.bin2hex(random_bytes(8));mkdir($directory,0700);
 	$spec=array('case'=>$case[0],'profile'=>$case[1],'method'=>'POST','directory'=>$directory);
 	try {
@@ -20,6 +20,15 @@ foreach (array(array('session','CoreGuarded'),array('logger','CoreGuarded'),arra
 				&&!in_array('session_closed',$postResult['events'],true)&&$postResult['debugbar_denied'],'unsupported original wrapper refused before consumption');
 		} elseif ($case[0]==='debugbar-result') {
 			verify($postResult['phase']==='done'&&$postResult['result_rendered']&&$postResult['book_calls']===0,'authorized result rendered without wrapper database admission');
+		} elseif ($case[0] === 'durability') {
+			verify($postResult['events'] === array('header', 'admission_spy', 'postgresql_readiness_spy', 'redirect:303')
+				&& $postResult['book_calls'] === 0, 'F107-05 readiness refusal precedes BEGIN, business DML and session close');
+			verify($postResult['phase'] === 'confirm' && $postResult['revision'] === 5 && $postResult['result_status'] === null,
+				'F107-05 durable readback retains the original confirmation');
+			verify($postResult['flash'] === 'MSMPostgreSQLDurability', 'F107-05 controller flash received '.($postResult['flash'] ?? '(none)'));
+			$getResult = $execute('GET');
+			verify($getResult['visible_specific_error'] && $getResult['has_confirmation_form'],
+				'F107-05 redirected controller GET shows the translated durability refusal');
 		} elseif ($case[1]==='CoreGuarded'&&in_array($case[0],array('session','logger'),true)) {
 			verify($postResult['phase']==='confirm'&&$postResult['revision']===5&&$postResult['result_status']===null,'F28 known denial leaves confirmation without UNKNOWN');
 			verify($postResult['book_calls']===0&&!in_array('session_closed',$postResult['events'],true),'F28 refusal precedes close/member invocation');

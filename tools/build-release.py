@@ -51,6 +51,8 @@ RELEASE_FILES = (
     "class/invoiceprofile.class.php",
     "class/mail.class.php",
     "class/period.class.php",
+    "class/postgresqlcontext.class.php",
+    "class/postgresqlguardedtransaction.class.php",
     "class/preview.class.php",
     "class/transactionprofile.class.php",
     "composer.json",

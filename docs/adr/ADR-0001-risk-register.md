@@ -301,3 +301,17 @@ additional CF-00 blockers. Future unexecuted tests alone do not prevent acceptan
 of a precise documentation contract. They remain mandatory before the applicable
 implementation/production-DML/qualification/release gate. No Owner acceptance is
 converted into an implemented or independently proven control.
+
+## PostgreSQLGuarded
+
+D-PG-07 requires observed `fsync=on` and `synchronous_commit` in
+`local`, `on`, `remote_write` or `remote_apply` at admission and before
+COMMIT. This is a local WAL prerequisite. Crash guarantees depend on the
+storage stack and replica guarantees depend on PostgreSQL configuration.
+
+| Risk | Contract and residual limit |
+| --- | --- |
+| Context and completion | Full XID, native status, original driver/handle/backend/database/role/schema and Core depth are checked at defined boundaries. Poolers, unqualified wrappers and transient changes between checks remain outside the evidence. Missing or contradictory completion remains UNKNOWN/STOP. A detected PostgreSQL identity or ownership contradiction permanently invalidates the request binding, even after apparent restoration. |
+| Relation fencing | The qualified subscription table is locked before row locks and revalidation. This serializes subscription writes during each member transaction. Waits are subject to database timeouts. Other writers can still use stale decisions taken outside the fence. No retry follows a lock failure. |
+| Privilege and portability | Admission requires effective access to XID functions and the affected relations. Env E's earlier non-owner DML role demonstrated these capabilities with ordinary grants and standard PUBLIC function privileges. Installations can revoke or restrict them. Hosted and pooled connections are unqualified. |
+| Post-commit effects | Durable checkpoint and original-context readback gate PDF and mail. An unverified attachment suppresses invoice mail. Uncertain effects stop further members, including final-member STOP. Database, session, filesystem and SMTP have separate completion boundaries. |

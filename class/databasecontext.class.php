@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+require_once __DIR__.'/postgresqlcontext.class.php';
+
 class MsmDatabaseContextChanged extends RuntimeException
 {
 	private $effectStarted = false;
@@ -10,7 +12,7 @@ class MsmDatabaseContextChanged extends RuntimeException
 	public function effectStarted() { return $this->effectStarted; }
 }
 
-/** Request-local binding. No SQL, reconnection, property synchronization or global replacement. */
+/** Request-local binding. PostgreSQL also samples server identity on the original connection. */
 final class MsmDatabaseContext
 {
 	private $handler;
@@ -21,6 +23,7 @@ final class MsmDatabaseContext
 	private $database;
 	private $prefix;
 	private $invalid = false;
+	private $postgresql;
 
 	public function __construct($handler)
 	{
@@ -47,6 +50,12 @@ final class MsmDatabaseContext
 			} catch (Throwable $e) {
 				throw new RuntimeException('MSMDebugBarDatabaseUnsupported');
 			}
+		} elseif (($handler->type ?? null) === 'pgsql') {
+			if (!self::coreClass($handler, 'DoliDBPgsql', '/core/db/pgsql.class.php')
+				|| !($handler instanceof DoliDB) || !MsmPostgreSQLContext::supports($handle)) {
+				throw new RuntimeException('MSMDatabaseUnsupported');
+			}
+			$this->postgresql = new MsmPostgreSQLContext($handler);
 		} else {
 			if (!($handler instanceof DoliDB) || ($handler->type ?? null) !== 'mysqli' || !($handle instanceof mysqli)) {
 				throw new RuntimeException('MSMDatabaseUnsupported');
@@ -69,6 +78,14 @@ final class MsmDatabaseContext
 	public function driver() { return $this->driver; }
 	public function isFor($db) { return $this->driver === $db; }
 
+	/** Local topology check, also usable for a qualified INERROR rollback. */
+	public function postgresql()
+	{
+		if ($this->postgresql === null) { throw new MsmDatabaseContextChanged('MSMTransactionUnknown'); }
+		$this->postgresql->requireNative();
+		return $this->postgresql;
+	}
+
 	/** Include schema evidence in an existing SELECT, without an extra probe. */
 	public function databaseColumn() { return $this->wrapped ? ', DATABASE() AS msm_schema' : ''; }
 
@@ -80,10 +97,16 @@ final class MsmDatabaseContext
 		$this->requireCurrent();
 	}
 
+	public function requireEffectContext()
+	{
+		$this->requireCurrent();
+		if ($this->postgresql !== null) { $this->postgresql()->requireIdle(); }
+	}
+
 	/** Recheck at adapter exit while its actual effect-entry evidence is still available. */
 	public function requireCurrentAfterEffect($effectStarted)
 	{
-		try { $this->requireCurrent(); }
+		try { $this->requireEffectContext(); }
 		catch (MsmDatabaseContextChanged $e) {
 			if ($effectStarted) { $e->markEffectStarted(); }
 			throw $e;
@@ -93,6 +116,11 @@ final class MsmDatabaseContext
 	/** RELEASE can close the retained mysqli handle after the driver's positive acknowledgement. */
 	public function requireCurrent($released = false)
 	{
+		if ($this->postgresql !== null) {
+			if ($released) { $this->postgresql->invalidate(); }
+			$this->postgresql()->requireIdentity();
+			return;
+		}
 		try {
 			if ($this->invalid || ($GLOBALS['db'] ?? null) !== $this->handler || $this->driver->type !== 'mysqli'
 				|| ($this->handle !== null && ($this->driver->db ?? null) !== $this->handle)) {

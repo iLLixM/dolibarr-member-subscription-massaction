@@ -24,6 +24,7 @@ API = f"https://api.github.com/repos/{REPOSITORY}"
 UPLOAD = f"https://uploads.github.com/repos/{REPOSITORY}"
 MAIN = "refs/heads/main"
 CI = ".github/workflows/ci.yml"
+POSTGRESQL_CI = ".github/workflows/ci-postgresql.yml"
 WORKFLOW = ".github/workflows/release.yml"
 SHA = re.compile(r"[0-9a-f]{40}")
 DIGEST = re.compile(r"[0-9a-f]{64}")
@@ -274,34 +275,52 @@ def recorded_run(api, reference, workflow, path, event, source):
     return run
 
 
-def verify_ci(api, source, reference=None):
-    workflow = workflow_id(api, CI)
+def postgres_jobs(source):
+    yaml = builder.git("show", f"{source}:{POSTGRESQL_CI}").decode()
+    expected_name = "    name: PostgreSQL ${{ matrix.postgresql }} / PHP 8.2 / Dolibarr 24.0.3"
+    require(yaml.splitlines().count(expected_name) == 1, "Unexpected PostgreSQL CI job-name template")
+    matrix = re.findall(r"(?m)^        postgresql: \[('15'), ('17')\]$", yaml)
+    require(len(matrix) == 1, "Incomplete PostgreSQL CI matrix contract")
+    return {"PostgreSQL 15 / PHP 8.2 / Dolibarr 24.0.3", "PostgreSQL 17 / PHP 8.2 / Dolibarr 24.0.3"}
+
+
+def verify_workflow_ci(api, source, reference, path, expected, label):
+    workflow = workflow_id(api, path)
     latest_required = reference is None
     if latest_required:
         runs = api.pages(f"/actions/workflows/{workflow}/runs", "workflow_runs",
                          event="push", branch="main", head_sha=source)
-        require(runs, "No exact-source Standard CI run found")
+        require(runs, f"No exact-source {label} CI run found")
         for run in runs:
-            run_identity(run, workflow, CI, "push", source)
-        require(len({run["run_number"] for run in runs}) == len(runs), "Ambiguous Standard CI run order")
+            run_identity(run, workflow, path, "push", source)
+        require(len({run["run_number"] for run in runs}) == len(runs), f"Ambiguous {label} CI run order")
         latest = max(runs, key=lambda run: run["run_number"])
         success(latest)
         reference = {"id": latest["id"], "attempt": latest["run_attempt"]}
-    recorded_run(api, reference, workflow, CI, "push", source)
+    recorded_run(api, reference, workflow, path, "push", source)
     jobs = api.pages(f"/actions/runs/{reference['id']}/attempts/{reference['attempt']}/jobs", "jobs")
-    names = expected_jobs(source)
-    require(len(jobs) == len(names) and {job["name"] for job in jobs} == names, "Incomplete Standard CI matrix")
+    names = expected(source)
+    require(len(jobs) == len(names) and {job["name"] for job in jobs} == names, f"Incomplete {label} CI matrix")
     for job in jobs:
         require(job["run_id"] == reference["id"] and job["run_attempt"] == reference["attempt"]
-                and job["head_sha"] == source, "Unexpected Standard CI job identity")
+                and job["head_sha"] == source, f"Unexpected {label} CI job identity")
         success(job)
     if latest_required:
         current = api.request(f"/actions/runs/{reference['id']}")
-        run_identity(current, workflow, CI, "push", source)
+        run_identity(current, workflow, path, "push", source)
         require(current["id"] == reference["id"] and current["run_attempt"] == reference["attempt"],
-                "Standard CI attempt changed during verification")
+                f"{label} CI attempt changed during verification")
         success(current)
     return reference
+
+
+
+def verify_ci(api, source, reference=None):
+    return verify_workflow_ci(api, source, reference, CI, expected_jobs, "Standard")
+
+
+def verify_postgresql_ci(api, source, reference=None):
+    return verify_workflow_ci(api, source, reference, POSTGRESQL_CI, postgres_jobs, "PostgreSQL")
 
 
 def expected_assets(version):
@@ -359,6 +378,7 @@ def validate(api, selection, output):
     tree = source_tree(selection)
     no_collision(api, selection)
     ci = verify_ci(api, selection.source)
+    postgres = verify_postgresql_ci(api, selection.source)
     with tempfile.TemporaryDirectory() as temp:
         first, report = build_package(selection, tree, Path(temp) / "first")
         second, repeat = build_package(selection, tree, Path(temp) / "second")
@@ -366,7 +386,7 @@ def validate(api, selection, output):
     output.mkdir()
     for name, data in first.items():
         (output / name).write_bytes(data)
-    return {"package": report, "ci": ci}
+    return {"package": report, "ci": ci, "postgresql_ci": postgres}
 
 
 def release_body(selection, provenance):
@@ -387,19 +407,20 @@ def release_body(selection, provenance):
 
 def provenance_links(provenance):
     return (f"Standard CI: {action_url(provenance['ci'])}\n"
+            f"PostgreSQL CI: {action_url(provenance['postgresql_ci'])}\n"
             f"Preparation: {action_url(provenance['preparation'])}")
 
 
 def read_provenance(body):
     body = body.replace("\r\n", "\n")
     pattern = (rf"(?ms)^{re.escape(PROVENANCE)}\n\n"
-               r"(Standard CI: [^\n]+\nPreparation: [^\n]+)\n\n```json\n(.*?)^```$")
+               r"(Standard CI: [^\n]+\nPostgreSQL CI: [^\n]+\nPreparation: [^\n]+)\n\n```json\n(.*?)^```$")
     blocks = re.findall(pattern, body)
     require(len(blocks) == 1 and body.count(PROVENANCE) == 1, "Missing or ambiguous release provenance")
     links, encoded = blocks[0]
     provenance = parse_json(encoded)
     require(isinstance(provenance, dict) and
-            set(provenance) == {"package", "ci", "preparation", "procedure", "qualification"},
+            set(provenance) == {"package", "ci", "postgresql_ci", "preparation", "procedure", "qualification"},
             "Invalid provenance fields")
     require(links == provenance_links(provenance), "Technical provenance links differ")
     return provenance
@@ -445,6 +466,7 @@ def prepare(api, selection, files, verified, preparation):
     tree = source_tree(selection)
     verify_package(files, verified["package"], selection, tree)
     require(verify_ci(api, selection.source) == verified["ci"], "Standard CI run or attempt changed")
+    require(verify_postgresql_ci(api, selection.source) == verified["postgresql_ci"], "PostgreSQL CI run or attempt changed")
     provenance = {**verified, "procedure": selection.procedure,
                   "qualification": selection.qualification, "preparation": preparation}
     body = release_body(selection, provenance)
@@ -571,6 +593,7 @@ def verify_publication(api, event, env):
             and record["provenance"] == provenance, "Published release identity or technical provenance differs from preparation")
     tree = source_tree(selection)
     verify_ci(api, tag, record["provenance"]["ci"])
+    verify_postgresql_ci(api, tag, record["provenance"]["postgresql_ci"])
     with tempfile.TemporaryDirectory() as temp:
         files, reproduced = build_package(selection, tree, Path(temp) / "published")
         require(record["provenance"]["package"] == reproduced, "Preparation record does not match the reproduced package")

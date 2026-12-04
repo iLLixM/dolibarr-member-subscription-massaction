@@ -24,6 +24,7 @@ class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 	private $uncertain = false;
 	private $attempted = false;
 	private $completion = 'UNKNOWN';
+	private $financeLifecycle;
 
 	public function __construct($db, MsmDatabaseContext $context = null)
 	{
@@ -103,6 +104,8 @@ class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 		} catch (Throwable $e) { return $this->unknown('MSMDatabaseObservationUnavailable'); }
 	}
 	public function beginAttempted() { return $this->attempted; }
+	protected function startFinanceLifecycle() { $this->financeLifecycle = new stdClass(); }
+	final public function financeLifecycle() { return $this->financeLifecycle; }
 	/** D-01: no intervening SQL or connection change between successful SET and Core BEGIN. */
 	public function begin()
 	{
@@ -131,6 +134,7 @@ class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 		if ($ack !== 1 && $ack !== true) { $this->unknown(); throw new RuntimeException('MSMTransactionUnknown'); }
 		$this->owning = true;
 		if (!$this->depth(1) || !$this->sameConnection()) { $this->unknown(); throw new RuntimeException('MSMTransactionUnknown'); }
+		$this->startFinanceLifecycle();
 		return true;
 	}
 	public function afterBegin() { return $this->active(); }
@@ -169,6 +173,7 @@ class MsmCoreGuardedTransaction implements MsmActiveTransactionGuard
 			catch (Throwable $e) { return $this->unknown(); }
 		}
 		$this->owning = false;
+		$this->financeLifecycle = null;
 		return $this->result(MsmDatabaseState::IDLE, true);
 	}
 	public function nonterminalAcknowledged()

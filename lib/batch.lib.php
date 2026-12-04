@@ -84,7 +84,9 @@ function msmConfigureBatchLimit(array $post, array $session, $user, $method, Msm
 			&& in_array($db->transaction_opened ?? null, array(0, '0'), true);
 	};
 	$observer = new MsmDatabaseState($db, $context);
-	$maria = $observer->family() === 'mariadb';
+	$family = $observer->family();
+	$maria = $family === 'mariadb';
+	$pg = $family === 'postgresql' ? $context->postgresql() : null;
 	$observer->requireTransactionalTables(array('const'));
 	$name = $db->encrypt(MSM_BATCH_LIMIT_SETTING);
 	$stored = $db->encrypt($value);
@@ -92,20 +94,28 @@ function msmConfigureBatchLimit(array $post, array $session, $user, $method, Msm
 	$table = $prefix.'const';
 	$context->requireCurrent();
 	// Oracle MySQL logical depth and autocommit do not exclude a hidden foreign transaction.
-	$mode = msmBatchSettingRow($db, 'SELECT DATABASE() AS msm_schema, @@autocommit AS enabled'.($maria ? ', @@in_transaction AS active' : ''));
-	if (!$idle($mode) || (string) ($mode->enabled ?? '') !== '1' || ($maria && (string) ($mode->active ?? '') !== '0')) {
-		throw new RuntimeException('MSMBatchSetupUnavailable');
+	if ($pg !== null) {
+		$pg->requireCapabilities();
+	} else {
+		$mode = msmBatchSettingRow($db, 'SELECT DATABASE() AS msm_schema, @@autocommit AS enabled'.($maria ? ', @@in_transaction AS active' : ''));
+		if (!$idle($mode) || (string) ($mode->enabled ?? '') !== '1' || ($maria && (string) ($mode->active ?? '') !== '0')) {
+			throw new RuntimeException('MSMBatchSetupUnavailable');
+		}
 	}
 	try {
+		$update = $pg !== null ? ' ON CONFLICT (name, entity) DO UPDATE SET value = EXCLUDED.value'
+			: ' ON DUPLICATE KEY UPDATE value = '.$stored.', tms = tms';
 		$result = $db->query('INSERT INTO '.$table.'(name,value,type,visible,note,entity) VALUES ('
 			.$name.','.$stored.", 'chaine', 0, 'Maximum members per batch', ".$entity
-			.') ON DUPLICATE KEY UPDATE value = '.$stored.', tms = tms');
+			.')'.$update);
 		$context->requireCurrent();
-		if (!$result || !in_array($db->transaction_opened ?? null, array(0, '0'), true)
+		if (!$result || ($pg !== null && $db->affected_rows($result) !== 1) || !in_array($db->transaction_opened ?? null, array(0, '0'), true)
 			|| $db->database_name !== $schema || $db->prefix() !== $prefix) {
 			throw new RuntimeException();
 		}
-		$row = msmBatchSettingRow($db, 'SELECT entity, '.$column.' AS value, DATABASE() AS msm_schema FROM '.$table
+		if ($pg !== null) { $pg->requireIdle(); }
+		$databaseColumn = $pg !== null ? 'current_database()' : 'DATABASE()';
+		$row = msmBatchSettingRow($db, 'SELECT entity, '.$column.' AS value, '.$databaseColumn.' AS msm_schema FROM '.$table
 			.' WHERE name = '.$name.' AND entity = '.$entity);
 		if (!$idle($row) || (string) ($row->entity ?? '') !== (string) $entity || ($row->value ?? null) !== $value) {
 			throw new RuntimeException();

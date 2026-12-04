@@ -2,6 +2,8 @@
 /* Copyright (C) 2026 iLLixM
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+require_once __DIR__.'/transactionprofile.class.php';
+
 /** Bounded file-session checkpoint: no DB object, logger, hook or arbitrary callback. */
 final class MsmFileBookingCheckpoint
 {
@@ -11,7 +13,9 @@ final class MsmFileBookingCheckpoint
 	private $confirmedOrigin;
 	private $attempted = array();
 	private $financeAttempted = array();
+	private $originContexts = array();
 	private $postEffects = array();
+	private $pdfEvidenceClaimed = array();
 	private $mailEvidenceClaimed = array();
 	private $mailRecipients = array(); // Original fresh Booking recipient; never persisted or re-created.
 	public function __construct($key)
@@ -62,7 +66,7 @@ final class MsmFileBookingCheckpoint
 		if (self::requireSession() !== $this->path || session_id() !== $this->session || session_status() !== PHP_SESSION_NONE) { throw new RuntimeException('MSMSessionFailure'); }
 	}
 	/** Independently read back the consumed run before admitting direct service DML. */
-	public function requireProcessing($id, array $binding, $user, array $expected, array $options)
+	public function requireProcessing($id, array $binding, $user, array $expected, array $options, MsmDatabaseContext $context = null)
 	{
 		$this->requireBinding();
 		if ($this->confirmedOrigin === null || isset($this->attempted[$id])) {
@@ -89,7 +93,7 @@ final class MsmFileBookingCheckpoint
 				|| !isset($state['rows'][$id]) || $state['rows'][$id] !== $confirmed
 				|| ($state['options'] ?? null) !== $options
 				|| ($state['profile'] ?? null) !== $binding
-				|| ($binding['profile'] ?? null) !== 'CoreGuarded'
+				|| !MsmTransactionProfile::requiresCheckpoint($binding['profile'] ?? null)
 				|| (int) ($state['owner'] ?? 0) !== (int) ($user->id ?? 0)
 				|| (int) ($state['entity'] ?? 0) !== (int) ($binding['entity'] ?? 0)
 				|| ($state['results'][$id]['status'] ?? null) !== 'unknown') {
@@ -104,6 +108,7 @@ final class MsmFileBookingCheckpoint
 		// Once admitted, even an unsuccessful Core BEGIN may have an unknown
 		// acknowledgement. This in-process capability cannot be reused.
 		$this->attempted[$id] = true;
+		$this->originContexts[$id] = $context;
 	}
 	/** F38-03: attach the freshly fetched member identity at Booking's
 	 * verified-preview boundary, before any business DML. Never accept a
@@ -148,7 +153,7 @@ final class MsmFileBookingCheckpoint
 		$origin = $this->confirmedOrigin;
 		if (!isset($this->attempted[$id]) || isset($this->financeAttempted[$id])
 			|| !is_array($origin) || empty($origin['options']['invoice'])
-			|| ($origin['profile']['profile'] ?? null) !== 'CoreGuarded'
+			|| !MsmTransactionProfile::requiresCheckpoint($origin['profile']['profile'] ?? null)
 			|| (int) ($origin['owner'] ?? 0) !== (int) ($user->id ?? 0)
 			|| !isset($origin['rows'][$id]['invoice'])
 			// F38-10: fingerprint equality alone does not bind the actual invoice
@@ -209,27 +214,49 @@ final class MsmFileBookingCheckpoint
 		}
 		// Bind the post-effect authorization to the exact durable invoice
 		// descriptor, not merely the member number and a claimed status.
-		$this->postEffects[$id][$kind] = $kind === 'mail' ? array('invoice'=>$invoice) : true;
+		$this->postEffects[$id][$kind] = array('invoice'=>$invoice);
 	}
+
+	/** PostgreSQL effects must consume the exact acknowledged invoice descriptor. */
+	public function requirePostgreSQLPdfEvidence($id, array $invoice, $actor, array $current, MsmDatabaseContext $context = null)
+	{
+		$this->requireBinding();
+		$origin = $this->confirmedOrigin;
+		$profile = $origin['profile'] ?? array();
+		if (!array_key_exists($id, $this->originContexts) || $this->originContexts[$id] !== $context
+			|| ($profile['profile'] ?? null) !== 'PostgreSQLGuarded'
+			|| ($current['profile'] ?? null) !== 'PostgreSQLGuarded'
+			|| ($profile['revision'] ?? null) !== ($current['revision'] ?? null)
+			|| empty($current['features']['invoice'])
+			|| ($origin['owner'] ?? null) !== (int) ($actor->id ?? 0)
+			|| ($origin['entity'] ?? null) !== ($invoice['entity'] ?? null)
+			|| ($this->postEffects[$id]['pdf']['invoice'] ?? null) !== $invoice
+			|| isset($this->pdfEvidenceClaimed[$id])) {
+			throw new RuntimeException('MSMSessionFailure');
+		}
+		$this->pdfEvidenceClaimed[$id] = true;
+	}
+
 	/** One-shot continuation for the actual mail adapter, not merely a
 	 * boolean asserted by its caller. requirePostCommitEffect('mail') must
 	 * already have re-read the persisted original confirmed result.
 	 * This proof never writes a DB row or opens another transaction.
 	 */
 	public function requireMailEvidence($id, $user, array $invoice = null, array $current = null,
-		$member = null, array $row = array())
+		$member = null, array $row = array(), MsmDatabaseContext $context = null)
 	{
 		$this->requireBinding();
 		$origin = $this->confirmedOrigin;
 		if (!is_int($id) || $id < 1 || !is_array($origin)
+			|| !array_key_exists($id, $this->originContexts) || $this->originContexts[$id] !== $context
 			|| !isset($this->postEffects[$id]['mail'])
 			|| ($this->postEffects[$id]['mail']['invoice'] ?? null) !== $invoice
 			|| isset($this->mailEvidenceClaimed[$id])
 			|| !isset($this->attempted[$id])
 			|| !in_array($id, $origin['ids'] ?? array(), true)
 			|| (int) ($origin['owner'] ?? 0) !== (int) ($user->id ?? 0)
-			|| ($origin['profile']['profile'] ?? null) !== 'CoreGuarded'
-			|| !is_array($current) || ($current['profile'] ?? null) !== 'CoreGuarded'
+			|| !MsmTransactionProfile::requiresCheckpoint($origin['profile']['profile'] ?? null)
+			|| !is_array($current) || ($current['profile'] ?? null) !== $origin['profile']['profile']
 			|| ($current['family'] ?? null) !== ($origin['profile']['family'] ?? null)
 			|| ($current['revision'] ?? null) !== ($origin['profile']['revision'] ?? null)
 			|| ($current['features'] ?? null) !== ($origin['profile']['features'] ?? null)

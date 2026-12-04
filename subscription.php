@@ -118,7 +118,7 @@ if ($method === 'POST') {
 			if (($state['flash'] ?? '') === 'MSMProfileChanged') { throw new RuntimeException('MSMProfileChanged'); }
 			$ready = msmConsumeConfirmation($state, $_POST); // Pure validation first; original session is still confirm.
 			$runtimeCheckpoint = null;
-			if (($state['profile']['profile'] ?? '') === 'CoreGuarded') {
+			if (MsmTransactionProfile::requiresCheckpoint($state['profile']['profile'] ?? null)) {
 				MsmFileBookingCheckpoint::requireRuntime(); // Known refusal precedes durable consumption.
 				$runtimeCheckpoint = new MsmFileBookingCheckpoint($key);
 			}

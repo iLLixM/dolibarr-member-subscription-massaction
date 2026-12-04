@@ -135,7 +135,7 @@ MSMBatchLimitDetail=You selected %s members. The current maximum is %s per bulk 
 
 # CF-01 profile selection and readiness
 MSMProfileSetup=Transaction profile
-MSMProfileSetupHelp=Select a database profile explicitly for this entity. Core-Guarded requires a supported local file-session checkpoint and Core file logging. Enhanced MySQL requires Performance Schema readiness. Saving invalidates previous confirmations. No automatic fallback.
+MSMProfileSetupHelp=Select a database profile explicitly for this entity. Core-Guarded and PostgreSQLGuarded require a supported local file-session checkpoint and Core file logging. Enhanced MySQL requires Performance Schema readiness. Saving invalidates previous confirmations. No automatic fallback.
 MSMProfileSelect=Select a profile
 MSMProfileCoreGuarded=Core-Guarded (MySQL with file-session checkpoint)
 MSMProfileEnhancedMySQL=Enhanced MySQL (Performance Schema required)
@@ -157,8 +157,8 @@ MSMMail_not_processed=Not attempted: batch stopped after database completion.
 MSMPdfNotProcessed=Not generated: batch stopped after database completion.
 MSMNotProcessedTotal=Not processed: %s
 MSMTerminalBatchStop=The batch stopped. Confirmed database results remain valid. Remaining members were not processed; there is no automatic retry.
-MSMCoreGuardedSessionUnsupported=Core-Guarded requires a supported local file-session checkpoint. Booking is refused.
-MSMCoreGuardedLoggerUnsupported=Core-Guarded requires the supported standard local file logger. Booking is refused.
+MSMCoreGuardedSessionUnsupported=Core-Guarded and PostgreSQLGuarded require a supported local file-session checkpoint. Booking is refused.
+MSMCoreGuardedLoggerUnsupported=Core-Guarded and PostgreSQLGuarded require the supported standard local file logger. Booking is refused.
 
 MSMAttachmentStatus=Attachment status
 MSMAttachment_verified_for_transport=PDF attachment verified immediately before standard transport; delivery unconfirmed.
@@ -218,8 +218,8 @@ MSMProfileCheckIsolationMet=The session default is REPEATABLE READ.
 MSMProfileCheckIsolationUnavailable=The session isolation default could not be verified.
 MSMProfileCheckGuardedMet=The PHP file-session and standard Dolibarr file-logger prerequisites were observed.
 MSMProfileCheckGuardedUnverified=The CoreGuarded prerequisites could not be fully verified.
-MSMProfileCheckSession=CoreGuarded requires PHP file sessions in a writable local directory.
-MSMProfileCheckLogger=CoreGuarded requires standard Dolibarr file-only logging with a writable destination.
+MSMProfileCheckSession=CoreGuarded and PostgreSQLGuarded require PHP file sessions in a writable local directory.
+MSMProfileCheckLogger=CoreGuarded and PostgreSQLGuarded require standard Dolibarr file-only logging with a writable destination.
 MSMProfileCheckMariaMet=MariaDB reported no active transaction in this sample. This does not establish continuous transaction identity.
 MSMProfileCheckConfigured=Saved profile
 MSMProfileCheckNotConfigured=No profile saved
@@ -239,3 +239,12 @@ MSMAmountRounding=The invoice total rounding rule would change the manual amount
 MSMAmountReview=Review or reset the individual amounts before confirming.
 MSMApplyAmounts=Apply amounts
 MSMAppliedAmountTotal=The total reflects the amounts already applied.
+MSMProfilePostgreSQLGuarded=PostgreSQLGuarded (direct PostgreSQL connection)
+MSMPostgreSQLCapabilities=PostgreSQLGuarded requires PostgreSQL 15 or later, ordinary access to the required tables, and executable transaction ID functions. The connection must allow durable commits.
+MSMPostgreSQLFenceFailed=The PostgreSQL subscription table lock failed. The batch stopped.
+MSMProfileCheckPostgreSQLCommonMet=The advisory check observed an idle native PostgreSQL connection, matching database, role and schema, required XID function access, durability settings and effective rights on the regular permanent baseline tables. It does not qualify booking or business effects.
+MSMProfileCheckPostgreSQLRelations=The regular permanent member, member type and subscription tables, their schema resolution or their effective access rights could not be established.
+MSMProfileCheckPostgreSQLUnsafe=The native PostgreSQL context or its transaction state could not be verified.
+MSMProfileCheckPostgreSQLUnverified=The PostgreSQL capability evidence was incomplete.
+MSMPostgreSQLDurability=PostgreSQLGuarded requires fsync=on and synchronous_commit set to local, on, remote_write or remote_apply for local WAL durability.
+MSMProfileCheckPostgreSQLMet=The PostgreSQL transaction, relation, durability, file-session and file-logging prerequisites were observed.

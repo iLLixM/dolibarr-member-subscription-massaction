@@ -7,6 +7,7 @@ require_once __DIR__.'/corecompatibility.class.php';
 require_once __DIR__.'/databasestate.class.php';
 require_once __DIR__.'/transactionprofile.class.php';
 require_once __DIR__.'/coreguardedtransaction.class.php';
+require_once __DIR__.'/postgresqlguardedtransaction.class.php';
 require_once __DIR__.'/coreguardedrightsdb.class.php';
 require_once __DIR__.'/filebookingcheckpoint.class.php';
 /** One owned transaction per member. Invoice operations share the owned transaction. */
@@ -17,8 +18,9 @@ class MsmBookingService
 	private $activeTransaction;
 	private $coreTransaction;
 	private $coreTerminal = false;
-	/** Only the controller-created, consumed file-session capability may enter CoreGuarded finance. */
+	/** Only the controller-created, consumed file-session capability may enter guarded finance. */
 	private $coreCheckpoint;
+	private $financeOperation;
 	public function __construct($db, MsmDatabaseState $databaseState = null)
 	{
 		$this->db = $db; $this->databaseState = $databaseState ?? new MsmDatabaseState($db);
@@ -44,6 +46,11 @@ class MsmBookingService
 			throw new RuntimeException($state['reason'] ?: 'MSMTransactionUnknown');
 		}
 	}
+	public function postgreSQLReadiness()
+	{
+		$guard = new MsmPostgreSQLGuardedTransaction($this->databaseState->context());
+		$guard->beforeBegin();
+	}
 	/** ADR-08A: recheck the same connection and a fresh nonterminal context. */
 	public function requireIsolatedMailContinuation()
 	{
@@ -56,7 +63,20 @@ class MsmBookingService
 		if (!$guard->nonterminalAcknowledged()) { throw new RuntimeException('MSMTransactionUnknown'); }
 	}
 	/** Every invoice factory receives the SAME already-selected active guard; metadata remains separate. */
-	protected function invoicing() { require_once __DIR__.'/invoice.class.php'; return new MsmInvoiceService($this->db, $this->databaseState, $this->activeTransaction, $this->coreCheckpoint); }
+	protected function invoicing() { require_once __DIR__.'/invoice.class.php'; return new MsmInvoiceService($this->db, $this->databaseState, $this->activeTransaction, $this->coreCheckpoint, $this); }
+	/** Verify the operation currently inside Booking's guarded finance call. */
+	final public function requireFinanceAdmission(MsmDatabaseState $observer, MsmActiveTransactionGuard $guard,
+		MsmFileBookingCheckpoint $checkpoint, $member, $subscription, array $row, $actor)
+	{
+		$operation = $this->financeOperation;
+		if ($observer !== $this->databaseState || $guard !== $this->activeTransaction
+			|| $checkpoint !== $this->coreCheckpoint || $operation === null
+			|| $operation !== array($guard->financeLifecycle(), $member, (int) $member->id, (int) $member->entity, $subscription, $row, $actor, (int) $actor->id)) {
+			throw new RuntimeException('MSMCoreGuardedSessionUnsupported');
+		}
+		$checkpoint->requireFinanceContinuation((int) $member->id, $row, $actor);
+	}
+
 	protected function member($id)
 	{
 		require_once __DIR__.'/bookingmember.class.php';
@@ -203,7 +223,7 @@ class MsmBookingService
 		if ((int) $this->db->transaction_opened !== 0) { $result['status'] = 'unknown'; $result['stop'] = true; return $result; }
 		$owned = false; $beginAttempted = false; $committing = false; $invoice = null;
 		$this->coreCheckpoint = null;
-		$coreGuarded = false;
+		$coreGuarded = $postgresql = false;
 		$this->activeTransaction = $this->databaseState;
 		$diagnostic = array('stage' => 'preflight', 'subscription_id' => 0, 'invoice_id' => 0, 'customer_id' => 0);
 		try {
@@ -211,12 +231,17 @@ class MsmBookingService
 			MsmCoreCompatibility::booking($this->db); // Capability failures precede transactions/writes.
 			$profile = $this->profiles()->admit($expected['_profile'] ?? null, $user, $options);
 			$coreGuarded = ($profile['profile'] === 'CoreGuarded');
-			if ($coreGuarded) {
-				$this->activeTransaction = $this->coreTransaction();
+			$postgresql = ($profile['profile'] === 'PostgreSQLGuarded');
+			$checkpointRequired = MsmTransactionProfile::requiresCheckpoint($profile['profile']);
+			if ($coreGuarded) { $this->activeTransaction = $this->coreTransaction(); }
+			if ($postgresql) {
+				$this->activeTransaction = new MsmPostgreSQLGuardedTransaction($this->databaseState->context());
+			}
+			if ($checkpointRequired) {
 				// Direct service calls cannot bypass the HTTP file-session checkpoint.
 				if (!($checkpoint instanceof MsmFileBookingCheckpoint)) { throw new RuntimeException('MSMCoreGuardedSessionUnsupported'); }
 				MsmFileBookingCheckpoint::requireRuntime();
-				$checkpoint->requireProcessing((int) $id, $expected['_profile'], $user, $expected, $options);
+				$checkpoint->requireProcessing((int) $id, $expected['_profile'], $user, $expected, $options, $this->databaseState->context());
 				// The same consumed one-shot capability is required by every
 				// subsequently invoked CoreGuarded Invoice service instance.
 				$this->coreCheckpoint = $checkpoint;
@@ -232,7 +257,8 @@ class MsmBookingService
 				$this->activeTransaction->begin(); // Performs final SET RR immediately before Core BEGIN.
 				$beginAttempted = true; $owned = true;
 			} else {
-				$this->databaseState->requireContext();
+				if ($postgresql) { $this->databaseState->context()->postgresql()->requireIdle(); }
+				else { $this->databaseState->requireContext(); }
 				$beginAttempted = true;
 				if (!$this->db->begin()) { throw new RuntimeException('SubscriptionBulkDatabaseError'); }
 				$owned = true;
@@ -240,12 +266,17 @@ class MsmBookingService
 			$begun = $this->activeTransaction->afterBegin();
 			if ($begun['state'] !== MsmDatabaseState::ACTIVE || !$begun['fresh'] || !$begun['owned']) { throw new RuntimeException('MSMTransactionUnknown'); }
 			$this->activeTransaction->requireSupportedIsolation($begun);
+			if ($postgresql) {
+				$diagnostic['stage'] = 'subscription_fence';
+				$this->activeTransaction->lockSubscription();
+				$diagnostic['stage'] = 'preflight';
+			}
 			$this->lock($id);
 			if (!empty($options['invoice'])) { $this->invoicing()->lock($id); }
 			// MySQL ENGINE metadata reads establish a consistent view. Defer them
 			// until all locks are held so preview and Core SELECTs see prior winners.
 			$this->checkTables(!empty($options['invoice']), !empty($options['autocreate']));
-			$user = $this->currentUser($user, $coreGuarded);
+			$user = $this->currentUser($user, $checkpointRequired);
 			if (!MsmPreviewService::canCreateSubscriptionWithOptions($user, !empty($options['invoice']), !empty($options['sendmail']))) { throw new RuntimeException('NotEnoughPermissions'); }
 			$member = $this->member($id);
 			$invoiceDisplay = null;
@@ -260,7 +291,7 @@ class MsmBookingService
 			// the revalidated preview before any Core business action.
 			// This original in-process capability later rejects altered
 			// recipient/entity/mail parameters before Hook/SMTP.
-			if ($coreGuarded && !empty($options['sendmail'])) {
+			if ($checkpointRequired && !empty($options['sendmail'])) {
 				$checkpoint->bindMailRecipient((int) $id, $member, $row);
 			}
 			$this->requireOwned();
@@ -272,16 +303,22 @@ class MsmBookingService
 			if (!empty($options['invoice'])) {
 				// The controller adds this UI flag after fingerprinting. Carry it
 				// from the verified confirmation for the exact finance row check.
-				if ($coreGuarded && array_key_exists('manualend', $expected)) {
+				if ($checkpointRequired && array_key_exists('manualend', $expected)) {
 					$row += array('manualend' => $expected['manualend']);
 				}
-				$invoice = $this->invoicing()->create($member, $subscription, $row, $user, $diagnostic);
+				if ($checkpointRequired) {
+					$lifecycle = $this->activeTransaction->financeLifecycle();
+					if ($lifecycle === null) { throw new RuntimeException('MSMTransactionUnknown'); }
+					$this->financeOperation = array($lifecycle, $member, (int) $member->id, (int) $member->entity, $subscription, $row, $user, (int) $user->id);
+				}
+				try { $invoice = $this->invoicing()->create($member, $subscription, $row, $user, $diagnostic); }
+				finally { $this->financeOperation = null; }
 			}
 			$this->databaseState->requireContext();
 			$this->verifyStored($id, $subscription, $member, $row);
 			$this->requireOwned();
 			$diagnostic['stage'] = 'commit';
-			if ($coreGuarded) { $this->activeTransaction->beforeCompletion(); }
+			if ($coreGuarded || $postgresql) { $this->activeTransaction->beforeCompletion(); }
 			$committing = true;
 			$acknowledged = $this->db->commit();
 			$ended = $this->activeTransaction->completed('COMMIT', $acknowledged);
@@ -294,6 +331,7 @@ class MsmBookingService
 				$result['stop'] = !$continue;
 				if (!$continue) { $this->coreTerminal = true; }
 			}
+			if ($postgresql) { $result['completion'] = 'nonterminal_acknowledged'; }
 			// Internal only; never put live DB objects in the session/result renderer.
 			$result['_member'] = $member;
 			if ($invoice !== null) { $result['invoice'] = $invoice; }
@@ -324,6 +362,25 @@ class MsmBookingService
 					$result['status'] = 'not_processed'; $result['message'] = $e->getMessage(); $result['stop'] = true;
 				} else {
 					$result['status'] = 'unknown'; $result['stop'] = true; $result['message'] = 'MSMTransactionUnknown';
+				}
+				if ($result['stop']) { $this->coreTerminal = true; }
+			} elseif ($postgresql) {
+				if ($owned && !$committing) {
+					try { $safe = $this->rollbackOwned(); } catch (Throwable $ignored) {}
+				}
+				if ($safe) {
+					$result['completion'] = 'nonterminal_acknowledged';
+					$result['status'] = $result['status'] === 'skipped' ? 'skipped' : 'failed';
+					$qualified = $this->coreGuardedBusinessRollbackAllowed($e, $diagnostic['stage']);
+					$result['stop'] = !$qualified;
+					$result['message'] = $qualified || in_array($e->getMessage(), array('MSMPostgreSQLFenceFailed', 'MSMPostgreSQLDurability'), true)
+						? $e->getMessage() : 'MSMBookingFailed';
+				} else {
+					$result['status'] = $beginAttempted ? 'unknown' : 'not_processed';
+					$result['stop'] = true;
+					$reason = $e->getMessage();
+					$result['message'] = !$beginAttempted && in_array($reason, array('MSMPostgreSQLCapabilities', 'MSMPostgreSQLDurability'), true)
+						? $reason : 'MSMTransactionUnknown';
 				}
 				if ($result['stop']) { $this->coreTerminal = true; }
 			} else {

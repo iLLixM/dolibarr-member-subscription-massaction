@@ -31,6 +31,7 @@ def load_helper(root, name):
 release = load_helper(ROOT, "release_workflow")
 
 CI = {"id": 41, "attempt": 2}
+PG_CI = {"id": 42, "attempt": 1}
 PREPARATION = {"id": 99, "attempt": 1}
 RELEASE_ID = 88
 OTHER = "b" * 40
@@ -43,6 +44,9 @@ class Remote(release.GitHub):
         self.main = source
         self.jobs = [self.job(name, index, CI) for index, name in enumerate(names, 1)]
         self.runs = [self.run(CI, release.CI, 10, "push", 11)]
+        self.pg_runs = [self.run(PG_CI, release.POSTGRESQL_CI, 13, "push", 12)]
+        self.pg_jobs = [self.job(f"PostgreSQL {major} / PHP 8.2 / Dolibarr 24.0.3", number, PG_CI)
+                        for number, major in enumerate((15, 17), 40)]
         self.preparation_job = self.job("Prepare and verify draft", 50, PREPARATION)
         self.preparation_job["steps"] = [
             {"name": release.PERSIST_STEP, "status": "completed", "conclusion": "success"},
@@ -118,6 +122,14 @@ class Remote(release.GitHub):
             raise ValueError("tag not found")
         if endpoint == "/actions/workflows/ci.yml":
             return {"id": 10, "path": release.CI}
+        if endpoint == "/actions/workflows/ci-postgresql.yml":
+            return {"id": 13, "path": release.POSTGRESQL_CI}
+        if endpoint == "/actions/workflows/13/runs":
+            return self.page(self.pg_runs, url, "workflow_runs")
+        if endpoint in (f"/actions/runs/{PG_CI['id']}", f"/actions/runs/{PG_CI['id']}/attempts/{PG_CI['attempt']}"):
+            return copy.deepcopy(self.pg_runs[0])
+        if endpoint == f"/actions/runs/{PG_CI['id']}/attempts/{PG_CI['attempt']}/jobs":
+            return self.page(self.pg_jobs, url, "jobs")
         if endpoint == "/actions/workflows/release.yml":
             return {"id": 20, "path": release.WORKFLOW}
         if endpoint == "/actions/workflows/10/runs":
@@ -150,6 +162,32 @@ class Remote(release.GitHub):
     @staticmethod
     def assert_upload(upload, endpoint):
         assert upload and endpoint == f"/releases/{RELEASE_ID}/assets"
+
+
+class PostgreSQLGateTests(unittest.TestCase):
+    def test_postgresql_gate(self):
+        source = "e" * 40
+        committed_workflow = (ROOT / release.POSTGRESQL_CI).read_bytes()
+        with patch.object(release.builder, "git", return_value=committed_workflow):
+            self.assertEqual(release.verify_postgresql_ci(Remote(source, []), source), PG_CI)
+            self.assertEqual(release.verify_postgresql_ci(Remote(source, []), source, PG_CI), PG_CI)
+            mutations = (
+                ("missing", lambda api: api.pg_runs.clear()),
+                ("missing lane", lambda api: api.pg_jobs.pop()),
+                ("wrong workflow", lambda api: api.pg_runs[0].update(workflow_id=10)),
+                ("wrong source", lambda api: api.pg_runs[0].update(head_sha=OTHER)),
+                ("wrong attempt", lambda api: api.pg_jobs[0].update(run_attempt=2)),
+                ("failed job", lambda api: api.pg_jobs[0].update(conclusion="failure")),
+                ("running job", lambda api: api.pg_jobs[0].update(status="in_progress")),
+            )
+            for reason, mutate in mutations:
+                with self.subTest(reason=reason), self.assertRaises(ValueError):
+                    api = Remote(source, [])
+                    mutate(api)
+                    release.verify_postgresql_ci(api, source)
+        with patch.object(release.builder, "git", return_value=committed_workflow.replace(b"'15', '17'", b"'17'")):
+            with self.assertRaisesRegex(ValueError, "matrix contract"):
+                release.verify_postgresql_ci(Remote(source, []), source)
 
 
 class ReleaseTests(unittest.TestCase):
@@ -207,7 +245,7 @@ class ReleaseTests(unittest.TestCase):
 
     def setUp(self):
         self.api = Remote(self.stable, self.names)
-        self.identity = {"package": self.report, "ci": CI}
+        self.identity = {"package": self.report, "ci": CI, "postgresql_ci": PG_CI}
 
     def test_dispatch_identity(self):
         env = {"GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": release.MAIN,

@@ -96,10 +96,19 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 		$this->handle = $handle; $this->connectionId = $id; $this->family = $family; $this->serverVersion = $version;
 	}
 	/** Server-family discovery only; no physical transaction readiness/probe. */
-	public function family() { $this->identify(); return $this->family; }
+	public function family()
+	{
+		if ($this->context !== null && ($this->db->type ?? null) === 'pgsql') {
+			$this->requireContext();
+			return 'postgresql';
+		}
+		$this->identify();
+		return $this->family;
+	}
 	/** Numeric version from the existing family observation, only for setup guidance. */
 	public function observedVersion()
 	{
+		if ($this->family() === 'postgresql') { return $this->context->postgresql()->version(); }
 		$this->identify();
 		$version = $this->serverVersion;
 		if ($this->family === 'mariadb' && strpos($version, '5.5.5-') === 0) { $version = substr($version, 6); }
@@ -217,6 +226,10 @@ class MsmDatabaseState implements MsmActiveTransactionGuard
 	/** Keep engine policy local to the backend; no SQL or native handle in services. */
 	public function requireTransactionalTables(array $tables, $advisory = false)
 	{
+		if ($this->family() === 'postgresql') {
+			foreach ($tables as $table) { $this->context->postgresql()->relation($table); }
+			return;
+		}
 		$this->identify();
 		foreach ($tables as $table) {
 			$name = $this->db->prefix().$table;

@@ -582,7 +582,7 @@ check((new MsmCoreGuardedTransaction($driver, $context))->beforeBegin()['state']
 
 // At the effect boundary, use the actual bound context with fail-on-call
 // synthetic business adapters. Broader finance/checkpoint tests remain in CF05.
-foreach (array('before-pdf', 'after-pdf') as $fault) {
+foreach (array('before-pdf', 'after-pdf', 'after-pdf-return', 'before-mail', 'after-mail', 'after-mail-return') as $fault) {
 	list($driver, $wrapper, $context) = wrappedFixture();
 	$booking = new class {
 		public $calls = array();
@@ -593,35 +593,60 @@ foreach (array('before-pdf', 'after-pdf') as $fault) {
 			return array('status' => 'success', 'stop' => false, 'invoice' => array('id' => 42));
 		}
 	};
-	$document = new class($context) {
+	$document = new class($context,$fault) {
 		private $context;
-		public function __construct($context) { $this->context = $context; }
+		private $fault;
+		public function __construct($context,$fault) { $this->context = $context; $this->fault = $fault; }
 		public $calls = 0;
 		public function generate(...$unused)
 		{
 			$this->calls++;
-			$GLOBALS['db'] = new TraceableDB($GLOBALS['db']->db);
-			$this->context->requireCurrentAfterEffect(true);
+			if (in_array($this->fault,array('after-pdf','after-pdf-return'),true)) {
+				$GLOBALS['db'] = new TraceableDB($GLOBALS['db']->db);
+				if ($this->fault === 'after-pdf') { $this->context->requireCurrentAfterEffect(true); }
+			}
 			return array('status' => 'verified');
 		}
 	};
-	$mailer = new class {
-		public function send(...$unused) { throw new LogicException('Context loss must prevent mail'); }
+	$mailer = new class($context,$fault) {
+		public $calls = 0;
+		private $context;
+		private $fault;
+		public function __construct($context,$fault) { $this->context = $context; $this->fault = $fault; }
+		public function send(...$unused)
+		{
+			$this->calls++;
+			if (!in_array($this->fault,array('after-mail','after-mail-return'),true)) { throw new LogicException('Context loss must prevent mail'); }
+			$GLOBALS['db'] = new TraceableDB($GLOBALS['db']->db);
+			if ($this->fault === 'after-mail') { $this->context->requireCurrentAfterEffect(true); }
+			return 'transport';
+		}
 	};
 	$durable = array();
 	$save = static function (array $updated) use ($fault, &$durable) {
 		$durable = $updated;
-		if ($fault === 'before-pdf' && empty($updated['batch_stop'])) { $GLOBALS['db']->prefix_db = 'other_'; }
+		if (empty($updated['batch_stop']) && ($fault === 'before-pdf'
+			|| ($fault === 'before-mail' && ($updated['results'][1]['invoice']['pdf']['status'] ?? '') === 'verified'))) {
+			$GLOBALS['db']->prefix_db = 'other_';
+		}
 	};
 	$state = array('ids' => array(1, 2), 'profile' => array('profile' => 'MariaDBSnapshot'),
 		'rows' => array(1 => array('errors' => array(), 'overlaps' => array()), 2 => array('errors' => array(), 'overlaps' => array())),
 		'options' => array('invoice' => true, 'sendmail' => true));
+	if ($fault === 'after-mail-return') {
+		$state['ids'] = array(1); // The last selected member must persist STOP as well.
+		$state['profile']['profile'] = 'EnhancedMySQL';
+	}
 	$batch = msmProcessBooking($state, $booking, $mailer, null, $save, $document, $context);
 	check($booking->calls === array(1) && $document->calls === ($fault === 'before-pdf' ? 0 : 1), 'effect admission '.$fault);
-	check($batch === $durable && $batch['batch_stop'] && $batch['results'][1]['status'] === 'success'
-		&& $batch['results'][2]['status'] === 'not_processed' && $batch['results'][1]['mail'] === 'not_processed'
-		&& $batch['results'][1]['invoice']['pdf']['status'] === ($fault === 'before-pdf' ? 'not_processed' : 'unknown'),
-		'truthful persisted document outcomes and untouched follower '.$fault);
+	$mailEntered = in_array($fault,array('after-mail','after-mail-return'),true);
+	$expectedPdf = $fault === 'before-pdf' ? 'not_processed' : (strpos($fault,'pdf') !== false ? 'unknown' : 'verified');
+	check($mailer->calls === (int) $mailEntered && $batch === $durable && $batch['batch_stop']
+		&& $batch['results'][1]['status'] === 'success'
+		&& (count($state['ids']) === 1 || $batch['results'][2]['status'] === 'not_processed')
+		&& $batch['results'][1]['mail'] === ($mailEntered ? 'unknown' : 'not_processed')
+		&& $batch['results'][1]['invoice']['pdf']['status'] === $expectedPdf,
+		'F107-02 truthful persisted effects and untouched follower '.$fault);
 }
 
 $output = array();

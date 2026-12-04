@@ -278,7 +278,7 @@ function requiredModuleTranslations($root)
 		}
 	}
 	$families = array(
-		'MSMProfile' => array('CoreGuarded', 'EnhancedMySQL', 'MariaDBSnapshot'),
+		'MSMProfile' => array('CoreGuarded', 'EnhancedMySQL', 'MariaDBSnapshot', 'PostgreSQLGuarded'),
 		'MSMProfileCheck' => array('Met', 'Unsuitable', 'Unverified'),
 		'MSMStatus_' => array('success', 'skipped', 'failed', 'unknown', 'not_processed'),
 		'MSMMail_' => array('not_selected', 'transport', 'hook', 'failed', 'missing', 'disabled', 'denied', 'unknown', 'attachment_missing', 'not_processed'),

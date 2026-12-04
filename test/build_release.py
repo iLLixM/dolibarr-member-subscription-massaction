@@ -97,8 +97,8 @@ class BuildReleaseTest(unittest.TestCase):
         self.assertEqual(report["version"], self.version)
         self.assertEqual(package.parent, self.repo / "build-output" / self.version / self.source)
         with ZipFile(package) as archive:
-            self.assertEqual(report["files"], 34)
-            self.assertEqual(len(archive.namelist()), 34)
+            self.assertEqual(report["files"], 36)
+            self.assertEqual(len(archive.namelist()), 36)
             self.assertEqual(archive.read(f"{MODULE}/README.md"), readme)
             packaged_composer = archive.read(f"{MODULE}/composer.json")
             self.assertEqual(packaged_composer, committed_composer)
@@ -143,7 +143,7 @@ class BuildReleaseTest(unittest.TestCase):
             "module": MODULE,
             "module_id": PACKAGING["MODULE_ID"],
             "version": self.version,
-            "files": 34,
+            "files": 36,
         })
         result = self.run_builder("--validate-only", self.source, "unexpected")
         self.assertNotEqual(result.returncode, 0)

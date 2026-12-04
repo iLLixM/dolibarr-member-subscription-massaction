@@ -80,6 +80,7 @@ class Cf05FinanceGuard extends MsmCoreGuardedTransaction
 			throw new RuntimeException('MSMTransactionUnknown');
 		}
 		$this->phase = 'owned';
+		$this->startFinanceLifecycle();
 		return true;
 	}
 	public function beginAttempted() { return $this->attempted; }
@@ -233,7 +234,7 @@ class Cf05FinanceBooking extends BookingServiceDouble
 	}
 	protected function makeInvoice($guard, $checkpoint)
 	{
-		return new Cf05FinanceInvoice($this->profileDb, $this->databaseState, $guard, $checkpoint);
+		return new Cf05FinanceInvoice($this->profileDb, $this->databaseState, $guard, $checkpoint, $this);
 	}
 }
 /** Shared DB double for a mixed batch, recording only outer commits. */
@@ -290,7 +291,7 @@ class Cf05MixedFinanceBooking extends Cf05FinanceBooking
 
 	protected function makeInvoice($guard, $checkpoint)
 	{
-		return new class($this->profileDb, $this->databaseState, $guard, $checkpoint) extends Cf05FinanceInvoice {
+		return new class($this->profileDb, $this->databaseState, $guard, $checkpoint, $this) extends Cf05FinanceInvoice {
 			protected function invoice()
 			{
 				$member = $this->db->saved->fk_adherent;
@@ -299,6 +300,43 @@ class Cf05MixedFinanceBooking extends Cf05FinanceBooking
 				$invoice->ref = 'INV-SYNTHETIC-'.$member;
 				$invoice->linkedSubscription = 8 + $member;
 				return $invoice;
+			}
+		};
+	}
+}
+
+/** Switch the synthetic authoritative profile after Booking has admitted the member. */
+class Cf05ProfileLinearizationBooking extends Cf05FinanceBooking
+{
+	public $otherCheckpoint;
+	protected function makeInvoice($guard, $checkpoint)
+	{
+		return new class($this->profileDb,$this->databaseState,$guard,$checkpoint,$this,$this->otherCheckpoint) extends Cf05FinanceInvoice {
+			private $otherCheckpoint;
+			public function __construct($db,$observer,$guard,$checkpoint,$booking,$otherCheckpoint) {
+				parent::__construct($db,$observer,$guard,$checkpoint,$booking);
+				$this->otherCheckpoint = $otherCheckpoint;
+			}
+			public function create($member,$subscription,array $row,$actor,array &$diagnostic)
+			{
+				$probe = new MsmInvoiceService($this->db,$this->databaseState,$this->activeGuard,$this->otherCheckpoint,$this->booking);
+				fails(function () use ($probe,$member,$subscription,$row,$actor,&$diagnostic) {
+					$probe->create($member,$subscription,$row,$actor,$diagnostic);
+				},'MSMCoreGuardedSessionUnsupported');
+				$lifecycle = new ReflectionProperty(MsmCoreGuardedTransaction::class,'financeLifecycle');
+				$lifecycle->setAccessible(true);
+				$origin = $lifecycle->getValue($this->activeGuard);
+				// Same guard object and active sample, but a different logical BEGIN token.
+				$lifecycle->setValue($this->activeGuard,new stdClass());
+				try {
+					fails(function () use ($member,$subscription,$row,$actor,&$diagnostic) {
+						parent::create($member,$subscription,$row,$actor,$diagnostic);
+					},'MSMCoreGuardedSessionUnsupported');
+				} finally { $lifecycle->setValue($this->activeGuard,$origin); }
+				$raw = json_decode($this->db->profileRaw,true);
+				$raw['profile'] = 'EnhancedMySQL';
+				$this->db->profileRaw = json_encode($raw);
+				return parent::create($member,$subscription,$row,$actor,$diagnostic);
 			}
 		};
 	}
@@ -324,7 +362,7 @@ class Cf05TamperedFinanceBooking extends Cf05FinanceBooking
 		$checkpoint = new ReflectionProperty(MsmBookingService::class,'coreCheckpoint');
 		$checkpoint->setAccessible(true);
 		return new Cf05TamperedFinanceInvoice($this->profileDb,$this->databaseState,
-			$guard->getValue($this),$checkpoint->getValue($this));
+			$guard->getValue($this),$checkpoint->getValue($this),$this);
 	}
 }
 /** Unmodified, real production profile admission for a confirmed file-session.
@@ -584,6 +622,7 @@ try {
 
 	foreach (array(
 		array('name'=>'existing','autocreate'=>false,'mode'=>'','change'=>false,'expected'=>'success'),
+		array('name'=>'profile_changes_after_admission','autocreate'=>false,'mode'=>'','change'=>false,'expected'=>'success','linearized'=>true),
 		array('name'=>'existing_with_batch_permission','autocreate'=>false,'batch_autocreate'=>true,
 			'mode'=>'','change'=>false,'expected'=>'success'),
 		array('name'=>'new','autocreate'=>true,'mode'=>'','change'=>false,'expected'=>'success'),
@@ -621,7 +660,9 @@ try {
 		$db->customerId=$case['autocreate']?0:4;
 		$db->mode=$case['mode'];
 		$db->loseOuterCommitAck = !empty($case['lose_ack']);
-		$flow=!empty($case['tampered_finance']) ? new Cf05TamperedFinanceBooking($db) : new Cf05FinanceBooking($db);
+		$flow = new Cf05FinanceBooking($db);
+		if (!empty($case['tampered_finance'])) { $flow = new Cf05TamperedFinanceBooking($db); }
+		if (!empty($case['linearized'])) { $flow = new Cf05ProfileLinearizationBooking($db); }
 		$flow->object=new BookingMemberDouble($db);
 		$flow->object->id=1; $flow->object->entity=1; $flow->object->typeid=1;
 		$flow->object->socid=$db->customerId; $flow->object->morphy='phy';
@@ -649,7 +690,7 @@ try {
 		verify(session_start(),'CF05 local session start '.$case['name']);
 		$expectStop=isset($case['pdf_status'])||isset($case['mail_status'])
 			|| !empty($case['pdf_throw']) || !empty($case['mail_throw']) || !empty($case['pdf_invalid_written'])
-			|| !empty($case['pdf_checkpoint_lost']) || !empty($case['mail_checkpoint_lost']) || !empty($case['lose_ack']);
+			|| !empty($case['pdf_checkpoint_lost']) || !empty($case['mail_checkpoint_lost']) || !empty($case['lose_ack']) || !empty($case['linearized']);
 		$ids=$expectStop?array(1,2):array(1);
 		$rows=$expectStop?array(1=>$row,2=>$row):array(1=>$row);
 		$state=array('phase'=>'confirm','revision'=>5,'owner'=>$user->id,'entity'=>1,
@@ -657,12 +698,17 @@ try {
 			'results'=>array(1=>array('status'=>'unknown','stop'=>false),
 				2=>array('status'=>'unknown','stop'=>false)),'overlap'=>array());
 		$_SESSION=array('msm_previews'=>array($key=>$state));
+		$confirmed = $state;
 		$checkpoint=new MsmFileBookingCheckpoint($key);
 		verify(session_write_close(),'CF05 persisted original confirm '.$case['name']);
 		verify(session_start(),'CF05 consume session '.$case['name']);
 		$state['phase']='processing'; $state['revision']=6;
 		$_SESSION['msm_previews'][$key]=$state;
 		verify(session_write_close(),'CF05 persist consumption '.$case['name']);
+		if (!empty($case['linearized'])) {
+			require_once __DIR__.'/../fixtures/finance-origin.php';
+			$flow->otherCheckpoint = f107OtherFinanceCheckpoint($confirmed,1,$user,'PostgreSQLGuarded');
+		}
 		// Owner 2026-11-22 explicitly reactivates finance in the actual
 		// production profile, without bypassing the original file-session.
 		$productionProfile=new MsmTransactionProfile($db,new SyntheticDatabaseState($db),1);
@@ -707,7 +753,13 @@ try {
 					&& $pdf->calls===(!empty($case['no_invoice'])?0:1) && $db->transaction_opened===0
 					&& count(array_keys($db->events,'subscription',true))===1,
 					'CF05 Phase4 ambiguous postcommit effect stops next member without rollback '.$case['name']);
-				if (isset($case['pdf_status']) || !empty($case['pdf_throw']) || !empty($case['pdf_invalid_written'])
+				if (!empty($case['linearized'])) {
+					verify($r['invoice']['pdf']['status']==='verified' && $r['mail']==='denied' && $mail->calls===0,
+						'F107-03 later profile change preserves admitted finance and the separate mail gate');
+					fails(function () use ($qualifiedProfile,$binding,$user,$options) {
+						$qualifiedProfile->admit($binding,$user,$options);
+					},'MSMProfileChanged');
+				} elseif (isset($case['pdf_status']) || !empty($case['pdf_throw']) || !empty($case['pdf_invalid_written'])
 					|| !empty($case['pdf_checkpoint_lost'])) {
 					verify($r['invoice']['pdf']['status']==='unknown' && $r['mail']==='not_processed'
 						&& $r['attachment_status']==='not_processed' && $mail->calls===0,
@@ -787,7 +839,7 @@ try {
 		verify($replayEvidence['mail']==='denied'
 			&& $mail->calls===($case['expected']==='success' && !isset($case['pdf_status'])
 				&& empty($case['pdf_throw']) && empty($case['pdf_invalid_written'])
-				&& empty($case['pdf_checkpoint_lost']) ? 1 : 0),
+				&& empty($case['pdf_checkpoint_lost']) && empty($case['linearized']) ? 1 : 0),
 			'F38-03 post-completion direct-service evidence replay always denied '.$case['name']);
 		if ($expectStop && !$lostCheckpoint) {
 			verify(($_SESSION['msm_previews'][$key]['results'][2]['status'] ?? null)==='not_processed'

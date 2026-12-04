@@ -77,11 +77,12 @@ print '<form method="post"><input type="hidden" name="token" value="'.dol_escape
 print '<button type="submit" class="button" name="action" value="check">'.msmText('MSMProfileCheckAction').'</button></form>';
 if ($checkError) { print '<p class="error">'.msmText($checkError).'</p>'; }
 if ($diagnostic !== null) {
-	$families = array('mysql' => 'Oracle MySQL', 'mariadb' => 'MariaDB');
+	$families = array('mysql' => 'Oracle MySQL', 'mariadb' => 'MariaDB', 'postgresql' => 'PostgreSQL');
+	$driverLabel = $moduleDb->type === 'pgsql' ? 'pgsql' : 'mysqli';
 	$database = trim(($families[$diagnostic['family']] ?? '').' '.($diagnostic['version'] ?? ''));
 	print '<table class="noborder centpercent"><tr class="liste_titre"><th>'.msmText('Parameter').'</th><th>'.msmText('Value').'</th></tr>';
 	print '<tr class="oddeven"><td>'.msmText('MSMProfileCheckDatabase').'</td><td>'
-		.($database === '' ? msmText('MSMProfileCheckUnverified') : dol_escape_htmltag($database)).' (mysqli)</td></tr>';
+		.($database === '' ? msmText('MSMProfileCheckUnverified') : dol_escape_htmltag($database)).' ('.$driverLabel.')</td></tr>';
 	print '<tr class="oddeven"><td>'.msmText('MSMProfileCheckCommon').'</td><td>'.msmText('MSMProfileCheck'.$diagnostic['common'])
 		.'<br>'.msmText($diagnostic['hint']).'</td></tr>';
 	foreach ($diagnostic['profiles'] as $profile => $assessment) {

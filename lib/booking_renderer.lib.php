@@ -2,6 +2,7 @@
 /* Copyright (C) 2026 iLLixM
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+require_once __DIR__.'/../class/transactionprofile.class.php';
 /** Match DoliDB::jdate's server-time interpretation of a valid SQL date. */
 function msmExistingOverlapDay($value)
 {
@@ -28,7 +29,7 @@ function msmBookingResultReason($message)
 		'MSMChangedConfirmation', 'MSMConsistencyError', 'MSMTransactionUnknown', 'MSMTransactionUnsupported',
 		'MSMUnsupportedAction', 'NotEnoughPermissions', 'MSMInvoiceFailed', 'MSMProductUnavailable',
 		'MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported', 'MSMDatabaseObservationUnavailable',
-		'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMCoreGuardedSessionUnsupported',
+		'MSMDatabaseUnsupported', 'MSMPostgreSQLCapabilities', 'MSMPostgreSQLDurability', 'MSMPostgreSQLFenceFailed', 'MSMDatabaseBootstrapUnavailable', 'MSMCoreGuardedSessionUnsupported',
 		'MSMCoreGuardedLoggerUnsupported', 'MSMCoreGuardedPending', 'MSMProfileChanged', 'MSMProfileInvalid',
 		'MSMProfileUnavailable', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMEnhancedUnavailable',
 		'MSMProfileSaveConflict', 'MSMDebugBarDatabaseUnsupported');
@@ -100,7 +101,7 @@ function msmRenderBookingResult($memberId, array $result, array $options, $profi
 		if ($invoiceId || $invoiceSelected) {
 			$pdfMessages = array(
 				'verified' => array('MSMPdfVerified'),
-				'failed' => array('MSMPdfGenerationFailed', 'MSMPdfStale', 'MSMPdfUnsafePath', 'MSMPdfInvalid', 'MSMPdfMetadataMismatch', 'MSMPdfIdentityMismatch', 'MSMPdfChanged'),
+				'failed' => array('MSMPdfGenerationFailed', 'NotEnoughPermissions', 'MSMPdfStale', 'MSMPdfUnsafePath', 'MSMPdfInvalid', 'MSMPdfMetadataMismatch', 'MSMPdfIdentityMismatch', 'MSMPdfChanged'),
 				'unknown' => array('MSMPdfInterrupted', 'MSMPdfUnknown'),
 				'not_processed' => array('MSMPdfNotProcessed'),
 			);
@@ -139,7 +140,7 @@ function msmRenderBookingResult($memberId, array $result, array $options, $profi
 		}
 
 		// Older results and the other profiles may legitimately omit the separate attachment field.
-		$missingRequired = $profile === 'CoreGuarded' && $attachmentSelected && $recordedAttachment === null;
+		$missingRequired = MsmTransactionProfile::requiresCheckpoint($profile) && $attachmentSelected && $recordedAttachment === null;
 		if ($inconsistent || $missingRequired) {
 			$counts['mailwarning']++;
 			$text = $inconsistent ? msmText('MSMMailEvidenceInconsistent') : msmText('MSMAttachmentStatus').': '.msmText('MSMAttachment_unknown');

@@ -27,10 +27,16 @@ class MsmTransactionProfile
 		} finally { $this->db->free($r); }
 	}
 	private static function revision($raw) { return hash('sha256', $raw === null ? 'missing' : 'configured:'.$raw); }
+	/** Profiles with the durable original-file-session workflow. */
+	public static function requiresCheckpoint($profile)
+	{
+		return in_array($profile, array('CoreGuarded', 'PostgreSQLGuarded'), true);
+	}
 	public static function choices($family)
 	{
 		if ($family === 'mysql') { return array('CoreGuarded', 'EnhancedMySQL'); }
 		if ($family === 'mariadb') { return array('MariaDBSnapshot'); }
+		if ($family === 'postgresql') { return array('PostgreSQLGuarded'); }
 		throw new RuntimeException('MSMDatabaseUnsupported');
 	}
 	/** Owner 2026-11-22: explicit production-admission policy revision.
@@ -59,7 +65,7 @@ class MsmTransactionProfile
 				$profile = $c['profile']; $reason = '';
 			} else { $reason = 'MSMProfileInvalid'; }
 		}
-		$enabled = in_array($profile, array('CoreGuarded', 'EnhancedMySQL', 'MariaDBSnapshot'), true);
+		$enabled = in_array($profile, self::choices($family), true);
 		// Owner 2026-11-22: CoreGuarded finance now explicitly admitted.
 		// All downstream runtime admission, guards, rights and checkpoint
 		// requirements still apply; F36-02 remains OPEN and unqualified.
@@ -97,7 +103,11 @@ class MsmTransactionProfile
 		if ($raw === null) {
 			$sql = 'INSERT INTO '.$this->db->prefix()."const(name,value,type,visible,note,entity) VALUES (".$name.','.$value.", 'chaine', 0, 'Transaction profile and revision', ".$this->entity.')';
 		} else {
-			$sql = 'UPDATE '.$this->db->prefix().'const SET value = '.$value.' WHERE name = '.$name.' AND entity = '.$this->entity.' AND BINARY value = BINARY '.$this->db->encrypt($raw);
+			$previous = $this->db->encrypt($raw);
+			$predicate = ($this->db->type ?? null) === 'pgsql'
+				? " AND convert_to(value, 'UTF8') = convert_to(".$previous.", 'UTF8')"
+				: ' AND BINARY value = BINARY '.$previous;
+			$sql = 'UPDATE '.$this->db->prefix().'const SET value = '.$value.' WHERE name = '.$name.' AND entity = '.$this->entity.$predicate;
 		}
 		try { $r = $this->db->query($sql); }
 		catch (Throwable $e) { throw new RuntimeException('MSMProfileSaveConflict'); }
@@ -110,19 +120,27 @@ class MsmTransactionProfile
 			|| array_diff(array_keys($post), array('token', 'action', 'profile', 'revision')) || ($post['action'] ?? null) !== 'save') { throw new RuntimeException('MSMInvalidForm'); }
 		$this->observer->requireContext();
 		if ((int) $this->db->transaction_opened !== 0) { throw new RuntimeException('MSMProfileUnavailable'); }
-		// CAS persistence assumes the ordinary admin path, without a foreign explicit tx.
-		// Core depth 0 and autocommit=1 alone do not prove physical transaction absence.
-		$r = $this->db->query('SELECT @@autocommit AS enabled');
-		if (!$r) { throw new RuntimeException('MSMProfileUnavailable'); }
-		try { $mode = $this->db->fetch_object($r); }
-		finally { $this->db->free($r); }
-		if (!$mode || (string) $mode->enabled !== '1') { throw new RuntimeException('MSMProfileUnavailable'); }
 		$family = $this->observer->family();
+		if ($family === 'postgresql') {
+			$this->observer->context()->postgresql()->requireCapabilities();
+			$this->observer->requireTransactionalTables(array('const', 'adherent', 'adherent_type', 'subscription'));
+		} else {
+			// Profile persistence requires the ordinary idle administrative path.
+			$r = $this->db->query('SELECT @@autocommit AS enabled');
+			if (!$r) { throw new RuntimeException('MSMProfileUnavailable'); }
+			try { $mode = $this->db->fetch_object($r); }
+			finally { $this->db->free($r); }
+			if (!$mode || (string) $mode->enabled !== '1') { throw new RuntimeException('MSMProfileUnavailable'); }
+		}
 		if (!is_string($post['profile'] ?? null) || !in_array($post['profile'], self::choices($family), true)) { throw new RuntimeException('MSMProfileInvalid'); }
 		$raw = $this->read();
 		if (!is_string($post['revision'] ?? null) || !hash_equals(self::revision($raw), $post['revision'])) { throw new RuntimeException('MSMProfileSaveConflict'); }
 		$next = json_encode(array('version' => 1, 'family' => $family, 'profile' => $post['profile'], 'nonce' => bin2hex(random_bytes(16))));
 		$this->observer->requireContext();
 		$this->compareAndSet($raw, $next);
+		if ($family === 'postgresql') {
+			$this->observer->context()->postgresql()->requireIdle();
+			if ($this->read() !== $next) { throw new RuntimeException('MSMProfileSaveConflict'); }
+		}
 	}
 }

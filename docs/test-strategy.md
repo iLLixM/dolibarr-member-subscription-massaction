@@ -110,3 +110,18 @@ The [CSV](requirements.csv) is the single requirement-to-evidence mapping. Updat
 ## Compact completion report
 
 In the PR, report the changed behavior and files, tested source, executed checks and results, unexecuted checks and remaining risks. Before acceptance, review the final diff, exact tested source, CI, target branch and applicable protections.
+
+## Native PostgreSQL development CI
+
+`ci-postgresql.yml` runs the PostgreSQL 15 and 17 lanes on the actual tested
+checkout, with native PHP 8.2 and pinned Core 24.0.3. The disposable fixture
+lets the real driver exercise connection/setup identity, backend-specific
+SQL, relation locks, completion and rollback without real business writes.
+The corrective cases exercise persistent invalidation after apparent
+restoration, original guard and context matching in finance and effects,
+and PostgreSQL-specific advisory results. Shared effect return and
+profile-linearization regressions also run in the established mysqli lanes.
+The separate regression for the release gate exercises exact workflow,
+source and complete-attempt admission. Both native jobs are required in one
+successful exact-source attempt for integrated release verification.
+Standard9, Complementary12 and Hosted CF03 retain their own inventories.
