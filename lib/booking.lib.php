@@ -337,7 +337,7 @@ function msmResultAccess($db, $user, array $state, MsmDatabaseContext $context =
 				&& (int) $invoice->entity === (int) $result['invoice']['entity']
 				&& (int) $invoice->socid === (int) $result['invoice']['customer_id']
 				&& in_array((int) $invoice->entity, array_map('intval', explode(',', getEntity('invoice'))), true)
-				&& checkUserAccessToObject($user, array('facture'), $invoice)) { $access[$id]['invoice'] = true; }
+				&& checkUserAccessToObject($user, array('facture'), $invoice, '', '', 'fk_soc')) { $access[$id]['invoice'] = true; }
 			if (!empty($result['invoice']['customer_created']) && $user->hasRight('societe', 'lire')) {
 				if ($context !== null) { $context->requireCurrent(); }
 				require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';

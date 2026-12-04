@@ -101,7 +101,7 @@ function msmRenderBookingResult($memberId, array $result, array $options, $profi
 		if ($invoiceId || $invoiceSelected) {
 			$pdfMessages = array(
 				'verified' => array('MSMPdfVerified'),
-				'failed' => array('MSMPdfGenerationFailed', 'MSMPdfStale', 'MSMPdfUnsafePath', 'MSMPdfInvalid', 'MSMPdfMetadataMismatch', 'MSMPdfIdentityMismatch', 'MSMPdfChanged'),
+				'failed' => array('MSMPdfGenerationFailed', 'NotEnoughPermissions', 'MSMPdfStale', 'MSMPdfUnsafePath', 'MSMPdfInvalid', 'MSMPdfMetadataMismatch', 'MSMPdfIdentityMismatch', 'MSMPdfChanged'),
 				'unknown' => array('MSMPdfInterrupted', 'MSMPdfUnknown'),
 				'not_processed' => array('MSMPdfNotProcessed'),
 			);

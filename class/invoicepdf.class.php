@@ -50,7 +50,7 @@ class MsmInvoicePdfService
 			|| (string) $invoice->ref !== (string) $identity['ref']
 			|| (int) $invoice->status !== 1
 			|| !in_array((int) $invoice->entity, array_map('intval', explode(',', getEntity('invoice'))), true)
-			|| !checkUserAccessToObject($user, array('facture'), $invoice)) {
+			|| !checkUserAccessToObject($user, array('facture'), $invoice, '', '', 'fk_soc')) {
 			throw new RuntimeException('NotEnoughPermissions');
 		}
 		$res = $this->db->query("SELECT COUNT(*) AS n FROM ".$this->db->prefix()."element_element WHERE sourcetype = 'subscription' AND targettype = 'facture' AND fk_source = ".((int) $identity['subscription_id']).' AND fk_target = '.((int) $identity['id']));
