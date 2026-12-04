@@ -1,10 +1,25 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
-- Hardened guarded finance admission and results after database-context loss. PostgreSQL setup now reports native relation, permission and durability requirements.
+Database compatibility and transaction safety update to 0.1.3.
 
-- Added the PostgreSQLGuarded profile for direct PostgreSQL connections, including profile setup, contributions, optional invoicing and post-commit PDF and email. Technical qualification and real business qualification are tracked separately.
+### New features
+
+- Added PostgreSQL support through PostgreSQLGuarded, including native prerequisite checks and administrative profile configuration.
+- Enabled the complete membership subscription workflow on supported PostgreSQL configurations, including optional linked third-party creation, validated invoices, PDF generation and confirmation emails with verified invoice attachments.
+
+### Transaction safety and reliability
+
+- Added native PostgreSQL transaction identity, ownership and completion safeguards, subscription-relation locking and fresh booking-time validation.
+- Hardened guarded finance admission, result handling and post-commit effect admission after database-context loss. Confirmed business results remain visible when subsequent effects fail or are uncertain.
+- Added native PostgreSQL 15 and 17 CI while retaining existing MySQL and MariaDB regression coverage.
+
+### Compatibility and operating limits
+
+PostgreSQL 15 or later is supported subject to the documented PostgreSQLGuarded prerequisites. Native technical verification covers PostgreSQL 15 and 17; real business qualification covers PostgreSQL 17.12 with Dolibarr 24.0.3 and PHP 8.2.35 within the accepted evidence limits. Other PostgreSQL major versions have not been separately qualified.
+
+The existing MySQL and MariaDB profiles and their operating requirements remain unchanged. See the README for compatibility, profile-specific STOP behavior and operating limits. Reconcile uncertain outcomes before further processing; no automatic retries, resends or compensation.
 
 ## 0.1.3
 
