@@ -833,6 +833,8 @@ remain pending.
 
 ## PostgreSQLGuarded implementation qualification
 
+The following implementation-stage and corrective-regression sections are historical; see the current real qualification disposition below.
+
 | Requirements | Implementation-stage evidence |
 | --- | --- |
 | PG-Q01–04 | `test/integration/postgresql.php` on native PostgreSQL 15/17 with pinned Core. Direct non-owner connections, supported and unqualified relations, profile CAS, CSRF, batch upsert, XID ownership/completion, owned rollback and bounded writer conflict. |
@@ -855,3 +857,22 @@ witness covers native guard admission, XID completion, rollback and
 persistent invalidation. The focused review comparison and CI identities
 are recorded in Draft PR #107.
 PG-Q10 and actual PostgreSQL Core business qualification remain pending.
+
+## PostgreSQLGuarded real qualification and release scope
+
+The historical implementation-stage statements above remain source- and time-bound. The current qualification disposition is recorded in [#105](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105) under D-PG-10–21. The accepted corrected candidate `bf00d68ce6256bc318dcbddaaff92d5a910783ce` and main `53476aaf48c15220a3d65a0cd9009791b59124ae` share exact tree `25b35b5e3667713366ac00cc425774e303ec5171`. PR CI 24/24; integrated Standard 47449373053/1 (9/9) and PostgreSQL 47449372959/1 (2/2) PASS. PG-Q01–10 PASS within accepted scopes.
+
+| Requirement | Current accepted evidence and limits |
+| --- | --- |
+| PG-Q01 | Native direct pgsql identity, capability and least-privilege checks; PG15/17 technical CI. |
+| PG-Q02 | Native ownership/completion/rollback technical checks and actual PG-E05-01 positive Core returns, original XID 6935 independently aborted, persisted confirmed rollback and STOP, no surviving observed IDs and unchanged scoped business/effect fingerprints. Direct provisional-row/native ACK trace INCONCLUSIVE after observer interruption. Functional acceptance with documented evidence limitation under D-PG-19, not a direct observer PASS. |
+| PG-Q03 | Real E03 mixed-writer fence orders and revalidation, with scoped serialization and external-writer limits. |
+| PG-Q04–05 | Real E01/E02/E06 configuration, rights, confirmation, replay, contribution and amount/R16 evidence within tested scope; native and synthetic supplementary checks. |
+| PG-Q06–07 | Real E04 finance and linked customer creation on predecessor (bounded source transfer); corrected E-POS-02 finance, verified PDF and authenticated access, local SMTP/MIME and verified attachment. No general external mail delivery claim. |
+| PG-Q08 | Conservative UNKNOWN/STOP contracts with primarily synthetic uncertainty cases and actual PG-E05-01 persisted STOP. No destructive fault or full restore campaign claimed. |
+| PG-Q09 | Existing three-profile regressions, A/B/C real positive evidence and bounded-delta transfer; historical A/C exact executable attribution remains limited. Existing Hosted D scope retained, current Hosted lane synthetic. |
+| PG-Q10 | Initial and corrective independent exact-candidate reviews accepted. Additional comprehensive review identified no confirmed P1/P2; conditional disposition, incomplete remaining source/evidence checks and independence limits accepted by Owner under D-PG-20, not recast as unconditional reviewer approval. |
+
+F107-01–06/FU01 and OBS-R01–04 remain closed within accepted scopes. OBS-R05 is deferred/non-release-blocking. IR107-01 is addressed by this versioning candidate's README correction; other independent observations retain D-PG-20 dispositions. No further PG-E05, observer correction or general qualification required. F36-02 remains an accepted Core filesystem residual risk.
+
+PostgreSQL 15+ supported target: real business reference E (17.12/Core 24.0.3/PHP-FPM 8.2.35), native technical CI on 15/17, focused native resource-handle witness PHP 7.4.33/PostgreSQL 15.20/Core 22.0.5. No blanket cross-product, pooled, wrapper, shared-hosted or cross-entity PostgreSQL qualification. Single-business-entity scope and all original profile-specific contracts remain binding. D-PG-21 selects Standard Release without beta and functional freeze. AP-020-05 stable candidate CI and independent review, separate integration, exact integrated release CI and actual release verification remain subsequent gates. No new test is claimed by this documentation update.

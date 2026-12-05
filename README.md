@@ -50,23 +50,24 @@ The aim is to extend the existing membership management functionality with conve
 | Dolibarr | Target versions: 22, 23 and 24. Real integration has been verified in selected Dolibarr 22 and 24 environments. Dolibarr 23 is covered by synthetic tests. |
 | Minimum Dolibarr version | 21 — technical admission only, not qualified compatibility. |
 | PHP | 7.4 or later, subject to the requirements of the installed Dolibarr version. |
-| Oracle MySQL | 8.4 or later. |
-| MariaDB | 10.11 or later. |
-| Database driver and storage engine | mysqli and InnoDB for affected tables. |
-| PostgreSQL | Development target: 15 or later with native `pgsql`. Technical verification covers selected PostgreSQL 15 and 17 configurations. Real PostgreSQL business qualification is pending. |
+| Oracle MySQL | 8.4 or later, using native `mysqli` and InnoDB for affected tables. |
+| MariaDB | 10.11 or later, using native `mysqli` and InnoDB for affected tables. |
+| PostgreSQL | 15 or later, using native `pgsql` and suitable regular permanent tables. Native technical verification covers PostgreSQL 15 and 17. Real PostgreSQL business qualification was performed on PostgreSQL 17.12 with Dolibarr 24.0.3 and PHP 8.2.35. Other PostgreSQL major versions have not been separately qualified. |
 
 Choose the transaction profile that matches your database system and hosting capabilities.
+
+Compatibility is subject to the operating requirements of the selected transaction profile. Qualification of individual reference environments does not imply verification of every possible database, Dolibarr and PHP combination.
 
 | Profile | Database | Requirements |
 | --- | --- | --- |
 | `CoreGuarded` | Oracle MySQL | Suitable for environments without Performance Schema access, including restricted hosting. Requires supported PHP file sessions in a writable local directory, standard Dolibarr file-only logging, and the ability to set the next transaction to `REPEATABLE READ`. |
 | `EnhancedMySQL` | Oracle MySQL | Requires enabled Performance Schema transaction instrumentation, corresponding read permissions and REPEATABLE READ transaction isolation. |
 | `MariaDBSnapshot` | MariaDB | Uses sampled connection and transaction state to provide transaction safeguards. |
-| `PostgreSQLGuarded` | PostgreSQL | Direct native connection, required XID functions and table access, `fsync=on`, `synchronous_commit` set to `local`, `on`, `remote_write` or `remote_apply`, supported local PHP file sessions and standard Dolibarr file-only logging. Use regular permanent tables. Connection pooling and database wrappers are outside the qualified scope. |
+| `PostgreSQLGuarded` | PostgreSQL | Direct native connection, required XID functions and table access, `fsync=on`, `synchronous_commit` set to `local`, `on`, `remote_write` or `remote_apply`, supported local PHP file sessions and standard Dolibarr file-only logging. Use regular permanent tables. PostgreSQL connection pooling, database wrappers and shared-hosting configurations are outside the qualified scope. |
 
-PostgreSQLGuarded checks local WAL durability before transaction admission and again before COMMIT. It leaves the database settings in place. Replica guarantees depend on PostgreSQL configuration.
+PostgreSQLGuarded checks local WAL durability before transaction admission and again before COMMIT. It leaves the database settings in place. Replica guarantees depend on PostgreSQL configuration. Required relations must not be partitioned, inherited or subject to row-level security. Ordinary application privileges suffice in the qualified configuration when all required function and business data permissions are present; no additional administrative or monitoring role is required.
 
-Compatibility and qualification details for individual releases are available in the corresponding release and project documentation.
+Compatibility and qualification details for individual releases, including the accepted limitations of the PostgreSQL rollback evidence, are available in the [qualification records](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105).
 
 This module supports the standard Dolibarr DebugBar database wrapper with the three mysqli profiles when it uses the original driver and the site's database and table prefix. This configuration has synthetic coverage. If Massaction rejects the DebugBar connection, disable DebugBar before opening the workflow again. Restrict DebugBar access to trusted operators. Its captures may contain sensitive SQL, request or session data, and full tracing can increase memory use and processing time. Some Massaction SQL bypasses the collector, so its output is incomplete.
 

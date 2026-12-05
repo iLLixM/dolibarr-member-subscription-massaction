@@ -14,12 +14,12 @@ The accepted normal cases retain their [source-specific results](test-coverage.m
 | **B** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | PHP-FPM / CLI 8.2.35 |
 | **C** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`EnhancedMySQL`** | PHP-FPM / CLI 8.2.35 |
 | **D** | Restricted shared hosting, Dolibarr 22.0.5 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | PHP 8.4.28 (Web, `cgi-fcgi`), PHP/mysqlnd 8.3.37 (CLI) |
-| **E** | Local, Dolibarr 24.0.3 | PostgreSQL 17.12 (UTF-8) | No qualified or selectable profile | PHP-FPM / CLI 8.2.35, native `pgsql` |
+| **E** | Local, Dolibarr 24.0.3 | PostgreSQL 17.12 (UTF-8) | **`PostgreSQLGuarded`** | PHP-FPM / CLI 8.2.35, native `pgsql` |
 
 The MariaDB-branded command-line client used on D does **not** make its server
 MariaDB. D's server family/version was confirmed by hosting-local SQL.
 `CoreGuarded-Hosting` is a descriptive label for D's existing `CoreGuarded`
-profile. E is a separate feasibility environment.
+profile. E is the separate real PostgreSQL reference environment.
 
 A/B/C have separate webroots, runtime identities, application accounts, schemas,
 Documents, sessions and logs. They link the **same local module worktree**. B/C
@@ -29,7 +29,17 @@ application SELECT grant on the transaction-event Performance Schema table; C ha
 the targeted grant/instrumentation required by EnhancedMySQL. A keeps its bounded
 MariaDB snapshot contract. These observation strengths are not equivalent.
 
+## E PostgreSQL qualification and current scope (2026-12-05)
+
+Env E is the primary real business reference for PostgreSQLGuarded on PostgreSQL 17.12, Core 24.0.3 and PHP-FPM 8.2.35. The dedicated E FPM service and immutable candidate deployment used for E-POS-02 established executable-runtime provenance for the accepted corrected candidate `bf00d68ce6256bc318dcbddaaff92d5a910783ce`. Its tree `25b35b5e3667713366ac00cc425774e303ec5171` is identical to integrated main `53476aaf48c15220a3d65a0cd9009791b59124ae` under D-PG-20. Earlier shared-worktree statements below describe historical checkpoints, not the current E deployment.
+
+Real contribution, concurrency, finance/customer, PDF and local SMTP cases are accepted within their recorded scopes. E-POS-02 confirmed the corrected positive finance/PDF/attachment/mail path; historical PG-E04 customer creation uses accepted bounded source transfer. PG-E05-01 direct observer trace remains INCONCLUSIVE, while the actual original XID abort, persisted rollback/STOP and independent scoped reconciliation are accepted for functional qualification under D-PG-19. No further PG-E05 execution or observer correction is required. The temporary mandatory-email policy, debugger and startup timeout were restored; the original debugger-off and 0 ms statement timeout are not prescribed production settings. Qualification mail used a controlled local capture, not external delivery. No new runtime action is authorized here.
+
+PostgreSQL 15+ is the D-PG-21 supported target subject to profile prerequisites. Native CI covers 15 and 17, with a focused PHP 7.4.33 / PostgreSQL 15.20 / Core 22.0.5 native witness. These supplementary tests are not full real business or hosting qualification. Single-business-entity scope, effective ordinary application rights, direct native connection and suitable permanent relations, local WAL durability, supported file sessions and standard file logging remain binding. Pooling, PostgreSQL wrappers and shared-hosting configurations remain outside qualified scope. See [#105](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105) and the [current coverage](test-coverage.md#postgresqlguarded-real-qualification-and-release-scope).
+
 ## E PostgreSQL infrastructure acceptance (2026-12-03)
+
+The following infrastructure and feasibility statements describe the historical acceptance checkpoint.
 
 E runs a native Dolibarr installation at Core commit
 `5c6c7ff6a5112413b1c27221c8d11750afad56f8` with a dedicated PostgreSQL
