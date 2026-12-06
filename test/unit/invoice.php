@@ -116,8 +116,10 @@ foreach (array('', 'create', 'line', 'validate', 'link', 'amount', 'vat', 'price
 	list($db, $service, $row) = invoiceBookingFixture(); $db->mode = $mode;
 	$r = $service->book(1, $row, $opts, $user, false);
 	verify($r['status'] === ($mode === '' ? 'success' : ($mode === 'depth' ? 'unknown' : 'failed')), 'transactional invoice '.$mode);
-	if ($mode === '') { verify($r['invoice']['id'] === 42 && $r['invoice']['subscription_id'] === 9 && $db->transaction_opened === 0, 'committed linked invoice identity'); }
-	if ($mode === '') { verify($db->invoiceLine->date_start === $db->idate($row['start']) && $db->invoiceLine->date_end === $db->idate($row['end']) && $db->invoiceLine->date_end !== '', 'invoice line carries the membership period as service period'); }
+	if ($mode === '') {
+		verify($r['invoice']['id'] === 42 && $r['invoice']['subscription_id'] === 9 && $db->transaction_opened === 0, 'committed linked invoice identity');
+		verify($db->invoiceLine->date_start === $db->idate($row['start']) && $db->invoiceLine->date_end === $db->idate($row['end']) && $db->invoiceLine->date_end !== '', 'invoice line carries the membership period as service period');
+	}
 	elseif ($mode !== 'depth') { verify($db->saved === null && $db->invoice === null && $r['rollback'] === 'confirmed', 'invoice failure rolls subscription back '.$mode); }
 	else { verify($r['stop'] && $r['diagnostic']['invoice_id'] === 42 && $r['diagnostic']['subscription_id'] === 9, 'unknown retains unconfirmed identifiers'); }
 }

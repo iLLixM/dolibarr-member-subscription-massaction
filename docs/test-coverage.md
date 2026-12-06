@@ -311,7 +311,9 @@ without inheritance fatal`, PDF availability/missing-model checks (`run.php`);
 `wrong_observed` and existing actual Core R16 equality/overlap/failure fixtures
 (`booking.php`); uniform rejected VAT literals, actual Core VAT hook and
 `actual Core price hook override is observable` (`invoiceprofile.php`); stored VAT/
-price mutation rejection and subscription-only invalid-VAT independence (`invoice.php`).
+price mutation rejection and subscription-only invalid-VAT independence (`invoice.php`);
+invoice line service period: stored `date_start`/`date_end` equal the booked period and a
+missing `date_end` is rejected (mode `period`, `invoice.php`).
 A separate 99.0.0 label subprocess reuses actual V24 Core methods and existing booking
 assertions; it is future-admission evidence, not proof of an actual future Core.
 
