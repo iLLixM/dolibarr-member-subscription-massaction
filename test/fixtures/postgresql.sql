@@ -31,7 +31,7 @@ CREATE TABLE msm_ci_scope.llx_facture (rowid integer PRIMARY KEY, entity integer
     fk_statut integer, paye integer, total_ttc numeric, ref text, datef date, fk_cond_reglement integer,
     fk_mode_reglement integer, fk_account integer, multicurrency_code text);
 CREATE TABLE msm_ci_scope.llx_facturedet (fk_facture integer, qty numeric, total_ttc numeric, description text,
-    fk_product integer, product_type integer, tva_tx numeric, date_start timestamp);
+    fk_product integer, product_type integer, tva_tx numeric, date_start timestamp, date_end timestamp);
 CREATE TABLE msm_ci_scope.llx_element_element (sourcetype text, targettype text, fk_source integer, fk_target integer);
 CREATE TABLE msm_ci_scope.llx_actioncomm (rowid integer PRIMARY KEY);
 CREATE TABLE msm_ci_scope.llx_actioncomm_resources (rowid integer PRIMARY KEY);

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- Invoice lines now carry the booked membership period as service period (start and end date). Previously only the start date was set, so products with Dolibarr's "mandatory period" option produced lines with the warning "Period (start and end date) must be defined".
+
 ## 0.2.0
 
 Database compatibility and transaction safety update to 0.1.3.

@@ -181,7 +181,7 @@ Exact source ranges and immutable links are in section 11. All methods below exi
 
 The invoice adapter should set standard type, current entity, verified customer ID, invoice date, customer/default payment term, payment mode, configured invoice bank-account metadata if applicable, PDF model context and the sole subscription link. The single-contribution wrapper chooses `dol_now()` as invoice date, not contribution start; customer payment term then default term, otherwise error. Date-forcing/numbering configuration can override or reject dates; expose/revalidate this rather than infer invoice date from the period.
 
-The historical wrapper calls `addline(label, 0, 1, VAT, 0, 0, productID, 0, subscriptionStart, '', 0, 0, 0, 'TTC', amount, 1)`. Preserve its start-date input and deliberately absent end-date initially; adding the end date is a separate documented UI/business enhancement, not needed for the required description. No payment API is invoked by the proposed adapter.
+The historical wrapper calls `addline(label, 0, 1, VAT, 0, 0, productID, 0, subscriptionStart, '', 0, 0, 0, 'TTC', amount, 1)`. Preserve its start-date input and deliberately absent end-date initially; adding the end date is a separate documented UI/business enhancement, not needed for the required description. **Update (Unreleased):** the module now passes the booked membership end date as line `date_end` and verifies it in the invoice postconditions; Core's own wrapper still passes `''`. Reason: products with the Core option *mandatory period* otherwise produce lines flagged "Period (start and end date) must be defined". No payment API is invoked by the proposed adapter.
 
 ## 5. Customer, monetary and object integrity
 

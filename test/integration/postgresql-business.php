@@ -153,8 +153,8 @@ final class PgFixtureInvoiceService extends MsmInvoiceService
 			public function addline(...$args)
 			{
 				pgCheck($args[1] === 0 && $args[13] === 'TTC', 'Confirmed gross invoice API argument shape');
-				pgCheck((bool) $this->native->query('INSERT INTO llx_facturedet VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
-					array($this->id,$args[2],$args[14],$args[0],$args[6],$args[15],$args[3],$this->db->idate($args[8]))), 'Scratch invoice line');
+				pgCheck((bool) $this->native->query('INSERT INTO llx_facturedet VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+					array($this->id,$args[2],$args[14],$args[0],$args[6],$args[15],$args[3],$this->db->idate($args[8]),$this->db->idate($args[9]))), 'Scratch invoice line');
 				pgCheck((bool) $this->native->query('UPDATE llx_facture SET total_ttc=$1 WHERE rowid=$2',
 					array($args[14]+($this->failure ? 1 : 0),$this->id)), 'Scratch amount verifiable');
 				return 1;
