@@ -4,7 +4,7 @@
 
 ### Changes
 
-- Invoice lines now carry the booked membership period as service period (start and end date). Previously only the start date was set, so products with Dolibarr's "mandatory period" option produced lines with the warning "Period (start and end date) must be defined".
+- Newly generated contribution invoice lines now carry the full confirmed membership period as their native service period (start and end date), including ordinary services. The confirmed end is the last covered calendar date. This also resolves the missing-end-date warning for services with Dolibarr's mandatory-period option ([#109](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/109)).
 
 ## 0.2.0
 

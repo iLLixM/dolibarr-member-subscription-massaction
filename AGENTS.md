@@ -74,7 +74,7 @@ Generate PDFs and send mail only after suitable acknowledged nonterminal busines
 
 ADR-08A requires positive, member-specific isolation of the standard SMTP failure, original consumed-session and effect binding, durable persistence and readback of truthful mail UNKNOWN, and a fresh qualified context with independent next-member admission. Use newly observed errors on the same Core SMTP instance through standard CMailFile dispatch. Keep acknowledged business success and verified PDF. Extension uncertainty, contradictory evidence, terminal context, failed checkpoints and uncertain database/PDF completion exclude the exception.
 
-Never automatically retry, replay, rebook, regenerate a PDF, resend, compensate or roll back a foreign transaction after an uncertain outcome. Retain the accepted F36-02 pre-COMMIT filesystem residual risk. ADR-08B feasibility remains deferred under [#58](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/58). Do not claim joint database/filesystem/SMTP atomicity, continuous physical equivalence or system-wide exactly-once.
+Never automatically retry, replay, rebook, regenerate a PDF, resend, compensate or roll back a foreign transaction after an uncertain outcome. Retain the accepted F36-02 pre-COMMIT filesystem residual risk. [D-ADR-08B-01](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/58#issuecomment-7440878659) authorizes focused read-only feasibility under #58; preserve existing profile-specific continuation/STOP rules until separately authorized implementation. No target release is assigned. Do not claim joint database/filesystem/SMTP atomicity, continuous physical equivalence or system-wide exactly-once.
 
 ## CoreGuarded sessions and hosting
 
