@@ -52,6 +52,50 @@ already includes `preview.php`. Avoid repeating included checks without a
 reason. `request.php` exercises the controller fixture, `cf05-finance.php`
 includes `invoice.php`, and `postcommit.php` includes `terminal.php`.
 
+### Native Windows PDF filesystem witness
+
+For [#110](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/110),
+run `test/unit/pdf-filesystem.php` from the correction checkout with native
+Windows PHP 8.3 CLI and the Dolibarr 24.0.3 source pinned at
+`5c6c7ff6a5112413b1c27221c8d11750afad56f8`. Use a writable temporary directory
+on a local volume. The witness invokes production PDF path and attachment
+checks with synthetic business doubles and temporary files.
+
+With the candidate and the baseline in separate Git checkouts, run from
+the candidate root in PowerShell. Use the same PHP, Core and temporary volume
+for both runs.
+
+```powershell
+$env:DOLIBARR_TEST_ROOT = 'C:\src\dolibarr'
+$baseline = 'C:\src\msm-baseline'
+git -C $baseline rev-parse HEAD 'HEAD^{tree}'
+git rev-parse HEAD 'HEAD^{tree}'
+git -C $env:DOLIBARR_TEST_ROOT rev-parse HEAD
+php -v
+php test/unit/pdf-filesystem.php $baseline
+"Baseline exit code $LASTEXITCODE"
+php test/unit/pdf-filesystem.php
+"Candidate exit code $LASTEXITCODE"
+```
+
+The baseline is `432b117c8a71be01ab7d7b5a5b0c85ea8642fc2f`
+(tree `32cc3dceb704d655aa13e51b38ead4a9292065c2`). Use the exact candidate
+commit and tree recorded in the correction PR. Share these identities, the
+sanitized JSON lines and exit codes, the Windows edition and build, the
+temporary volume filesystem, case-sensitivity setting if known, and whether
+the account can create symbolic links and junctions. Keep local paths private.
+
+On the candidate, initially absent and existing empty directories must both
+produce a verified PDF and accept attachment re-verification. The witness
+also checks stale files, misplaced PDFs, directory redirects including
+inside-root redirects, linked files, wrong identity, invalid PDF or metadata,
+changed bytes or descriptors and post-generation UNKNOWN. A nonzero exit
+signals at least one failure. Review the individual capability-dependent
+`NOT EXECUTED` lines even when the exit code is zero. This witness uses an
+ordinary temporary directory and gives no separate volume-root, network-share
+or installed Dolibarr qualification. Native Windows execution remains
+**NOT EXECUTED — REPORTER EVIDENCE PENDING**.
+
 Lint changed PHP, run `git diff --check` and inspect applicable CI on the actual checkout SHA or integration tree. Authorized real integration uses the [operator prerequisites](cf03-operator-runbook.md) and separate case evidence.
 
 ## Development CI and packaging

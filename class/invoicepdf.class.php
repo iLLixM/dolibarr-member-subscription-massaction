@@ -68,23 +68,24 @@ class MsmInvoicePdfService
 		$root = $root !== '' ? realpath($root) : false;
 		$ref = dol_sanitizeFileName((string) $identity['ref']);
 		if ($root === false || $ref === '' || $ref === '.' || $ref === '..') { throw new RuntimeException('MSMPdfUnsafePath'); }
-		$directory = $root.'/'.$ref;
+		$rootPrefix = substr($root, -1) === DIRECTORY_SEPARATOR ? $root : $root.DIRECTORY_SEPARATOR;
+		$directory = $rootPrefix.$ref;
 		if (is_link($directory)) { throw new RuntimeException('MSMPdfUnsafePath'); }
 		if (is_dir($directory)) {
 			$resolvedDirectory = realpath($directory);
-			if ($resolvedDirectory === false || $resolvedDirectory !== $directory || strpos($resolvedDirectory, $root.'/') !== 0) {
+			if ($resolvedDirectory === false || $resolvedDirectory !== $directory || strpos($resolvedDirectory, $rootPrefix) !== 0) {
 				throw new RuntimeException('MSMPdfUnsafePath');
 			}
 		}
-		return array($root, $directory.'/'.$ref.'.pdf', $ref.'.pdf');
+		return array($rootPrefix, $directory.DIRECTORY_SEPARATOR.$ref.'.pdf', $ref.'.pdf');
 	}
 
 	protected function verifyFile(array $identity, $invoice, array $descriptor = null)
 	{
-		list($root, $path, $name) = $this->expected($identity);
+		list($rootPrefix, $path, $name) = $this->expected($identity);
 		clearstatcache(true, $path);
 		$resolved = realpath($path);
-		if ($resolved === false || strpos($resolved, $root.'/') !== 0 || is_link($path) || !is_file($resolved) || !is_readable($resolved)) {
+		if ($resolved === false || strpos($resolved, $rootPrefix) !== 0 || is_link($path) || !is_file($resolved) || !is_readable($resolved)) {
 			throw new RuntimeException('MSMPdfUnsafePath');
 		}
 		$handle = fopen($resolved, 'rb');

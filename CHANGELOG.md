@@ -6,6 +6,10 @@
 
 - Newly generated contribution invoice lines now carry the full confirmed membership period as their native service period (start and end date), including ordinary services. The confirmed end is the last covered calendar date. This also resolves the missing-end-date warning for services with Dolibarr's mandatory-period option ([#109](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/109)).
 
+### Fixes
+
+- Use native filesystem separators when verifying invoice PDFs and re-verifying their attachments ([#110](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/110)).
+
 ## 0.2.0
 
 Database compatibility and transaction safety update to 0.1.3.
