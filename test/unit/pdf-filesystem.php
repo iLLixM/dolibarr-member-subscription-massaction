@@ -34,6 +34,7 @@ class PdfFilesystemFixture extends MsmInvoicePdfService
 	public $calls = 0;
 	public $mode = '';
 	public $directoryRedirect = false;
+	public $evidence = array();
 	public $identity = array('id'=>42, 'entity'=>1, 'customer_id'=>4, 'ref'=>'INV-SYNTHETIC', 'subscription_id'=>9, 'pdf_model'=>'crabe');
 	public $object;
 	public $user;
@@ -64,9 +65,9 @@ class PdfFilesystemFixture extends MsmInvoicePdfService
 		$this->calls++;
 		if ($this->mode === 'negative') { return -1; }
 		if ($this->mode === 'exception') { throw new RuntimeException('fixture exception'); }
-		if (!is_dir($this->dir)) { mkdir($this->dir); }
+		if (!is_dir($this->dir)) { @mkdir($this->dir); }
 		if ($this->mode !== 'missing') {
-			file_put_contents($this->path, $this->mode === 'invalid' ? 'not a pdf' : "%PDF-1.4\nfixture\n");
+			if (@file_put_contents($this->path, $this->mode === 'invalid' ? 'not a pdf' : "%PDF-1.4\nfixture\n") === false) { return -1; }
 		}
 		return 1;
 	}
@@ -89,6 +90,14 @@ function pdfWitnessRefuses($fixture, $descriptor, $key)
 		return;
 	}
 	throw new RuntimeException('expected '.$key.', attachment accepted');
+}
+
+function pdfWitnessDescriptor($file)
+{
+	clearstatcache(true, $file);
+	$stat = stat($file);
+	return array('status'=>'verified', 'message'=>'MSMPdfVerified', 'name'=>basename($file),
+		'size'=>$stat['size'], 'mtime'=>$stat['mtime'], 'sha256'=>hash_file('sha256', $file));
 }
 
 function pdfWitnessJunction($link, $target)
@@ -135,13 +144,14 @@ function pdfWitnessCase($label, $case, $backslashRoot = false)
 			$file = $dir.DIRECTORY_SEPARATOR.basename($fixture->path);
 			if (is_link($file) || is_file($file)) { unlink($file); }
 			if (is_dir($dir)) { rmdir($dir); }
+			elseif (is_file($dir)) { unlink($dir); }
 		}
 		if (!@rmdir($root) || !@rmdir($base)) {
 			$status = 'FAIL';
 			$reason = 'temporary fixture cleanup incomplete'.($reason === null ? '' : ' / '.$reason);
 		}
 	}
-	echo json_encode(array('case'=>$label, 'status'=>$status, 'reason'=>$reason), JSON_UNESCAPED_SLASHES).PHP_EOL;
+	echo json_encode(array('case'=>$label, 'status'=>$status, 'reason'=>$reason) + $fixture->evidence, JSON_UNESCAPED_SLASHES).PHP_EOL;
 	return $status !== 'FAIL';
 }
 
@@ -179,6 +189,14 @@ $cases = array(
 		pdfWitnessAssert($result === array('status'=>'failed', 'message'=>'MSMPdfStale')
 			&& $fixture->calls === 0 && file_get_contents($fixture->path) === "%PDF-1.4\nstale\n", 'stale refusal or bytes');
 	},
+	'invoice directory occupied by a regular file' => static function ($fixture) {
+		file_put_contents($fixture->dir, 'existing entry');
+		$fixture->mode = 'negative';
+		$result = $fixture->generateFixture();
+		$fixture->evidence = array('generation'=>$result, 'generator_calls'=>$fixture->calls);
+		pdfWitnessAssert($result === array('status'=>'failed', 'message'=>'MSMPdfUnsafePath')
+			&& $fixture->calls === 0 && file_get_contents($fixture->dir) === 'existing entry', 'non-directory entry refusal');
+	},
 	'wrong invoice identity' => static function ($fixture) {
 		$fixture->object->id++;
 		pdfWitnessAssert($fixture->generateFixture() === array('status'=>'failed', 'message'=>'MSMPdfIdentityMismatch')
@@ -201,29 +219,63 @@ foreach (array('negative', 'exception', 'invalid', 'metadata') as $mode) {
 			&& $fixture->calls === 1, 'expected post-generation UNKNOWN');
 	};
 }
-foreach (array('symlink inside', 'symlink sibling', 'junction inside', 'junction sibling') as $mode) {
-	$cases['directory '.$mode] = static function ($fixture, $sibling) use ($mode, $windows) {
-		$junction = strpos($mode, 'junction') === 0;
-		if ($junction && !$windows) { return 'Windows junction capability required'; }
-		$target = strpos($mode, 'inside') !== false ? $fixture->root.'target' : $sibling;
-		mkdir($target);
-		file_put_contents($target.DIRECTORY_SEPARATOR.basename($fixture->path), "%PDF-1.4\nredirect target\n");
-		$fixture->directoryRedirect = true;
-		$created = $junction ? pdfWitnessJunction($fixture->dir, $target)
-			: (function_exists('symlink') && @symlink($target, $fixture->dir));
-		if (!is_dir($fixture->dir) && !is_link($fixture->dir)) {
-			pdfWitnessAssert(!$created, 'redirect creation reported success without a path');
-			return 'temporary directory link capability unavailable';
-		}
-		try {
-			pdfWitnessAssert($fixture->generateFixture() === array('status'=>'failed', 'message'=>'MSMPdfUnsafePath')
-				&& $fixture->calls === 0, 'redirected directory accepted for generation');
-			pdfWitnessRefuses($fixture, array('status'=>'verified'), 'MSMPdfUnsafePath');
-		} finally {
-			if ($windows) { pdfWitnessAssert(@rmdir($fixture->dir) || unlink($fixture->dir), 'directory redirect cleanup failed'); }
-			else { pdfWitnessAssert(unlink($fixture->dir), 'directory redirect cleanup failed'); }
-		}
-	};
+foreach (array('symlink inside', 'symlink sibling', 'junction inside', 'junction sibling') as $redirect) {
+	foreach (array('empty generation', 'existing generation', 'attachment') as $operation) {
+		$cases['directory '.$redirect.' / '.$operation] = static function ($fixture, $sibling) use ($redirect, $operation, $windows) {
+			$junction = strpos($redirect, 'junction') === 0;
+			if ($junction && !$windows) { return 'Windows junction capability required'; }
+			$target = strpos($redirect, 'inside') !== false ? $fixture->root.'target' : $sibling;
+			pdfWitnessAssert(mkdir($target), 'redirect target creation failed');
+			$name = basename($fixture->path);
+			$file = $target.DIRECTORY_SEPARATOR.$name;
+			$bytes = "%PDF-1.4\nredirect target\n";
+			$empty = $operation === 'empty generation';
+			if (!$empty) { pdfWitnessAssert(file_put_contents($file, $bytes) === strlen($bytes), 'redirect target PDF setup failed'); }
+			$fixture->directoryRedirect = true;
+			$created = $junction ? pdfWitnessJunction($fixture->dir, $target)
+				: (function_exists('symlink') && @symlink($target, $fixture->dir));
+			clearstatcache(true);
+			$linkStat = @lstat($fixture->dir);
+			$targetPath = realpath($target);
+			$reportedTarget = @readlink($fixture->dir);
+			if (!$created && $linkStat === false && !in_array($fixture->identity['ref'], scandir($fixture->root), true)) {
+				return 'temporary directory link capability unavailable';
+			}
+			try {
+				pdfWitnessAssert($created && $targetPath === $target && $reportedTarget !== false
+					&& realpath($reportedTarget) === $targetPath, 'redirect creation or canonical target could not be verified');
+				$resolved = realpath($fixture->dir);
+				$fixture->evidence = array('target_verified'=>true,
+					'lstat_type'=>$linkStat === false ? null : decoct($linkStat['mode'] & 0170000),
+					'redirect_realpath'=>$resolved === false ? 'unresolved' : ($resolved === $targetPath ? 'target' : 'other'));
+				if ($operation === 'attachment') {
+					$descriptor = pdfWitnessDescriptor($file);
+					pdfWitnessAssert($descriptor['name'] === $name && $descriptor['sha256'] === hash('sha256', $bytes),
+						'matching attachment descriptor setup failed');
+					try {
+						pdfWitnessRefuses($fixture, $descriptor, 'MSMPdfUnsafePath');
+						$fixture->evidence['attachment'] = 'MSMPdfUnsafePath';
+					} finally {
+						$fixture->evidence['target_unchanged'] = file_get_contents($file) === $bytes;
+						$fixture->evidence['generator_calls'] = $fixture->calls;
+					}
+					pdfWitnessAssert($fixture->evidence['target_unchanged'] && $fixture->calls === 0, 'attachment attempt altered fixture');
+				} else {
+					$result = $fixture->generateFixture();
+					clearstatcache(true);
+					$entries = array_values(array_diff(scandir($target), array('.', '..')));
+					$unchanged = $empty ? $entries === array() : $entries === array($name) && file_get_contents($file) === $bytes;
+					$fixture->evidence += array('generation'=>$result, 'generator_calls'=>$fixture->calls, 'target_unchanged'=>$unchanged);
+					pdfWitnessAssert($result === array('status'=>'failed', 'message'=>'MSMPdfUnsafePath')
+						&& $fixture->calls === 0 && $unchanged, 'expected pre-generation unsafe-path refusal and unchanged target');
+				}
+			} finally {
+				clearstatcache(true);
+				if ($windows) { pdfWitnessAssert(@rmdir($fixture->dir) || @unlink($fixture->dir), 'directory redirect cleanup failed'); }
+				else { pdfWitnessAssert(@unlink($fixture->dir), 'directory redirect cleanup failed'); }
+			}
+		};
+	}
 }
 $cases['linked file inside root'] = static function ($fixture) {
 	$targetDir = $fixture->root.'target';
@@ -234,7 +286,7 @@ $cases['linked file inside root'] = static function ($fixture) {
 	if (!function_exists('symlink') || !@symlink($target, $fixture->path)) { return 'temporary file link capability unavailable'; }
 	pdfWitnessAssert($fixture->generateFixture() === array('status'=>'failed', 'message'=>'MSMPdfStale')
 		&& $fixture->calls === 0, 'linked file accepted for generation');
-	pdfWitnessRefuses($fixture, array('status'=>'verified'), 'MSMPdfUnsafePath');
+	pdfWitnessRefuses($fixture, pdfWitnessDescriptor($target), 'MSMPdfUnsafePath');
 };
 
 $passed = true;

@@ -8,7 +8,7 @@
 
 ### Fixes
 
-- Use native filesystem separators when verifying invoice PDFs and re-verifying their attachments ([#110](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/110)).
+- Use native filesystem separators and require the exact canonical invoice directory and PDF path during verification. Reject redirected invoice directories before PDF generation, including Windows junctions ([#110](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/110)).
 
 ## 0.2.0
 
