@@ -1,6 +1,6 @@
 # dolienv environments and bounded acceptance
 
-This document is the current A–E environment reference. For an authorized new case, verify actual source, Core and PHP runtime, database identity, profile, scoped operator and evidence storage. Use the [operator prerequisites](cf03-operator-runbook.md), and keep private bindings outside Git.
+This document is the current A–E environment reference; version entries describe recorded evidence, not a live runtime probe. For an authorized new case, verify actual source, Core and PHP runtime, database identity, profile, scoped operator and evidence storage. Use the [operator prerequisites](cf03-operator-runbook.md), and keep private bindings outside Git.
 
 The accepted normal cases retain their [source-specific results](test-coverage.md). The [completed release record](release-qualification-v0.1.0.md) covers release qualification, including Hosted D limits and operational acceptance. Historical incidents remain source-bound, including the original B finance UNKNOWN/STOP. Never replay or compensate a historical case.
 
@@ -10,9 +10,9 @@ The accepted normal cases retain their [source-specific results](test-coverage.m
 
 | Environment | Location / Core | Database server | Transaction profile | PHP evidence |
 | --- | --- | --- | --- | --- |
-| **A** | Local, Dolibarr 24.0.3 | MariaDB 10.11.19 (`10.11.19-MariaDB-0+deb12u1`) | **`MariaDBSnapshot`** | PHP-FPM / CLI 8.2.35 |
-| **B** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | PHP-FPM / CLI 8.2.35 |
-| **C** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`EnhancedMySQL`** | PHP-FPM / CLI 8.2.35 |
+| **A** | Local, Dolibarr 24.0.3 | MariaDB 10.11.19 (`10.11.19-MariaDB-0+deb12u1`) | **`MariaDBSnapshot`** | PHP-FPM / CLI 8.2.36 (F111-01); earlier evidence 8.2.35 |
+| **B** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | Earlier PHP-FPM / CLI evidence 8.2.35; see shared FPM note |
+| **C** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`EnhancedMySQL`** | Earlier PHP-FPM / CLI evidence 8.2.35; see shared FPM note |
 | **D** | Restricted shared hosting, Dolibarr 22.0.5 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | PHP 8.4.28 (Web, `cgi-fcgi`), PHP/mysqlnd 8.3.37 (CLI) |
 | **E** | Local, Dolibarr 24.0.3 | PostgreSQL 17.12 (UTF-8) | **`PostgreSQLGuarded`** | PHP-FPM / CLI 8.2.35, native `pgsql` |
 
@@ -28,6 +28,10 @@ no longer switch users/profiles in one shared application configuration. B has n
 application SELECT grant on the transaction-event Performance Schema table; C has
 the targeted grant/instrumentation required by EnhancedMySQL. A keeps its bounded
 MariaDB snapshot contract. These observation strengths are not equivalent.
+
+## F111-01 Env A runtime update (2026-12-10)
+
+Under D-021-02, the first admission attempt stopped before fixture preparation and booking when shared FPM renewal exposed the installed PHP 8.2.36 instead of the earlier running 8.2.35. Both controlled Env A cases subsequently used actual Web/CLI PHP 8.2.36 with the authorized PR #111 deployment, Dolibarr 24.0.3, MariaDB 10.11.19 and MariaDBSnapshot. The original deployment and product setting were restored and coordinated A/B/C readiness was recorded. The renewed shared FPM service retained the 8.2.36 patch-level difference; no separate B/C CLI or full runtime/business requalification is claimed. [D-021-04](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7599110045) accepts this deviation and F111-01 within its documented scope. Earlier A–C evidence on 8.2.35 and the separate E reference are not restamped. See the [qualification record](test-coverage.md#f111-01-real-core-service-period-qualification). No further environment change or test is authorized by this documentation update.
 
 ## E PostgreSQL qualification and current scope (2026-12-05)
 
