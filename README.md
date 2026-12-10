@@ -15,7 +15,7 @@ Visit [GitHub Releases](https://github.com/iLLixM/dolibarr-member-subscription-m
 - Individual adjustment of subscription start and end dates, application of a common start date to all selected members, and recalculation of suggested end dates.
 - Optional alignment of subscription end dates with the configured calendar rules.
 - Detection of overlapping subscription periods, with individual approval of overlaps before booking. Unconfirmed overlaps are skipped.
-- Optional automatic creation and validation of customer invoices.
+- Optional automatic creation and validation of customer invoices. The invoice line carries the membership period as service period (start and end date).
 - Reuse of existing linked third parties and optional creation and linking of missing third parties when required for invoicing and permitted by the operator's permissions.
 - Automatic generation and verification of invoice PDFs after confirmed booking.
 - Optional subscription confirmation emails, with or without invoicing. When both options are selected, the email requires a verified invoice PDF attachment.

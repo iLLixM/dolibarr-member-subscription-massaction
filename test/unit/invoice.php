@@ -48,7 +48,7 @@ class InvoiceObjectDouble
 		verify($args[1] === 0 && $args[2] === 1 && $args[13] === 'TTC' && in_array($args[15], array(0, 1), true), 'core gross-price arguments');
 		if ($this->db->mode === 'line') { return -1; }
 		$this->db->invoiceLine = (object) array('n' => 1, 'qty' => $args[2], 'total' => $args[14], 'description' => $args[0],
-			'product' => $args[6], 'product_type' => $args[15], 'vat' => $args[3], 'localtax' => array($args[4], $args[5]), 'date_start' => $this->db->idate($args[8]));
+			'product' => $args[6], 'product_type' => $args[15], 'vat' => $args[3], 'localtax' => array($args[4], $args[5]), 'date_start' => $this->db->idate($args[8]), 'date_end' => $this->db->idate($args[9]));
 		$this->db->invoice->total_ttc = $args[14];
 		return 100;
 	}
@@ -60,6 +60,7 @@ class InvoiceObjectDouble
 		if ($this->db->mode === 'amount') { $this->db->invoice->total_ttc++; }
 		if ($this->db->mode === 'vat') { $this->db->invoiceLine->vat++; }
 		if ($this->db->mode === 'price_hook') { $this->db->invoiceLine->total++; }
+		if ($this->db->mode === 'period') { $this->db->invoiceLine->date_end = ''; }
 		if ($this->db->mode === 'depth') { $this->db->transaction_opened = 0; $this->db->active = false; }
 		$this->db->invoice->fk_statut = 1;
 		return 1;
@@ -111,11 +112,14 @@ verify(count(array_filter($db->readOrder, static function ($sql) { return strpos
 
 $conf->global = new stdClass(); $conf->modules = array('member' => 1, 'invoice' => 1, 'societe' => 1);
 $user = new PreviewUser(); $opts = array('invoice' => true, 'autocreate' => false, 'sendmail' => false, 'description' => 'Synthetic fee');
-foreach (array('', 'create', 'line', 'validate', 'link', 'amount', 'vat', 'price_hook', 'depth') as $mode) {
+foreach (array('', 'create', 'line', 'validate', 'link', 'amount', 'vat', 'price_hook', 'period', 'depth') as $mode) {
 	list($db, $service, $row) = invoiceBookingFixture(); $db->mode = $mode;
 	$r = $service->book(1, $row, $opts, $user, false);
 	verify($r['status'] === ($mode === '' ? 'success' : ($mode === 'depth' ? 'unknown' : 'failed')), 'transactional invoice '.$mode);
-	if ($mode === '') { verify($r['invoice']['id'] === 42 && $r['invoice']['subscription_id'] === 9 && $db->transaction_opened === 0, 'committed linked invoice identity'); }
+	if ($mode === '') {
+		verify($r['invoice']['id'] === 42 && $r['invoice']['subscription_id'] === 9 && $db->transaction_opened === 0, 'committed linked invoice identity');
+		verify($db->invoiceLine->date_start === $db->idate($row['start']) && $db->invoiceLine->date_end === $db->idate($row['end']) && $db->invoiceLine->date_end !== '', 'invoice line carries the membership period as service period');
+	}
 	elseif ($mode !== 'depth') { verify($db->saved === null && $db->invoice === null && $r['rollback'] === 'confirmed', 'invoice failure rolls subscription back '.$mode); }
 	else { verify($r['stop'] && $r['diagnostic']['invoice_id'] === 42 && $r['diagnostic']['subscription_id'] === 9, 'unknown retains unconfirmed identifiers'); }
 }
@@ -211,7 +215,7 @@ foreach (array(false,true) as $create) {
 		verify($db->invoice->fk_statut === 1 && $db->link && $db->invoice->total_ttc === $amount && $db->transaction_opened === 0, 'MySQL confirmed linked validated invoice');
 	}
 }
-foreach (array('customer','create','line','validate','link','amount','vat','price_hook','depth') as $mode) {
+foreach (array('customer','create','line','validate','link','amount','vat','price_hook','period','depth') as $mode) {
 	list($db, $service, $row) = invoiceBookingFixture(true); $db->family = 'mysql'; $db->mode = $mode;
 	$r = $service->book(1, $row, $opts, new PreviewUser(), false);
 	verify($r['status'] === ($mode === 'depth' ? 'unknown' : 'failed'), 'MySQL invoice negative '.$mode);
