@@ -2,6 +2,54 @@
 
 The [requirements CSV](requirements.csv) is authoritative for requirement-level traceability. Read its historical release classifications through the [v0.1.0 release-closure interpretation](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation). This guide records tests and evidence at their actual source. Dated pending or open statements below belong to their original checkpoints. The [current baseline](current-development-baseline.md) and completed release record govern current status.
 
+## Issue #110 native Windows PDF path qualification
+
+[Draft PR #114](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/114)
+covers C05-09 (PDF generation and verification) and C06-05 (attachment
+re-verification). [D-021-08](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7602860036)
+accepts the comparative synthetic filesystem witness on Windows 11 Pro build
+26300, local NTFS, native PHP 8.3.37 CLI x64 with fileinfo and Dolibarr Core
+24.0.3 at `5c6c7ff6a5112413b1c27221c8d11750afad56f8`. All three executions
+used the extended FU01 witness.
+
+| Executed module source | Commit | Tree | PASS | FAIL | NOT EXECUTED | Exit |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| Baseline | `432b117c8a71be01ab7d7b5a5b0c85ea8642fc2f` | `32cc3dceb704d655aa13e51b38ead4a9292065c2` | 8 | 8 | 7 | 1 |
+| Original candidate | `bf43e26a0737ec9b82d84a91c4237df0ef9abf61` | `e9daaa2bcb63f834be81e36d09e698cdee9027a8` | 10 | 6 | 7 | 1 |
+| FU01 candidate | `596ea6e1d56e34265860c11c32ba48a0af94e68f` | `aeda80dbc68f5653ad92be6cbbd85b899513f134` | 16 | 0 | 7 | 0 |
+
+All six FU01 junction cases passed. Four generation refusals had zero generator
+calls and preserved the target according to the recorded checks. Two attachment
+refusals used complete matching descriptors. The six directory-symbolic-link
+cases and one file-symbolic-link case remain NOT EXECUTED and are accepted as
+a non-blocking evidence limitation (Q114-05). Q114-01 and Q114-04a/b are
+resolved within scope. Q114-02/03 are accepted and non-blocking. The evidence
+archive `PR114-FU01-Windows-Evidence.zip` has SHA-256
+`b12c76331be441c1ff755ab54a8b8b45c334896255fed380960aa87dc1370bd3`.
+
+The independent review dated 10 December 2026 concluded **GO WITH EXPLICIT
+CONDITIONS** on FU01 and test merge `a640883af34d2c71c2a99b360d5a620a6581529c`
+with the same tree. [D-021-09 accepts that review](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7603281041).
+AC-J01–J03 and AC-J05–J06 are PASS. AC-J04, AC-J07 and AC-J08 are PASS WITH
+DOCUMENTED LIMITATIONS. IR114-F01 and F04 are accepted and non-blocking.
+IR114-F02 is accepted as a non-blocking residual risk. FU02 addresses
+IR114-F03 through documentation and carries forward the accepted FU01 evidence
+for byte-identical production code and witness. The actual native execution
+remains bound to FU01. Strict canonical path identity and the
+[witness limitations](test-strategy.md#native-windows-pdf-filesystem-witness)
+remain applicable.
+
+**Supplementary installed result.** The reporter confirmed that one synthetic
+booking with a linked customer produced a validated invoice and displayed
+“Invoice PDF verified” using the
+[FU01 reporter package](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/110#issuecomment-7603095360).
+The reported configuration was Dolibarr 24.0.4, Windows 11/NTFS, XAMPP,
+PHP 8.3.13 and MariaDBSnapshot. Confirmation mail was not selected.
+The reporter also reported 16 PASS, zero FAIL and seven unavailable
+symbolic-link cases on the FU01 witness under PHP 8.3.13. This self-reported
+evidence supplements the accepted comparison and is outside the required
+integration gates. [Reporter confirmation](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/110#issuecomment-7616847108).
+
 ## F111-01 real-Core service-period qualification
 
 [Issue #109](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/109) / [PR #111](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/111) are CLOSED / MERGED. The focused real-Core witness was authorized under D-021-02 and accepted under [D-021-04](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7599110045) following the independent evidence review dated 2026-12-10. Tested merge `98d298ab1cd210498e11236d9e06b385c115e90a`, head `638aa2088074538568beee0705575aea48bb6164`, tree `8d74a582b07dbfe428f271f5f643c3a6727eaaf9`; integrated Main `146322e68bdf8c27e062dafd78bb21685569609b` has the identical tree. Historical PR CI 24/24 PASS, attempt 2; separately integrated Standard 48637761179/1 and PostgreSQL 48637761237/1 PASS, 11/11. See the [integration verification](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7599159421). These are not new runs on the 0.2.1-dev metadata candidate.

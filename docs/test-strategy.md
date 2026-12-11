@@ -55,21 +55,23 @@ includes `invoice.php`, and `postcommit.php` includes `terminal.php`.
 ### Native Windows PDF filesystem witness
 
 For [#110](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/110),
-run `test/unit/pdf-filesystem.php` from the follow-up checkout with native
+the [accepted qualification record](test-coverage.md#issue-110-native-windows-pdf-path-qualification)
+lists the actual source identities, comparisons and omissions. For a source-bound
+reproduction, run `test/unit/pdf-filesystem.php` from the FU01 checkout with native
 Windows PHP 8.3 CLI and the Dolibarr 24.0.3 source pinned at
 `5c6c7ff6a5112413b1c27221c8d11750afad56f8`. Use a writable temporary directory
 on the same local NTFS volume as the original test where practical. The witness invokes production PDF path and attachment
 checks with synthetic business doubles and temporary files.
 
 From the existing candidate checkout in PowerShell, first confirm that the
-worktree is clean. Substitute the full follow-up SHA recorded in Draft PR #114
-and compare the checkout's tree with the PR's verified tree. Leave the baseline
+worktree is clean. Compare the checkout's tree with the recorded FU01 tree
+`aeda80dbc68f5653ad92be6cbbd85b899513f134`. Leave the baseline
 checkout, original logs and supplementary diagnostic scripts in place.
 
 ```powershell
 $env:DOLIBARR_TEST_ROOT = 'C:\src\dolibarr'
 $baseline = 'C:\src\msm-baseline'
-$candidate = '<full follow-up SHA from Draft PR #114>'
+$candidate = '596ea6e1d56e34265860c11c32ba48a0af94e68f'
 git status --short
 git fetch origin fix/110-native-pdf-paths
 git checkout --detach $candidate
@@ -86,8 +88,7 @@ php test/unit/pdf-filesystem.php | Tee-Object (Join-Path $evidence 'follow-up.js
 ```
 
 The baseline is `432b117c8a71be01ab7d7b5a5b0c85ea8642fc2f`
-(tree `32cc3dceb704d655aa13e51b38ead4a9292065c2`). Use the exact candidate
-commit and tree recorded in the correction PR. Share these identities, the
+(tree `32cc3dceb704d655aa13e51b38ead4a9292065c2`). Share the tested identities, the
 sanitized JSON lines and exit codes, the Windows edition and build, the
 temporary volume filesystem, case-sensitivity setting if known, and whether
 the account can create symbolic links and junctions. Keep local paths private.
@@ -100,15 +101,18 @@ post-generation UNKNOWN. For both inside-root and root-prefix-sibling targets,
 it checks empty and populated directory redirects before generation and runs
 a separate attachment case with a complete matching descriptor. The redirect
 cases check the canonical target and record generator calls and target effects.
-A nonzero exit signals at least one failure. Review the capability-dependent
-`NOT EXECUTED` lines even when the exit code is zero.
+A nonzero exit signals at least one failure. Review the explicit case inventory
+and `NOT EXECUTED` lines even when the exit code is zero. Target-preservation
+evidence covers the recorded checks only.
 
-The original native Windows run accepted the separator behavior at `bf43e26`
-and found two blocking junction issues. The original reporter package is a
-historical artifact. Native Windows requalification of the follow-up is pending.
-This witness uses an ordinary temporary directory on a local volume. It does
-not qualify network shares, volume roots, other reparse-point forms, concurrent
-filesystem changes or an installed Dolibarr workflow.
+The [Owner-accepted FU01 comparison](test-coverage.md#issue-110-native-windows-pdf-path-qualification)
+passed all six junction cases and records seven unavailable symbolic-link cases.
+The independent review was accepted under [D-021-09](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7603281041).
+Strict canonical path identity remains required. Exceptional Windows name
+equivalence, aliases, case behavior, arbitrary reparse points, network shares,
+volume roots and concurrent filesystem changes are outside this qualification.
+The reporter's installed-module result is supplementary evidence from one
+configuration. General Windows production support remains unqualified.
 
 Lint changed PHP, run `git diff --check` and inspect applicable CI on the actual checkout SHA or integration tree. Authorized real integration uses the [operator prerequisites](cf03-operator-runbook.md) and separate case evidence.
 
