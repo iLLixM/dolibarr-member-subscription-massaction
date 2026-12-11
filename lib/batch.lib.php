@@ -113,7 +113,7 @@ function msmStoreModuleSetupSetting($setting, $value, $note, $unavailable, $unco
 		$update = $pg !== null ? ' ON CONFLICT (name, entity) DO UPDATE SET value = EXCLUDED.value'
 			: ' ON DUPLICATE KEY UPDATE value = '.$stored.', tms = tms';
 		$result = $db->query('INSERT INTO '.$table.'(name,value,type,visible,note,entity) VALUES ('
-			.$name.','.$stored.", 'chaine', 0, ".$db->encrypt($note).', '.$entity
+			.$name.','.$stored.", 'chaine', 0, '".$db->escape($note)."', ".$entity
 			.')'.$update);
 		$context->requireCurrent();
 		if (!$result || ($pg !== null && $db->affected_rows($result) !== 1) || !in_array($db->transaction_opened ?? null, array(0, '0'), true)

@@ -10,6 +10,7 @@ MSMReplaceCoreOverride=Eine Vorgabe der Installation verhindert diese Änderung.
 MSMReplaceCoreUnavailable=Die Einstellung für die Standard-Massenaktion ist derzeit nicht verfügbar.
 MSMReplaceCoreUnconfirmed=Die Speicherung konnte nicht bestätigt werden. Laden Sie die Einstellungen neu, um den wirksamen Wert zu prüfen.
 MSMReplaceCoreRefused=Die Standard-Massenaktion für Mitgliedsbeiträge ist deaktiviert. Verwenden Sie die Modulaktion in der Mitgliederliste.
+MSMReplaceCoreRenderFailed=Die Massenaktionen konnten nicht sicher angezeigt werden. Laden Sie die Mitgliederliste neu.
 MSMBack=Zurück zur Mitgliederliste
 MSMCounts=%s ausgewählt · %s geeignet · %s fehlerhaft · %s mit Warnungen · unverbindliche Summe geeigneter Zeilen: %s
 MSMDescription=Sammelbuchung mit optionalen Rechnungen und E-Mails.

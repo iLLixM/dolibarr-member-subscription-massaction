@@ -42,10 +42,21 @@ function nativeFixture($reconnect = null)
 	check($native->real_connect('localhost', 'fixture', '', '', 0, getenv('MSM_WIRE_SOCKET')), 'private peer connection');
 	return $native;
 }
+class SetupNoteDriver extends DoliDBMysqli
+{
+	public function encrypt($fieldorvalue, $withQuotes = 1)
+	{
+		if (in_array($fieldorvalue, array('Maximum members per batch', 'Replace standard subscription mass action'), true)) {
+			throw new LogicException('Descriptive notes must bypass the encrypted key/value path');
+		}
+		return parent::encrypt($fieldorvalue, $withQuotes);
+	}
+}
 function driverFixture($native = null)
 {
 	// Actual Core driver methods with scripted server responses. No Core bootstrap.
-	$driver = (new ReflectionClass('DoliDBMysqli'))->newInstanceWithoutConstructor();
+	$driver = (new ReflectionClass(($GLOBALS['case'] ?? '') === 'replace-on' || ($GLOBALS['case'] ?? '') === 'batch-save'
+		? SetupNoteDriver::class : DoliDBMysqli::class))->newInstanceWithoutConstructor();
 	$driver->db = $native ?? nativeFixture();
 	$driver->connected = $driver->database_selected = true;
 	$driver->database_name = 'fixture';

@@ -9,10 +9,101 @@ $msmHookCompatible = true;
 try {
 	MsmCoreCompatibility::load('core/class/commonhookactions.class.php', 'CommonHookActions', array());
 	MsmCoreCompatibility::extension('CommonHookActions', 'addMoreMassActions', 4, 3, array(1, 2), array(
-		'doMassActions' => array(4, 3, array(1, 2)), 'doActions' => array(4, 3, array(1, 2)), '__construct' => array(1, 1, array())
+		'doMassActions' => array(4, 3, array(1, 2)), 'doActions' => array(4, 3, array(1, 2)),
+		'printFieldPreListTitle' => array(4, 3, array(1, 2)), '__construct' => array(1, 1, array())
 	));
 } catch (Throwable $e) { $msmHookCompatible = false; }
 require_once __DIR__.'/../lib/membersubscriptionmassaction.lib.php';
+
+/** Capture only the Core pre-list region, including explicit flush fragments. */
+final class MsmMemberListOptionBuffer
+{
+	private const MAX_BYTES = 262144;
+	private $level = 0;
+	private $pending = '';
+	private $overflow = false;
+	private $complete = false;
+	private $discarded = false;
+	private $marker = '';
+	private $option;
+	private $failure;
+
+	public function __construct($option, $failure)
+	{
+		$this->option = $option;
+		$this->failure = $failure;
+		if (ob_start($this, 8192)) { $this->level = ob_get_level(); }
+		else { $this->discarded = true; }
+	}
+
+	public function active()
+	{
+		return $this->level !== 0 && !$this->complete;
+	}
+
+	public function finish()
+	{
+		if ($this->discarded) {
+			$this->discarded = false;
+			print $this->failure;
+		} elseif ($this->level !== 0) {
+			$status = ob_get_status();
+			if (ob_get_level() === $this->level && ($status['name'] ?? '') === self::class.'::__invoke') {
+				ob_end_flush();
+			} elseif (!$this->complete && $this->marker === '') {
+				// Keep any foreign frame untouched. Its eventual flush delivers
+				// the boundary in order, even when it also carries later rows.
+				$this->marker = '<!-- msm-massaction-end-'.spl_object_id($this).' -->';
+				print $this->marker;
+			}
+		}
+	}
+
+	public function __invoke($chunk, $phase)
+	{
+		$final = (bool) ($phase & PHP_OUTPUT_HANDLER_FINAL);
+		if ($final) { $this->level = 0; }
+		if ($phase & PHP_OUTPUT_HANDLER_CLEAN) {
+			$this->pending = '';
+			$this->overflow = false;
+			$this->discarded = $final && !$this->complete;
+			return '';
+		}
+		if ($this->complete) { return $chunk; }
+		// The overlap retains enough bytes to detect a split boundary even
+		// after an oversized fragment. The fragment itself is discarded.
+		$html = $this->pending.$chunk;
+		$boundary = $this->marker === '' ? false : strpos($html, $this->marker);
+		$prefix = $boundary === false ? $html : substr($html, 0, $boundary);
+		$this->overflow = $this->overflow || strlen($prefix) > self::MAX_BYTES;
+		if (!$final && $boundary === false) {
+			$this->pending = $this->overflow ? substr($html, -128) : $html;
+			return '';
+		}
+		$this->complete = true;
+		$this->pending = '';
+		$suffix = $boundary === false ? '' : substr($html, $boundary + strlen($this->marker));
+		if ($this->overflow || ($this->marker !== '' && $boundary === false)) { return $this->failure.$suffix; }
+		return $this->filter($prefix).$suffix;
+	}
+
+	private function filter($html)
+	{
+		$select = '<select\b[^>]*\sid="massaction" name="massaction"[^>]*>';
+		$expected = preg_match_all('~'.$select.'~s', $html);
+		$matched = 0;
+		$filtered = preg_replace_callback('~('.$select.')((?:(?!<select\b).)*?)(</select>)~s', function ($match) use (&$matched) {
+			if (strpos($match[2], $this->option) === false) { return $match[0]; }
+			$options = preg_replace('~<option value="createsubscription"(?:\s[^>]*)?>(?:(?!<option\b).)*?</option>~s', '', $match[2]);
+			if ($options === null || preg_match('~<option\b[^>]*\svalue="createsubscription"~s', $options) !== 0) {
+				return $match[0];
+			}
+			$matched++;
+			return $match[1].$options.$match[3];
+		}, $html);
+		return $filtered !== null && $matched > 0 && $matched === $expected ? $filtered : $this->failure;
+	}
+}
 
 /** Member-list entry point for the technical selection assistant. */
 if ($msmHookCompatible) {
@@ -21,7 +112,7 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 	const ACTION = 'memberSubscriptionMassactionStart';
 	/** @var DoliDB */
 	public $db;
-	private $filteringMassAction = false;
+	private $massActionBuffer;
 
 	/** @param DoliDB $db Database handler */
 	public function __construct($db)
@@ -46,17 +137,19 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 		}
 		$langs->load('membersubscriptionmassaction@membersubscriptionmassaction');
 		$this->resprints = '<option value="'.self::ACTION.'">'.dol_escape_htmltag($langs->trans('MSMAction')).'</option>';
-		if (msmReplaceCoreMassAction() && !$this->filteringMassAction) {
-			// The hook can append options only. Filter the rendered select on the
-			// server so the same options reach native, Select2 and scriptless views.
-			$this->filteringMassAction = ob_start(static function ($html) {
-				return preg_replace_callback('~(<select\b[^>]*\sid="massaction" name="massaction"[^>]*>)(.*?)(</select>)~s',
-					static function ($select) {
-						if (strpos($select[2], '<option value="'.self::ACTION.'">') === false) { return $select[0]; }
-						$options = preg_replace('~<option value="createsubscription" [^>]*>.*?</option>~s', '', $select[2]);
-						return $options === null ? $select[0] : $select[1].$options.$select[3];
-					}, $html) ?? $html;
-			});
+		if (msmReplaceCoreMassAction() && (!$this->massActionBuffer || !$this->massActionBuffer->active())) {
+			$this->massActionBuffer = new MsmMemberListOptionBuffer('<option value="'.self::ACTION.'">',
+				'<div class="error">'.dol_escape_htmltag($langs->trans('MSMReplaceCoreRenderFailed')).'</div>');
+		}
+		return 0;
+	}
+
+	/** Core has printed the selector and confirmation area before this hook. */
+	public function printFieldPreListTitle($parameters, &$object, &$action, $hookmanager = null)
+	{
+		$this->resprints = '';
+		if (($parameters['currentcontext'] ?? '') === 'memberlist' && $this->massActionBuffer) {
+			$this->massActionBuffer->finish();
 		}
 		return 0;
 	}
@@ -64,10 +157,12 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 	/** Stop obsolete native requests before the member-list controller handles them. */
 	public function doActions($parameters, &$object, &$action, $hookmanager = null)
 	{
-		global $user, $langs;
+		global $user, $langs, $massaction;
+		// The member list has already applied Core cancellation and the
+		// confirmmassaction gate, using Core's GETPOST precedence.
 		if (($parameters['currentcontext'] ?? '') === 'memberlist' && msmReplaceCoreMassAction() && msmCanUse($user)
-			&& ($action === 'createsubscription_confirm' || GETPOST('action', 'aZ09') === 'createsubscription_confirm'
-				|| GETPOST('massaction', 'alpha') === 'createsubscription')) {
+			&& ($massaction === 'createsubscription'
+				|| ($action === 'createsubscription_confirm' && GETPOST('confirm', 'alpha') === 'yes'))) {
 			$langs->load('membersubscriptionmassaction@membersubscriptionmassaction');
 			http_response_code(403);
 			accessforbidden('MSMReplaceCoreRefused', 1, 1, 1);

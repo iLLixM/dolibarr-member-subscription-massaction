@@ -180,6 +180,27 @@ foreach (array('18', '23') as $limit) {
 	pgCheck($conf->global->{MSM_BATCH_LIMIT_SETTING} === $limit, 'Native batch upsert and readback');
 }
 
+// Exercise the real configuration function and verify the committed rows from the other backend.
+$snapshotSql = "SELECT name,entity,value,note FROM llx_const WHERE name IN ('".MSM_BATCH_LIMIT_SETTING
+	."','".MsmTransactionProfile::SETTING."') ORDER BY name,entity";
+$snapshot = pg_fetch_all(pg_query($peer->db, $snapshotSql));
+pgCheck(count($snapshot) === 2, 'PostgreSQL batch and profile fixtures present');
+$conf->entity = 2;
+pgCheck(!msmReplaceCoreMassAction(), 'PostgreSQL replacement defaults off');
+foreach (array('1','0') as $value) {
+	$input = array('token'=>$_SESSION['token'], 'action'=>'save_replace_core');
+	if ($value === '1') { $input['replace_core_massaction'] = '1'; }
+	msmConfigureCoreMassAction($input, $_SESSION, $actor, 'POST', $context);
+	$rows = pg_fetch_all(pg_query($peer->db, "SELECT entity,value,note FROM llx_const WHERE name = '".MSM_REPLACE_CORE_MASSACTION_SETTING."'"));
+	pgCheck($rows === array(array('entity'=>'2','value'=>$value,'note'=>'Replace standard subscription mass action'))
+		&& msmReplaceCoreMassAction() === ($value === '1'), 'PostgreSQL exact replacement entity and effective value '.$value);
+	pgCheck(pg_fetch_all(pg_query($peer->db, $snapshotSql)) === $snapshot
+		&& $db->transaction_opened === 0 && pg_transaction_status($db->db) === PGSQL_TRANSACTION_IDLE,
+		'PostgreSQL preserved batch/profile rows and idle connection');
+}
+$conf->entity = 1;
+echo "Issue117 PostgreSQL replacement ON/OFF, exact entity readback and preserved batch/profile settings PASS.\n";
+
 if (in_array('--f107-finance', $argv, true)) {
 	require __DIR__.'/postgresql-business.php';
 	pgBusinessFixtures($context,$peer);

@@ -10,6 +10,7 @@ MSMReplaceCoreOverride=Une valeur imposée par l’installation empêche cette m
 MSMReplaceCoreUnavailable=Le réglage de l’action de masse standard est actuellement indisponible.
 MSMReplaceCoreUnconfirmed=L’enregistrement n’a pas pu être confirmé. Rechargez les paramètres pour vérifier la valeur effective.
 MSMReplaceCoreRefused=L’action de masse standard des cotisations est désactivée. Utilisez l’action du module depuis la liste des adhérents.
+MSMReplaceCoreRenderFailed=Impossible d’afficher les actions de masse de manière sûre. Rechargez la liste des adhérents.
 MSMBack=Retour à la liste des adhérents
 MSMCounts=%s sélectionnés · %s admissibles · %s non valides · %s avec avertissements · total indicatif des cotisations admissibles : %s
 MSMDescription=Enregistrement groupé avec factures et e-mails en option.

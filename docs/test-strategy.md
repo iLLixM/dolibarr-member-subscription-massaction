@@ -127,6 +127,25 @@ selection-dependent visibility while leaving form submissions out of the
 display fixture. Core dispatch order and the early server refusal are separate
 from the browser observations.
 
+The committed browser runner needs PHP CLI, Node.js, Chrome, Git, tar and
+local access to the three pinned Core commits. It emits per-case JSON and
+retains the disposable DOM evidence under a new output directory.
+
+```bash
+node test/fixtures/massaction-browser.js /path/to/dolibarr-git /tmp/msm-browser-check
+```
+
+Set `MSM_CHROME` when the Chrome executable has another name. The fixture
+archives only the pinned renderer and asset inputs. The installed controller
+check is separate. Use a disposable Core 24.0.3 installation with a synthetic
+member, a private database socket, loopback HTTP and mail disabled. Use a
+fresh authenticated request after each configuration save, compare the exact
+entity row and selector, and reconcile business/mail tables, Documents and
+module session keys before and after the refused requests. Unrelated or
+cancelled requests should remain read-only at the business boundary. The
+PostgreSQL 15/17 lanes run the actual setting writer and independent readback
+in `test/integration/postgresql.php`.
+
 ## Development CI and packaging
 
 - **Standard** runs nine pinned PHP/Core lanes for every PR and push to
