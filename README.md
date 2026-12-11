@@ -89,6 +89,8 @@ For technical details, see the [transaction architecture](https://github.com/iLL
 4. Use internal Dolibarr accounts with permission to read members and create subscriptions. Grant the applicable third-party and invoice permissions for invoicing, including creation, validation, and sending where required by the selected options and Dolibarr’s permission settings.
 5. For invoicing, enable **Third Parties** and **Customer Invoices**, configure invoice numbering and a PDF model, and ensure Dolibarr can write to its document storage. For email, configure Dolibarr’s mail transport and a valid sender, and verify the intended recipients.
 
+When an invoice PDF directory is initially absent, the module may need to list the canonical invoice document root to verify the directory's absence before generation. If that validation fails, the module refuses PDF generation, preserves confirmed booking results and blocks invoice email without a verified attachment. Use only the document-storage permissions needed by the Dolibarr process.
+
 Under **Batch processing** in module setup, administrators can set a maximum of 1–1000 members per batch. An empty field saves the default of 100. The effective limit is the lowest of the module setting, the Dolibarr mass-action limit and 1000. The setup shows the effective value. Configuration changes apply to subsequent requests through Dolibarr's normal configuration loading. Deployment-level environment overrides retain their Core-defined precedence. A booking request already running keeps the settings it loaded.
 
 ## Book subscriptions

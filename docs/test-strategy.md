@@ -52,6 +52,68 @@ already includes `preview.php`. Avoid repeating included checks without a
 reason. `request.php` exercises the controller fixture, `cf05-finance.php`
 includes `invoice.php`, and `postcommit.php` includes `terminal.php`.
 
+### Native Windows PDF filesystem witness
+
+For [#110](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/110),
+the [accepted qualification record](test-coverage.md#issue-110-native-windows-pdf-path-qualification)
+lists the actual source identities, comparisons and omissions. For a source-bound
+reproduction, run `test/unit/pdf-filesystem.php` from the FU01 checkout with native
+Windows PHP 8.3 CLI and the Dolibarr 24.0.3 source pinned at
+`5c6c7ff6a5112413b1c27221c8d11750afad56f8`. Use a writable temporary directory
+on the same local NTFS volume as the original test where practical. The witness invokes production PDF path and attachment
+checks with synthetic business doubles and temporary files.
+
+From the existing candidate checkout in PowerShell, first confirm that the
+worktree is clean. Compare the checkout's tree with the recorded FU01 tree
+`aeda80dbc68f5653ad92be6cbbd85b899513f134`. Leave the baseline
+checkout, original logs and supplementary diagnostic scripts in place.
+
+```powershell
+$env:DOLIBARR_TEST_ROOT = 'C:\src\dolibarr'
+$baseline = 'C:\src\msm-baseline'
+$candidate = '596ea6e1d56e34265860c11c32ba48a0af94e68f'
+git status --short
+git fetch origin fix/110-native-pdf-paths
+git checkout --detach $candidate
+git -C $baseline rev-parse HEAD 'HEAD^{tree}'
+git rev-parse HEAD 'HEAD^{tree}'
+git -C $env:DOLIBARR_TEST_ROOT rev-parse HEAD
+php -v
+$evidence = Join-Path $env:TEMP ('msm-pdf-fu01-' + (Get-Date -Format 'yyyyMMdd-HHmmssfff'))
+New-Item -ItemType Directory $evidence | Out-Null
+php test/unit/pdf-filesystem.php $baseline | Tee-Object (Join-Path $evidence 'baseline.jsonl')
+"Baseline exit code $LASTEXITCODE"
+php test/unit/pdf-filesystem.php | Tee-Object (Join-Path $evidence 'follow-up.jsonl')
+"Candidate exit code $LASTEXITCODE"
+```
+
+The baseline is `432b117c8a71be01ab7d7b5a5b0c85ea8642fc2f`
+(tree `32cc3dceb704d655aa13e51b38ead4a9292065c2`). Share the tested identities, the
+sanitized JSON lines and exit codes, the Windows edition and build, the
+temporary volume filesystem, case-sensitivity setting if known, and whether
+the account can create symbolic links and junctions. Keep local paths private.
+
+On the candidate, initially absent and existing empty directories must both
+produce a verified PDF and accept attachment re-verification. The witness
+also checks stale files, misplaced PDFs, invalid entries, linked files, wrong
+identity, invalid PDF or metadata, changed bytes or descriptors and
+post-generation UNKNOWN. For both inside-root and root-prefix-sibling targets,
+it checks empty and populated directory redirects before generation and runs
+a separate attachment case with a complete matching descriptor. The redirect
+cases check the canonical target and record generator calls and target effects.
+A nonzero exit signals at least one failure. Review the explicit case inventory
+and `NOT EXECUTED` lines even when the exit code is zero. Target-preservation
+evidence covers the recorded checks only.
+
+The [Owner-accepted FU01 comparison](test-coverage.md#issue-110-native-windows-pdf-path-qualification)
+passed all six junction cases and records seven unavailable symbolic-link cases.
+The independent review was accepted under [D-021-09](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7603281041).
+Strict canonical path identity remains required. Exceptional Windows name
+equivalence, aliases, case behavior, arbitrary reparse points, network shares,
+volume roots and concurrent filesystem changes are outside this qualification.
+The reporter's installed-module result is supplementary evidence from one
+configuration. General Windows production support remains unqualified.
+
 Lint changed PHP, run `git diff --check` and inspect applicable CI on the actual checkout SHA or integration tree. Authorized real integration uses the [operator prerequisites](cf03-operator-runbook.md) and separate case evidence.
 
 ## Development CI and packaging

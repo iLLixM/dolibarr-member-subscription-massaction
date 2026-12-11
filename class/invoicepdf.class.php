@@ -61,30 +61,41 @@ class MsmInvoicePdfService
 	}
 
 	/** Resolve the only acceptable filename from trusted object identity and entity root. */
-	protected function expected(array $identity)
+	protected function expected(array $identity, $requireDirectory = false)
 	{
 		require_once DOL_DOCUMENT_ROOT.'/core/lib/files.lib.php';
+		// Invalidate cached paths for ancestors as well as the invoice directory.
+		clearstatcache(true);
 		$root = $this->entityRoot((int) $identity['entity']);
 		$root = $root !== '' ? realpath($root) : false;
 		$ref = dol_sanitizeFileName((string) $identity['ref']);
 		if ($root === false || $ref === '' || $ref === '.' || $ref === '..') { throw new RuntimeException('MSMPdfUnsafePath'); }
-		$directory = $root.'/'.$ref;
-		if (is_link($directory)) { throw new RuntimeException('MSMPdfUnsafePath'); }
-		if (is_dir($directory)) {
-			$resolvedDirectory = realpath($directory);
-			if ($resolvedDirectory === false || $resolvedDirectory !== $directory || strpos($resolvedDirectory, $root.'/') !== 0) {
+		$rootPrefix = substr($root, -1) === DIRECTORY_SEPARATOR ? $root : $root.DIRECTORY_SEPARATOR;
+		$directory = $rootPrefix.$ref;
+		$entry = @lstat($directory);
+		$resolvedDirectory = realpath($directory);
+		if ($entry === false && $resolvedDirectory === false && !$requireDirectory) {
+			// A failed lookup alone also covers inaccessible or unresolvable entries.
+			$entries = @scandir($root, SCANDIR_SORT_NONE);
+			if ($entries === false || in_array($ref, $entries, true)) {
 				throw new RuntimeException('MSMPdfUnsafePath');
 			}
+		} elseif ($entry === false || ($entry['mode'] & 0170000) !== 0040000
+			|| $resolvedDirectory !== $directory || strpos($resolvedDirectory, $rootPrefix) !== 0) {
+			// The unfollowed entry must be an ordinary directory. PHP on Windows
+			// does not mark a junction as either a directory or a symbolic link.
+			throw new RuntimeException('MSMPdfUnsafePath');
 		}
-		return array($root, $directory.'/'.$ref.'.pdf', $ref.'.pdf');
+		return array($rootPrefix, $directory.DIRECTORY_SEPARATOR.$ref.'.pdf', $ref.'.pdf');
 	}
 
 	protected function verifyFile(array $identity, $invoice, array $descriptor = null)
 	{
-		list($root, $path, $name) = $this->expected($identity);
-		clearstatcache(true, $path);
+		list($rootPrefix, $path, $name) = $this->expected($identity, true);
+		$entry = @lstat($path);
 		$resolved = realpath($path);
-		if ($resolved === false || strpos($resolved, $root.'/') !== 0 || is_link($path) || !is_file($resolved) || !is_readable($resolved)) {
+		if ($entry === false || ($entry['mode'] & 0170000) !== 0100000
+			|| $resolved !== $path || strpos($resolved, $rootPrefix) !== 0 || !is_readable($resolved)) {
 			throw new RuntimeException('MSMPdfUnsafePath');
 		}
 		$handle = fopen($resolved, 'rb');
