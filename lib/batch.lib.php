@@ -58,7 +58,6 @@ function msmBatchSettingRow($db, $sql)
 /** Ordinary admin save through the bound original driver. No booking admission or transaction control. */
 function msmConfigureBatchLimit(array $post, array $session, $user, $method, MsmDatabaseContext $context)
 {
-	global $conf;
 	if (empty($user->admin) || !msmPositiveBatchLimit($user->id ?? null, 0) || !empty($user->socid)
 		|| !isModEnabled('membersubscriptionmassaction')) {
 		throw new RuntimeException('NotEnoughPermissions');
@@ -69,6 +68,14 @@ function msmConfigureBatchLimit(array $post, array $session, $user, $method, Msm
 		throw new RuntimeException('MSMInvalidForm');
 	}
 	$value = msmSubmittedBatchLimit($post['batch_limit'] ?? null);
+	msmStoreModuleSetupSetting(MSM_BATCH_LIMIT_SETTING, $value, 'Maximum members per batch',
+		'MSMBatchSetupUnavailable', 'MSMBatchSetupUnconfirmed', $context);
+}
+
+/** Write and read back one validated entity setting on the original idle connection. */
+function msmStoreModuleSetupSetting($setting, $value, $note, $unavailable, $unconfirmed, MsmDatabaseContext $context)
+{
+	global $conf;
 	$entity = msmPositiveBatchLimit($conf->entity ?? null, 0);
 	$db = $context->driver();
 	$context->requireCurrent();
@@ -76,7 +83,7 @@ function msmConfigureBatchLimit(array $post, array $session, $user, $method, Msm
 	$prefix = $db->prefix();
 	if (!$entity || !is_string($schema) || $schema === '' || $schema !== ($GLOBALS['dolibarr_main_db_name'] ?? $schema)
 		|| $prefix !== MAIN_DB_PREFIX || !in_array($db->transaction_opened ?? null, array(0, '0'), true)) {
-		throw new RuntimeException('MSMBatchSetupUnavailable');
+		throw new RuntimeException($unavailable);
 	}
 	$idle = static function ($row) use ($db, $context, $schema, $prefix) {
 		$context->requireDatabase($row);
@@ -88,7 +95,7 @@ function msmConfigureBatchLimit(array $post, array $session, $user, $method, Msm
 	$maria = $family === 'mariadb';
 	$pg = $family === 'postgresql' ? $context->postgresql() : null;
 	$observer->requireTransactionalTables(array('const'));
-	$name = $db->encrypt(MSM_BATCH_LIMIT_SETTING);
+	$name = $db->encrypt($setting);
 	$stored = $db->encrypt($value);
 	$column = $db->decrypt('value');
 	$table = $prefix.'const';
@@ -99,14 +106,14 @@ function msmConfigureBatchLimit(array $post, array $session, $user, $method, Msm
 	} else {
 		$mode = msmBatchSettingRow($db, 'SELECT DATABASE() AS msm_schema, @@autocommit AS enabled'.($maria ? ', @@in_transaction AS active' : ''));
 		if (!$idle($mode) || (string) ($mode->enabled ?? '') !== '1' || ($maria && (string) ($mode->active ?? '') !== '0')) {
-			throw new RuntimeException('MSMBatchSetupUnavailable');
+			throw new RuntimeException($unavailable);
 		}
 	}
 	try {
 		$update = $pg !== null ? ' ON CONFLICT (name, entity) DO UPDATE SET value = EXCLUDED.value'
 			: ' ON DUPLICATE KEY UPDATE value = '.$stored.', tms = tms';
 		$result = $db->query('INSERT INTO '.$table.'(name,value,type,visible,note,entity) VALUES ('
-			.$name.','.$stored.", 'chaine', 0, 'Maximum members per batch', ".$entity
+			.$name.','.$stored.", 'chaine', 0, ".$db->encrypt($note).', '.$entity
 			.')'.$update);
 		$context->requireCurrent();
 		if (!$result || ($pg !== null && $db->affected_rows($result) !== 1) || !in_array($db->transaction_opened ?? null, array(0, '0'), true)
@@ -121,9 +128,9 @@ function msmConfigureBatchLimit(array $post, array $session, $user, $method, Msm
 			throw new RuntimeException();
 		}
 	} catch (Throwable $e) {
-		throw new RuntimeException('MSMBatchSetupUnconfirmed');
+		throw new RuntimeException($unconfirmed);
 	}
-	$conf->global->{MSM_BATCH_LIMIT_SETTING} = $value;
+	$conf->global->{$setting} = $value;
 }
 /** Recheck current configuration before expensive processing or business writes. */
 function msmRequireBatchSize(array $ids)

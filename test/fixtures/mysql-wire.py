@@ -64,6 +64,7 @@ class Peer(socketserver.StreamRequestHandler):
         self.state = None
         self.profile = None
         self.batch = {0: "47"}
+        self.replacement = {}
         self.batch_fault = ""
         self.check_mode = ""
         self.save = self.release = 0
@@ -175,6 +176,8 @@ class Peer(socketserver.StreamRequestHandler):
             if self.check_mode == "unreadable-profile":
                 return 1142
             return ("value",), (self.profile,) if self.profile is not None else None
+        elif sql == "SELECT value AS value FROM llx_const WHERE name = 'MEMBERSUBSCRIPTIONMASSACTION_TRANSACTION_PROFILE' AND entity = 2":
+            return ("value",), None
         elif sql.startswith("SELECT DATABASE() AS msm_schema, @@autocommit AS enabled"):
             expected = "SELECT DATABASE() AS msm_schema, @@autocommit AS enabled"
             if self.mode == "mariadb":
@@ -185,26 +188,33 @@ class Peer(socketserver.StreamRequestHandler):
         elif sql.startswith("SELECT entity, value AS value, DATABASE() AS msm_schema FROM llx_const"):
             match = re.fullmatch(
                 r"SELECT entity, value AS value, DATABASE\(\) AS msm_schema FROM llx_const "
-                r"WHERE name = 'MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH' AND entity = ([0-9]+)", sql)
+                r"WHERE name = 'MEMBERSUBSCRIPTIONMASSACTION_(MAX_MEMBERS_PER_BATCH|REPLACE_CORE_MASSACTION)' AND entity = ([0-9]+)", sql)
             assert match
-            entity = int(match[1])
+            rows = self.batch if match[1] == "MAX_MEMBERS_PER_BATCH" else self.replacement
+            entity = int(match[2])
             if self.batch_fault == "READBACK":
                 return 1142
-            seen = {"VALUE": "999", "NONCANONICAL": "00077"}.get(self.batch_fault, self.batch.get(entity))
+            seen = {"VALUE": "999", "NONCANONICAL": "00077"}.get(self.batch_fault, rows.get(entity))
             if self.batch_fault == "ENTITY":
                 entity = 0
             return ("entity", "value", "msm_schema"), (entity, seen, self.schema) if seen is not None else None
         elif sql.endswith(", tms = tms"):
             match = re.fullmatch(
                 r"INSERT INTO llx_const\(name,value,type,visible,note,entity\) VALUES "
-                r"\('MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH','([1-9][0-9]*)', 'chaine', 0, "
-                r"'Maximum members per batch', ([1-9][0-9]*)\) ON DUPLICATE KEY UPDATE value = '\1', tms = tms", sql)
-            assert match and int(match[1]) <= 1000
+                r"\('MEMBERSUBSCRIPTIONMASSACTION_(MAX_MEMBERS_PER_BATCH|REPLACE_CORE_MASSACTION)','([0-9]+)', 'chaine', 0, "
+                r"'([^']+)', ([1-9][0-9]*)\) ON DUPLICATE KEY UPDATE value = '\2', tms = tms", sql)
+            assert match
+            if match[1] == "MAX_MEMBERS_PER_BATCH":
+                assert match[3] == "Maximum members per batch" and re.fullmatch(r"[1-9][0-9]*", match[2]) and int(match[2]) <= 1000
+                rows = self.batch
+            else:
+                assert match[3] == "Replace standard subscription mass action" and match[2] in ("0", "1")
+                rows = self.replacement
             if self.batch_fault == "WRITE":
                 return 1142
-            entity, value = int(match[2]), match[1]
-            self.batch_affected = 0 if self.batch.get(entity) == value else 2 if entity in self.batch else 1
-            self.batch[entity] = value
+            entity, value = int(match[4]), match[2]
+            self.batch_affected = 0 if rows.get(entity) == value else 2 if entity in rows else 1
+            rows[entity] = value
         elif sql.startswith("INSERT INTO llx_const"):
             match = re.fullmatch(
                 r"INSERT INTO llx_const\(name,value,type,visible,note,entity\) VALUES "

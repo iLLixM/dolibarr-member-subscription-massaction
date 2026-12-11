@@ -4,6 +4,8 @@
 
 ### Changes
 
+- Distinguish the extension's bulk subscription action in German, English and French. Administrators can optionally replace the standard subscription mass action for users with access to the extension ([#117](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/117)).
+
 - Newly generated contribution invoice lines now carry the full confirmed membership period as their native service period (start and end date), including ordinary services. The confirmed end is the last covered calendar date. This also resolves the missing-end-date warning for services with Dolibarr's mandatory-period option ([#109](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/109)).
 
 ### Fixes

@@ -116,6 +116,17 @@ configuration. General Windows production support remains unqualified.
 
 Lint changed PHP, run `git diff --check` and inspect applicable CI on the actual checkout SHA or integration tree. Authorized real integration uses the [operator prerequisites](cf03-operator-runbook.md) and separate case evidence.
 
+For [Issue #117](test-coverage.md#issue-117-member-list-mass-action), use
+`run.php` for the module label, member-list hook and refusal matrix, and run
+`traceable-db.php` through the private SQL peer for the production setup
+controller and configuration readback. For presentation, render the actual
+Core mass-action form with the module hook in a clean browser. Compare native
+select, Select2 and JavaScript disabled, with the setting enabled and disabled
+and with and without module rights. Check the underlying option values and
+selection-dependent visibility while leaving form submissions out of the
+display fixture. Core dispatch order and the early server refusal are separate
+from the browser observations.
+
 ## Development CI and packaging
 
 - **Standard** runs nine pinned PHP/Core lanes for every PR and push to

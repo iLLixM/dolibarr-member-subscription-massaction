@@ -93,9 +93,11 @@ When an invoice PDF directory is initially absent, the module may need to list t
 
 Under **Batch processing** in module setup, administrators can set a maximum of 1–1000 members per batch. An empty field saves the default of 100. The effective limit is the lowest of the module setting, the Dolibarr mass-action limit and 1000. The setup shows the effective value. Configuration changes apply to subsequent requests through Dolibarr's normal configuration loading. Deployment-level environment overrides retain their Core-defined precedence. A booking request already running keeps the settings it loaded.
 
+Under **Mass actions**, **Replace standard mass action** is off by default. When enabled for the current entity, it removes the standard subscription mass action for users who can use the module action and refuses old or direct requests for the standard action. Users without module access retain the standard action according to their Dolibarr permissions. Individual subscription creation remains available.
+
 ## Book subscriptions
 
-1. Open **Members**, select eligible members, and choose **Create member subscriptions (bulk)**.
+1. Open **Members**, select eligible members, and choose **💶 Bulk process subscriptions**.
 2. In the preview, check dates, amounts, and invoice, customer-creation, and email options. Use **Edit amounts** to set an individual contribution. Confirm each intended overlap. Unchecked overlaps are skipped.
 3. Review the read-only confirmation, submit it once and check the per-member results.
 

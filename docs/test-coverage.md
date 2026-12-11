@@ -2,6 +2,32 @@
 
 The [requirements CSV](requirements.csv) is authoritative for requirement-level traceability. Read its historical release classifications through the [v0.1.0 release-closure interpretation](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation). This guide records tests and evidence at their actual source. Dated pending or open statements below belong to their original checkpoints. The [current baseline](current-development-baseline.md) and completed release record govern current status.
 
+## Issue #117 member-list mass action
+
+C01-08 covers the three UTF-8 action labels, the optional entity-scoped setting
+and the member-list replacement contract. `run.php` checks the option values,
+default OFF and invalid settings, module admission, and GET/POST refusal of
+native selection and confirmation. It also checks that unrelated actions and
+the module action continue through their existing paths. `traceable-db.php`
+exercises the actual setup controller with a scripted SQL peer, including
+enable/disable and exact entity readback, denied users, CSRF, invalid fields,
+deployment override and readback failure. Existing profile and batch cases
+remain covered.
+
+The Core source check used 22.0.5 (`88ad132`), 23.0.4 (`cb82037`) and
+24.0.3 (`5c6c7f`). Each member list runs `doActions` before the native
+booking and before rendering the native confirmation. The individual
+subscription controller is separate. `Form::selectMassAction()` appends
+hook output without passing an editable Core option list.
+
+An isolated Chrome 159 fixture using those actual Core renderers and bundled
+jQuery/Select2 assets passed 18 display cases across the three versions. It
+checked the native select and Select2 results, selection-dependent visibility,
+unrelated Core and extension options and the replacement OFF and ineligible
+variants. With scripts disabled, the server-rendered option was removed both
+with Core AJAX enabled and with it disabled. The fixture did not submit forms
+or exercise live booking, shared environments or external mail.
+
 ## Issue #110 native Windows PDF path qualification
 
 [Draft PR #114](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/114)

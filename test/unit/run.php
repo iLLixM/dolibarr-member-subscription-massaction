@@ -49,9 +49,9 @@ function restrictedArea($user, $feature, $id, $table, $feature2, $key, $select, 
 	if ($mode !== 1) { throw new RuntimeException('Access check must not terminate the page'); }
 	return $id === $GLOBALS['denied'] ? 0 : 1;
 }
-function GETPOST($key, $type, $method = 0) { return $_POST[$key] ?? ''; }
+function GETPOST($key, $type, $method = 0) { return $method === 2 ? ($_POST[$key] ?? '') : ($_GET[$key] ?? $_POST[$key] ?? ''); }
 function getDolGlobalInt($key, $default = 0) { return $GLOBALS['limit']; }
-function accessforbidden() { throw new RuntimeException('Forbidden'); }
+function accessforbidden($message = '') { throw new RuntimeException($message ?: 'Forbidden'); }
 function dol_now() { return 1000; }
 function dol_buildpath($path, $url = 0)
 {
@@ -144,6 +144,48 @@ $user->create = false; check(!msmCanUse($user), 'creation denied'); $user->creat
 $user->socid = 3; check(!msmCanUse($user), 'external denied'); $user->socid = 0;
 foreach (array('member', 'membersubscriptionmassaction') as $module) { $disabled = array($module); check(!msmCanUse($user), 'disabled module'); }
 $disabled = array();
+
+// Issue #117: the server-rendered Core selector is filtered only when replacement applies.
+$nativeOption = '<option value="createsubscription" data-html="Create subscription">Create subscription</option>';
+$otherOption = '<option value="external" data-html="Other">Other extension</option>';
+$unrelated = '<select id="another" name="another">'.$nativeOption.'</select>';
+foreach (array('absent', '0', '1', '01', 'true', 'array', 'ineligible', 'disabled', 'other-context') as $case) {
+	$conf->global = new stdClass();
+	if ($case !== 'absent') {
+		$conf->global->{MSM_REPLACE_CORE_MASSACTION_SETTING} = $case === 'array' ? array('1')
+			: (in_array($case, array('ineligible', 'disabled', 'other-context'), true) ? '1' : $case);
+	}
+	$user->create = $case !== 'ineligible';
+	$disabled = $case === 'disabled' ? array('membersubscriptionmassaction') : array();
+	$parameters = array('currentcontext'=>$case === 'other-context' ? 'membercard' : 'memberlist');
+	$hook = new ActionsMemberSubscriptionMassaction(null);
+	ob_start();
+	check($hook->addMoreMassActions($parameters, $object, $action) === 0, 'Issue117 compose hooks '.$case);
+	echo $unrelated.'<select class="flat hideobject massactionselect" id="massaction" name="massaction">'
+		.$nativeOption.$otherOption.$hook->resprints.'</select>';
+	if ($case === '1') { ob_end_flush(); }
+	$html = ob_get_clean();
+	check(strpos($html, $unrelated) === 0 && strpos($html, $otherOption) !== false
+		&& strpos($html, 'flat hideobject massactionselect') !== false
+		&& substr_count($html, $nativeOption) === ($case === '1' ? 1 : 2), 'Issue117 exact selector removal '.$case);
+	check((strpos($html, 'value="'.ActionsMemberSubscriptionMassaction::ACTION.'"') !== false)
+		=== !in_array($case, array('ineligible', 'disabled', 'other-context'), true), 'Issue117 module option '.$case);
+	foreach (array(array('massaction'=>'createsubscription'), array('action'=>'createsubscription_confirm', 'confirm'=>'yes'),
+		array('massaction'=>'predelete'), array('action'=>'addsubscription'), array('massaction'=>ActionsMemberSubscriptionMassaction::ACTION)) as $request) {
+		foreach (array('GET', 'POST') as $method) {
+			$_GET = $method === 'GET' ? $request : array();
+			$_POST = $method === 'POST' ? $request : array();
+			$action = $request['action'] ?? '';
+			$refusal = '';
+			try { check($hook->doActions($parameters, $object, $action) === 0, 'Issue117 return to Core'); }
+			catch (RuntimeException $error) { $refusal = $error->getMessage(); }
+			$blocks = ($request['massaction'] ?? '') === 'createsubscription' || $action === 'createsubscription_confirm';
+			check($refusal === ($case === '1' && $blocks ? 'MSMReplaceCoreRefused' : ''), 'Issue117 '.$method.' guard '.$case);
+		}
+	}
+}
+$_GET = $_POST = array(); $action = ''; $disabled = array(); $user->create = true; unset($conf->global);
+
 $session = array('unrelated' => array('keep' => true));
 $token = msmCreateRun($session, array(2, 1), 11, 1, 1000);
 check((bool) preg_match('/^[a-f0-9]{32}$/D', $token), 'opaque token');
@@ -319,6 +361,11 @@ foreach (array('en_US', 'de_DE', 'fr_FR') as $locale) {
 	$catalogs[$locale] = file_get_contents(__DIR__.'/../../langs/'.$locale.'/membersubscriptionmassaction.lang');
 }
 $required = requiredModuleTranslations(dirname(__DIR__, 2));
+foreach (array('de_DE'=>'💶 Beiträge gesammelt verarbeiten', 'en_US'=>'💶 Bulk process subscriptions',
+	'fr_FR'=>'💶 Traitement groupé des cotisations') as $locale => $label) {
+	check(preg_match('/^MSMAction=(.+)$/mu', $catalogs[$locale], $entry) === 1 && $entry[1] === $label,
+		'Issue117 exact UTF-8 action label '.$locale);
+}
 $catalogCount = validateModuleCatalogs($catalogs, $required);
 check($catalogCount > 0, 'DE/EN/FR catalog parity and production references');
 $negativeCatalogs = array(

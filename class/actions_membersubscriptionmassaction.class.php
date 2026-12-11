@@ -9,7 +9,7 @@ $msmHookCompatible = true;
 try {
 	MsmCoreCompatibility::load('core/class/commonhookactions.class.php', 'CommonHookActions', array());
 	MsmCoreCompatibility::extension('CommonHookActions', 'addMoreMassActions', 4, 3, array(1, 2), array(
-		'doMassActions' => array(4, 3, array(1, 2)), '__construct' => array(1, 1, array())
+		'doMassActions' => array(4, 3, array(1, 2)), 'doActions' => array(4, 3, array(1, 2)), '__construct' => array(1, 1, array())
 	));
 } catch (Throwable $e) { $msmHookCompatible = false; }
 require_once __DIR__.'/../lib/membersubscriptionmassaction.lib.php';
@@ -21,6 +21,7 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 	const ACTION = 'memberSubscriptionMassactionStart';
 	/** @var DoliDB */
 	public $db;
+	private $filteringMassAction = false;
 
 	/** @param DoliDB $db Database handler */
 	public function __construct($db)
@@ -45,6 +46,32 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 		}
 		$langs->load('membersubscriptionmassaction@membersubscriptionmassaction');
 		$this->resprints = '<option value="'.self::ACTION.'">'.dol_escape_htmltag($langs->trans('MSMAction')).'</option>';
+		if (msmReplaceCoreMassAction() && !$this->filteringMassAction) {
+			// The hook can append options only. Filter the rendered select on the
+			// server so the same options reach native, Select2 and scriptless views.
+			$this->filteringMassAction = ob_start(static function ($html) {
+				return preg_replace_callback('~(<select\b[^>]*\sid="massaction" name="massaction"[^>]*>)(.*?)(</select>)~s',
+					static function ($select) {
+						if (strpos($select[2], '<option value="'.self::ACTION.'">') === false) { return $select[0]; }
+						$options = preg_replace('~<option value="createsubscription" [^>]*>.*?</option>~s', '', $select[2]);
+						return $options === null ? $select[0] : $select[1].$options.$select[3];
+					}, $html) ?? $html;
+			});
+		}
+		return 0;
+	}
+
+	/** Stop obsolete native requests before the member-list controller handles them. */
+	public function doActions($parameters, &$object, &$action, $hookmanager = null)
+	{
+		global $user, $langs;
+		if (($parameters['currentcontext'] ?? '') === 'memberlist' && msmReplaceCoreMassAction() && msmCanUse($user)
+			&& ($action === 'createsubscription_confirm' || GETPOST('action', 'aZ09') === 'createsubscription_confirm'
+				|| GETPOST('massaction', 'alpha') === 'createsubscription')) {
+			$langs->load('membersubscriptionmassaction@membersubscriptionmassaction');
+			http_response_code(403);
+			accessforbidden('MSMReplaceCoreRefused', 1, 1, 1);
+		}
 		return 0;
 	}
 

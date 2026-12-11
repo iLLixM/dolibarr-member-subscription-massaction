@@ -1,6 +1,15 @@
 # Copyright (C) 2026 iLLixM
 # SPDX-License-Identifier: GPL-3.0-or-later
-MSMAction=Mitgliedsbeiträge gesammelt anlegen
+MSMAction=💶 Beiträge gesammelt verarbeiten
+MSMMassActionSetup=Massenaktionen
+MSMReplaceCoreLabel=Standard-Massenaktion ersetzen
+MSMReplaceCoreHelp=Wenn diese Option aktiv ist, ersetzt die Modulaktion die Standard-Massenaktion für Benutzer, die das Modul nutzen dürfen. Einzelne Mitgliedsbeiträge können weiterhin wie gewohnt angelegt werden.
+MSMReplaceCoreSaved=Die Einstellung für die Standard-Massenaktion wurde gespeichert.
+MSMReplaceCoreInvalid=Die Einstellung für die Standard-Massenaktion ist ungültig.
+MSMReplaceCoreOverride=Eine Vorgabe der Installation verhindert diese Änderung.
+MSMReplaceCoreUnavailable=Die Einstellung für die Standard-Massenaktion ist derzeit nicht verfügbar.
+MSMReplaceCoreUnconfirmed=Die Speicherung konnte nicht bestätigt werden. Laden Sie die Einstellungen neu, um den wirksamen Wert zu prüfen.
+MSMReplaceCoreRefused=Die Standard-Massenaktion für Mitgliedsbeiträge ist deaktiviert. Verwenden Sie die Modulaktion in der Mitgliederliste.
 MSMBack=Zurück zur Mitgliederliste
 MSMCounts=%s ausgewählt · %s geeignet · %s fehlerhaft · %s mit Warnungen · unverbindliche Summe geeigneter Zeilen: %s
 MSMDescription=Sammelbuchung mit optionalen Rechnungen und E-Mails.
