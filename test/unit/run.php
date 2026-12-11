@@ -174,7 +174,7 @@ check(strpos($hook->resprints, ActionsMemberSubscriptionMassaction::ACTION) !== 
 $hook->addMoreMassActions(array('currentcontext' => 'invoicecard'), $object, $action);
 check($hook->resprints === '', 'no other context');
 $hook->printFieldListFooter(array('currentcontext' => 'memberlist'), $object, $action);
-check(strpos($hook->resprints, 'option[value=\'createsubscription\']') !== false && strpos($hook->resprints, 'msm-hint-muted') !== false, 'create hint script on memberlist');
+check(strpos($hook->resprints, '-createsubscription') !== false && strpos($hook->resprints, '<script') === false, 'create hint style without script on memberlist');
 $hook->printFieldListFooter(array('currentcontext' => 'invoicecard'), $object, $action);
 check($hook->resprints === '', 'no create hint outside memberlist');
 $disabled = array('membersubscriptionmassaction');

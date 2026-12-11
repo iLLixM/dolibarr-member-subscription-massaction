@@ -49,8 +49,9 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 	}
 
 	/**
-	 * Grey out the core "Create subscription" option from two selected rows (visual misclick guard, no block).
-	 * Select2 copies the option's class onto its result item, so the class is toggled on the option.
+	 * Grey out the core "Create subscription" option permanently (visual hint, not a block): it only activates
+	 * the membership, while bulk subscriptions belong to this module. Select2 renders the result item with an
+	 * id ending in the option value, so plain CSS is enough.
 	 * @param array $parameters Hook context
 	 * @param mixed $object Hook object
 	 * @param string $action Current action
@@ -63,15 +64,8 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 		if (($parameters['currentcontext'] ?? '') !== 'memberlist') {
 			return 0;
 		}
-		$this->resprints = '<style>.msm-hint-muted, .msm-hint-muted .fas { color: #9e9e9e !important; } #massaction + .select2-container .select2-selection { display: block !important; }</style>'
-			.'<script>(function () {'
-			.'function sync() {'
-			.' var option = document.querySelector("#massaction option[value=\'createsubscription\']");'
-			.' if (option) { option.classList.toggle("msm-hint-muted", document.querySelectorAll("input.checkforselect:checked").length >= 2); }'
-			.'}'
-			.'document.addEventListener("click", function () { setTimeout(sync, 0); });'
-			.'sync();'
-			.'})();</script>';
+		$this->resprints = '<style>.select2-results__option[id$="-createsubscription"], .select2-results__option[id$="-createsubscription"] .fas { color: #9e9e9e !important; }'
+			.' #massaction + .select2-container .select2-selection { display: block !important; }</style>';
 		return 0;
 	}
 
