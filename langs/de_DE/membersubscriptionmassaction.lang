@@ -1,6 +1,6 @@
 # Copyright (C) 2026 iLLixM
 # SPDX-License-Identifier: GPL-3.0-or-later
-MSMAction=Mitgliedsbeiträge gesammelt anlegen
+MSMAction=💶 Sammelverarbeitung
 MSMBack=Zurück zur Mitgliederliste
 MSMCounts=%s ausgewählt · %s geeignet · %s fehlerhaft · %s mit Warnungen · unverbindliche Summe geeigneter Zeilen: %s
 MSMDescription=Sammelbuchung mit optionalen Rechnungen und E-Mails.

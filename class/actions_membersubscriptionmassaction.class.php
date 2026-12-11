@@ -49,6 +49,33 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 	}
 
 	/**
+	 * Grey out the core "Create subscription" option from two selected rows (visual misclick guard, no block).
+	 * Select2 copies the option's class onto its result item, so the class is toggled on the option.
+	 * @param array $parameters Hook context
+	 * @param mixed $object Hook object
+	 * @param string $action Current action
+	 * @param HookManager|null $hookmanager Hook manager
+	 * @return int
+	 */
+	public function printFieldListFooter($parameters, &$object, &$action, $hookmanager = null)
+	{
+		$this->resprints = '';
+		if (($parameters['currentcontext'] ?? '') !== 'memberlist') {
+			return 0;
+		}
+		$this->resprints = '<style>.msm-hint-muted, .msm-hint-muted .fas { color: #9e9e9e !important; } #massaction + .select2-container .select2-selection { display: block !important; }</style>'
+			.'<script>(function () {'
+			.'function sync() {'
+			.' var option = document.querySelector("#massaction option[value=\'createsubscription\']");'
+			.' if (option) { option.classList.toggle("msm-hint-muted", document.querySelectorAll("input.checkforselect:checked").length >= 2); }'
+			.'}'
+			.'document.addEventListener("click", function () { setTimeout(sync, 0); });'
+			.'sync();'
+			.'})();</script>';
+		return 0;
+	}
+
+	/**
 	 * Dispatch only the confirmed member-list POST, before the core sends headers.
 	 * @param array $parameters Hook parameters
 	 * @param mixed $object Hook object
