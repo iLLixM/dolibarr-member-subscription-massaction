@@ -211,7 +211,48 @@ foreach (array(
 }
 
 $selectStart = '<select id="massaction" name="massaction">';
-foreach (array('split flush','clean active','caller end clean','restart after discarded','repeat','foreign','incomplete','malformed option','oversized') as $case) {
+$formStart = '<form id="searchFormList" method="POST"><input type="hidden" name="token" value="fixture">';
+$largeConfirmation = '<select name="categorie_list[]">'
+	.str_repeat('<option value="123">Synthetic category</option>', 7280).'</select>';
+$listEnd = '<table><tr><td>Remaining rows</td></tr></table></form>';
+foreach (array('on', 'off', 'split', 'foreign', 'preaffecttag', 'predelete', 'presend', 'nomassaction', 'permission') as $case) {
+	$hasNative = in_array($case, array('on', 'off', 'split', 'foreign'), true);
+	$filter = $hasNative && $case !== 'off';
+	$conf->global->{MSM_REPLACE_CORE_MASSACTION_SETTING} = $case === 'off' ? '0' : '1';
+	$arrayofmassactions = $hasNative ? array('createsubscription' => 'Native')
+		: ($case === 'permission' ? array('close' => 'Close') : array());
+	$hook = new ActionsMemberSubscriptionMassaction(null);
+	ob_start();
+	$outer = ob_get_level();
+	$hook->addMoreMassActions($params, $object, $action);
+	$level = ob_get_level();
+	$options = $otherOption.$hook->resprints.'</select>';
+	if ($case === 'foreign') { ob_start(static function ($chunk) { return $chunk; }); }
+	$native = $hasNative ? $nativeOption : '';
+	if ($case === 'split') {
+		echo $formStart.$selectStart.$native;
+		ob_flush();
+		echo $options.$largeConfirmation;
+	} else {
+		echo $formStart.$selectStart.$native.$options.$largeConfirmation;
+	}
+	$hook->printFieldPreListTitle($params, $object, $action);
+	echo $listEnd;
+	if ($case === 'foreign') {
+		ob_end_flush();
+		$hook->printFieldPreListTitle($params, $object, $action);
+	}
+	check(ob_get_level() === $outer, 'FU02 leaves caller buffer intact '.$case);
+	$result = ob_get_clean();
+	check($result === $formStart.$selectStart.($filter ? '' : $native).$options.$largeConfirmation.$listEnd,
+		'FU02 preserves complete oversized confirmation and output order '.$case);
+	check($level === $outer + (int) $filter, 'FU02 buffers only when Core offers the native action '.$case);
+}
+unset($arrayofmassactions);
+$conf->global->{MSM_REPLACE_CORE_MASSACTION_SETTING} = '1';
+
+foreach (array('split flush','clean active','caller end clean','restart after discarded','repeat','repeat after flush',
+	'foreign','incomplete','malformed option','oversized') as $case) {
 	ob_start();
 	$outer = ob_get_level();
 	$hook = new ActionsMemberSubscriptionMassaction(null);
@@ -232,8 +273,9 @@ foreach (array('split flush','clean active','caller end clean','restart after di
 			$hook->addMoreMassActions($params, $object, $action);
 			echo $selectStart.$nativeOption.$selectEnd;
 		}
-	} elseif ($case === 'repeat') {
+	} elseif ($case === 'repeat' || $case === 'repeat after flush') {
 		echo $selectStart.$nativeOption.$selectEnd;
+		if ($case === 'repeat after flush') { ob_flush(); }
 		$hook->addMoreMassActions($params, $object, $action);
 		check(ob_get_level() === $outer + 1, 'Issue117 repeated invocation owns one buffer');
 		echo $selectStart.$nativeOption.$selectEnd;
@@ -259,7 +301,7 @@ foreach (array('split flush','clean active','caller end clean','restart after di
 	$failed = in_array($case, array('caller end clean','incomplete','malformed option','oversized'), true);
 	check(strpos($result, $nativeOption) === false
 		&& (strpos($result, 'MSMReplaceCoreRenderFailed') !== false) === $failed
-		&& substr_count($result, $otherOption) === ($failed ? 0 : ($case === 'repeat' ? 2 : 1))
+		&& substr_count($result, $otherOption) === ($failed ? 0 : (strpos($case, 'repeat') === 0 ? 2 : 1))
 		&& substr($result, -14) === 'remaining rows'
 		&& (strpos($result, 'foreign suffix') !== false) === ($case === 'foreign')
 		&& strpos($result, 'msm-massaction-end-') === false, 'Issue117 lifecycle '.$case);

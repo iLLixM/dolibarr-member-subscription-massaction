@@ -71,6 +71,37 @@ replacement ON/OFF at entity 2, reads the exact rows from a separate backend
 and verifies the entity 1 batch/profile settings and idle connection.
 This scope excludes general database-encryption and third-party compatibility.
 
+### PR #118 follow-up under D-021-13
+
+The Core member-list sources pinned above clear the action array before calling
+`Form::selectMassAction()` for `nomassaction`, `presend`, `predelete` and
+`preaffecttag`. They also omit the native option when its permissions fail.
+The filter now skips these paths when Core's action array lacks
+`createsubscription`. With the native option present, the size limit applies
+while finding and filtering the selector. Subsequent confirmation markup
+passes through in order. The filter retains its own completion boundary and
+leaves foreign output frames in place.
+
+The added `test/unit/run.php` regression reproduces the form loss on FU01
+(`dd7c262`) and verifies byte-identical preservation of the opener, CSRF field,
+unrelated category selector and following rows on FU02. It exercises replacement
+ON and OFF, the Core suppression paths, split flushes, a foreign frame and
+re-arming after a selector has already been flushed. Existing cleanup,
+ownership and malformed-selector cases still pass.
+
+A targeted synthetic check used the actual Core 24.0.3 selector renderer and
+342,160 bytes of category options. FU01 dropped the form, token and category
+content with replacement ON, both with and without the native option from
+Core. FU02 retained the output, changing only the native option when it was
+offered and replacement was enabled. Static Chrome DOM checks confirmed the
+controls and remaining rows belonged to the form in the expected order.
+
+The request guard, selection dispatch, setup and business-processing sources
+are byte-identical to FU01. Earlier browser, authenticated controller and
+native PostgreSQL observations remain bound to their FU01 execution identities.
+FU02 adds rendering evidence for IR118-F01/F06 and the presentation portions
+of AC-04 and AC-06. Focused independent delta review remains pending.
+
 ## Issue #110 native Windows PDF path qualification
 
 [Draft PR #114](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/114)

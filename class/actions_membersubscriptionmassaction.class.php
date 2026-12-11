@@ -15,13 +15,14 @@ try {
 } catch (Throwable $e) { $msmHookCompatible = false; }
 require_once __DIR__.'/../lib/membersubscriptionmassaction.lib.php';
 
-/** Capture only the Core pre-list region, including explicit flush fragments. */
+/** Filter each requested selector, then stream the remaining pre-list output. */
 final class MsmMemberListOptionBuffer
 {
 	private const MAX_BYTES = 262144;
 	private $level = 0;
 	private $pending = '';
-	private $overflow = false;
+	private $selectors = 1;
+	private $failed = false;
 	private $complete = false;
 	private $discarded = false;
 	private $marker = '';
@@ -38,7 +39,12 @@ final class MsmMemberListOptionBuffer
 
 	public function active()
 	{
-		return $this->level !== 0 && !$this->complete;
+		return $this->level !== 0 && !$this->complete && $this->marker === '';
+	}
+
+	public function expectSelector()
+	{
+		$this->selectors++;
 	}
 
 	public function finish()
@@ -65,43 +71,65 @@ final class MsmMemberListOptionBuffer
 		if ($final) { $this->level = 0; }
 		if ($phase & PHP_OUTPUT_HANDLER_CLEAN) {
 			$this->pending = '';
-			$this->overflow = false;
+			$this->failed = false;
 			$this->discarded = $final && !$this->complete;
 			return '';
 		}
 		if ($this->complete) { return $chunk; }
-		// The overlap retains enough bytes to detect a split boundary even
-		// after an oversized fragment. The fragment itself is discarded.
 		$html = $this->pending.$chunk;
 		$boundary = $this->marker === '' ? false : strpos($html, $this->marker);
-		$prefix = $boundary === false ? $html : substr($html, 0, $boundary);
-		$this->overflow = $this->overflow || strlen($prefix) > self::MAX_BYTES;
-		if (!$final && $boundary === false) {
-			$this->pending = $this->overflow ? substr($html, -128) : $html;
-			return '';
+		$overlap = '';
+		if ($boundary !== false) {
+			$prefix = substr($html, 0, $boundary);
+		} elseif ($this->marker !== '' && !$final) {
+			// A foreign frame may deliver the completion marker in fragments.
+			$split = max(0, strlen($html) - strlen($this->marker) + 1);
+			$prefix = substr($html, 0, $split);
+			$overlap = substr($html, $split);
+		} else {
+			$prefix = $html;
 		}
+
+		$output = '';
+		while ($this->selectors > 0 && !$this->failed) {
+			if (!$this->filterSelector($prefix, $output)) { break; }
+			$this->selectors--;
+		}
+		if (!$this->failed && $this->selectors === 0) {
+			$output .= $prefix;
+			$prefix = '';
+		}
+		$this->failed = $this->failed || strlen($prefix) + strlen($overlap) > self::MAX_BYTES;
+		if (!$final && $boundary === false) {
+			$this->pending = ($this->failed ? '' : $prefix).$overlap;
+			return $output;
+		}
+
 		$this->complete = true;
 		$this->pending = '';
 		$suffix = $boundary === false ? '' : substr($html, $boundary + strlen($this->marker));
-		if ($this->overflow || ($this->marker !== '' && $boundary === false)) { return $this->failure.$suffix; }
-		return $this->filter($prefix).$suffix;
+		if ($this->failed || $this->selectors !== 0 || ($this->marker !== '' && $boundary === false)) {
+			return $output.$this->failure.$suffix;
+		}
+		return $output.$suffix;
 	}
 
-	private function filter($html)
+	/** Consume a complete selector without inspecting its potentially large suffix. */
+	private function filterSelector(&$html, &$output)
 	{
-		$select = '<select\b[^>]*\sid="massaction" name="massaction"[^>]*>';
-		$expected = preg_match_all('~'.$select.'~s', $html);
-		$matched = 0;
-		$filtered = preg_replace_callback('~('.$select.')((?:(?!<select\b).)*?)(</select>)~s', function ($match) use (&$matched) {
-			if (strpos($match[2], $this->option) === false) { return $match[0]; }
-			$options = preg_replace('~<option value="createsubscription"(?:\s[^>]*)?>(?:(?!<option\b).)*?</option>~s', '', $match[2]);
-			if ($options === null || preg_match('~<option\b[^>]*\svalue="createsubscription"~s', $options) !== 0) {
-				return $match[0];
-			}
-			$matched++;
-			return $match[1].$options.$match[3];
-		}, $html);
-		return $filtered !== null && $matched > 0 && $matched === $expected ? $filtered : $this->failure;
+		$select = '~<select\b[^>]*\sid="massaction" name="massaction"[^>]*>(?:(?!<select\b).)*?</select>~s';
+		$found = preg_match($select, substr($html, 0, self::MAX_BYTES), $match, PREG_OFFSET_CAPTURE);
+		if ($found !== 1) { return false; }
+		list($markup, $offset) = $match[0];
+		$options = preg_replace('~<option value="createsubscription"(?:\s[^>]*)?>(?:(?!<option\b).)*?</option>~s', '', $markup);
+		if (strpos($markup, $this->option) === false || $options === null
+			|| preg_match('~<option\b[^>]*\svalue="createsubscription"~s', $options) !== 0) {
+			$this->failed = true;
+			return false;
+		}
+		$output .= substr($html, 0, $offset).$options;
+		$html = substr($html, $offset + strlen($markup));
+		return true;
 	}
 }
 
@@ -130,16 +158,21 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 	 */
 	public function addMoreMassActions($parameters, &$object, &$action, $hookmanager = null)
 	{
-		global $user, $langs;
+		global $user, $langs, $arrayofmassactions;
 		$this->resprints = '';
 		if (($parameters['currentcontext'] ?? '') !== 'memberlist' || !msmCanUse($user)) {
 			return 0;
 		}
 		$langs->load('membersubscriptionmassaction@membersubscriptionmassaction');
 		$this->resprints = '<option value="'.self::ACTION.'">'.dol_escape_htmltag($langs->trans('MSMAction')).'</option>';
-		if (msmReplaceCoreMassAction() && (!$this->massActionBuffer || !$this->massActionBuffer->active())) {
-			$this->massActionBuffer = new MsmMemberListOptionBuffer('<option value="'.self::ACTION.'">',
-				'<div class="error">'.dol_escape_htmltag($langs->trans('MSMReplaceCoreRenderFailed')).'</div>');
+		// Core has already suppressed its options on confirmation and nomassaction paths.
+		if (msmReplaceCoreMassAction() && (!is_array($arrayofmassactions) || array_key_exists('createsubscription', $arrayofmassactions))) {
+			if ($this->massActionBuffer && $this->massActionBuffer->active()) {
+				$this->massActionBuffer->expectSelector();
+			} else {
+				$this->massActionBuffer = new MsmMemberListOptionBuffer('<option value="'.self::ACTION.'">',
+					'<div class="error">'.dol_escape_htmltag($langs->trans('MSMReplaceCoreRenderFailed')).'</div>');
+			}
 		}
 		return 0;
 	}
