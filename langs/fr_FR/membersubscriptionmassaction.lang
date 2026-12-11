@@ -1,6 +1,16 @@
 # Copyright (C) 2026 iLLixM
 # SPDX-License-Identifier: GPL-3.0-or-later
-MSMAction=Créer des cotisations en masse
+MSMAction=💶 Traitement groupé des cotisations
+MSMMassActionSetup=Actions de masse
+MSMReplaceCoreLabel=Remplacer l’action de masse standard
+MSMReplaceCoreHelp=Lorsque cette option est activée, l’action du module remplace l’action de masse standard pour les utilisateurs autorisés à utiliser le module. La création de cotisations individuelles reste disponible.
+MSMReplaceCoreSaved=Le réglage de l’action de masse standard a été enregistré.
+MSMReplaceCoreInvalid=Le réglage de l’action de masse standard est invalide.
+MSMReplaceCoreOverride=Une valeur imposée par l’installation empêche cette modification.
+MSMReplaceCoreUnavailable=Le réglage de l’action de masse standard est actuellement indisponible.
+MSMReplaceCoreUnconfirmed=L’enregistrement n’a pas pu être confirmé. Rechargez les paramètres pour vérifier la valeur effective.
+MSMReplaceCoreRefused=L’action de masse standard des cotisations est désactivée. Utilisez l’action du module depuis la liste des adhérents.
+MSMReplaceCoreRenderFailed=Impossible d’afficher les actions de masse de manière sûre. Rechargez la liste des adhérents.
 MSMBack=Retour à la liste des adhérents
 MSMCounts=%s sélectionnés · %s admissibles · %s non valides · %s avec avertissements · total indicatif des cotisations admissibles : %s
 MSMDescription=Enregistrement groupé avec factures et e-mails en option.

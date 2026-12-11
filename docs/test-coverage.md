@@ -2,6 +2,106 @@
 
 The [requirements CSV](requirements.csv) is authoritative for requirement-level traceability. Read its historical release classifications through the [v0.1.0 release-closure interpretation](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation). This guide records tests and evidence at their actual source. Dated pending or open statements below belong to their original checkpoints. The [current baseline](current-development-baseline.md) and completed release record govern current status.
 
+## Issue #117 member-list mass action
+
+C01-08 covers the three UTF-8 action labels, the optional entity-scoped setting
+and the member-list replacement contract. `run.php` checks the option values,
+default OFF and invalid settings, module admission, and GET/POST refusal of
+native selection and confirmation. It also checks that unrelated actions and
+the module action continue through their existing paths. `traceable-db.php`
+exercises the actual setup controller with a scripted SQL peer, including
+enable/disable and exact entity readback, denied users, CSRF, invalid fields,
+deployment override and readback failure. Existing profile and batch cases
+remain covered.
+
+The Core source check used 22.0.5 (`88ad132`), 23.0.4 (`cb82037`) and
+24.0.3 (`5c6c7f`). Each member list runs `doActions` before the native
+booking and before rendering the native confirmation. The individual
+subscription controller is separate. `Form::selectMassAction()` appends
+hook output without passing an editable Core option list.
+
+An isolated Chrome 159 fixture using those actual Core renderers and bundled
+jQuery/Select2 assets passed 18 display cases across the three versions. It
+checked the native select and Select2 results, selection-dependent visibility,
+unrelated Core and extension options and the replacement OFF and ineligible
+variants. With scripts disabled, the server-rendered option was removed both
+with Core AJAX enabled and with it disabled. The fixture did not submit forms
+or exercise live booking, shared environments or external mail.
+
+### PR #118 follow-up under D-021-12
+
+The renderer checks on those three Core sources bind the capture from
+`addMoreMassActions` to `printFieldPreListTitle`, after the selector and
+confirmation area and before the list rows. The regression exercises split
+flushes, cleaning, premature caller removal, re-arming, repeated invocation,
+foreign buffers and incomplete or oversized output. The filter closes only
+its own top frame. With a foreign frame above it, the ordered completion marker
+lets the filter release the captured region when that frame flushes. Remaining
+output is passed through. Missing or invalid captured output has a localized
+failure message. Targeted reflection fixtures verify compatible and incompatible
+request and rendering hook signatures.
+
+The request test uses the state after Core normalizes cancellation and
+unsubmitted selections. Core's default `GETPOST` takes the GET value before
+the POST value for each field. Refusal applies to the actual normalized native
+selection and affirmative execution. Subsequent arbitrary third-party
+rewriting or replay of output taken from a buffer is outside this contract.
+The guard operates at the member-list controller hook.
+
+The reproducible Chrome fixture passed 18 cases on the three pinned renderers
+with native select, Select2 and disabled JavaScript, including visibility,
+unrelated options and the enabled, disabled and ineligible variants. It
+invokes the real completion hook after Core renders the selector.
+
+A separate authenticated witness used disposable Core 24.0.3
+(`5c6c7ff6a5112413b1c27221c8d11750afad56f8`), PHP 8.2.36 and MariaDB 10.11.19,
+with one synthetic member and mail disabled. A fresh request confirmed
+default OFF, enablement and disablement. Five native invocations were refused
+with HTTP 403, including direct, stale and mixed requests. Two cancellation
+variants, an unsubmitted selection and an unrelated confirmation returned
+HTTP 200 without business effects. An independent comparison covered 18
+business/mail tables, Documents and the authenticated session after each
+request. No module-processing session keys, subscriptions, invoices, PDFs or
+mail resulted. The application role could read the business tables, with
+writes restricted to fixture administration and authentication tables.
+
+The MySQL wire regression verifies the descriptive notes bypass encrypted
+key/value handling. The native PostgreSQL runner exercises canonical
+replacement ON/OFF at entity 2, reads the exact rows from a separate backend
+and verifies the entity 1 batch/profile settings and idle connection.
+This scope excludes general database-encryption and third-party compatibility.
+
+### PR #118 follow-up under D-021-13
+
+The Core member-list sources pinned above clear the action array before calling
+`Form::selectMassAction()` for `nomassaction`, `presend`, `predelete` and
+`preaffecttag`. They also omit the native option when its permissions fail.
+The filter now skips these paths when Core's action array lacks
+`createsubscription`. With the native option present, the size limit applies
+while finding and filtering the selector. Subsequent confirmation markup
+passes through in order. The filter retains its own completion boundary and
+leaves foreign output frames in place.
+
+The added `test/unit/run.php` regression reproduces the form loss on FU01
+(`dd7c262`) and verifies byte-identical preservation of the opener, CSRF field,
+unrelated category selector and following rows on FU02. It exercises replacement
+ON and OFF, the Core suppression paths, split flushes, a foreign frame and
+re-arming after a selector has already been flushed. Existing cleanup,
+ownership and malformed-selector cases still pass.
+
+A targeted synthetic check used the actual Core 24.0.3 selector renderer and
+342,160 bytes of category options. FU01 dropped the form, token and category
+content with replacement ON, both with and without the native option from
+Core. FU02 retained the output, changing only the native option when it was
+offered and replacement was enabled. Static Chrome DOM checks confirmed the
+controls and remaining rows belonged to the form in the expected order.
+
+The request guard, selection dispatch, setup and business-processing sources
+are byte-identical to FU01. Earlier browser, authenticated controller and
+native PostgreSQL observations remain bound to their FU01 execution identities.
+FU02 adds rendering evidence for IR118-F01/F06 and the presentation portions
+of AC-04 and AC-06. Focused independent delta review remains pending.
+
 ## Issue #110 native Windows PDF path qualification
 
 [Draft PR #114](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/114)

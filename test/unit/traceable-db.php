@@ -42,10 +42,21 @@ function nativeFixture($reconnect = null)
 	check($native->real_connect('localhost', 'fixture', '', '', 0, getenv('MSM_WIRE_SOCKET')), 'private peer connection');
 	return $native;
 }
+class SetupNoteDriver extends DoliDBMysqli
+{
+	public function encrypt($fieldorvalue, $withQuotes = 1)
+	{
+		if (in_array($fieldorvalue, array('Maximum members per batch', 'Replace standard subscription mass action'), true)) {
+			throw new LogicException('Descriptive notes must bypass the encrypted key/value path');
+		}
+		return parent::encrypt($fieldorvalue, $withQuotes);
+	}
+}
 function driverFixture($native = null)
 {
 	// Actual Core driver methods with scripted server responses. No Core bootstrap.
-	$driver = (new ReflectionClass('DoliDBMysqli'))->newInstanceWithoutConstructor();
+	$driver = (new ReflectionClass(($GLOBALS['case'] ?? '') === 'replace-on' || ($GLOBALS['case'] ?? '') === 'batch-save'
+		? SetupNoteDriver::class : DoliDBMysqli::class))->newInstanceWithoutConstructor();
 	$driver->db = $native ?? nativeFixture();
 	$driver->connected = $driver->database_selected = true;
 	$driver->database_name = 'fixture';
@@ -127,6 +138,22 @@ if (($argv[1] ?? '') === '--setup') {
 			if ($case === 'profile-extra') { $_POST['batch_limit'] = '1'; }
 		}
 	}
+	if (strpos($case, 'replace-') === 0) {
+		$setting = 'MEMBERSUBSCRIPTIONMASSACTION_REPLACE_CORE_MASSACTION';
+		$conf->entity = 2;
+		$conf->global->MEMBERSUBSCRIPTIONMASSACTION_MAX_MEMBERS_PER_BATCH = '73';
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST = array('token'=>newToken(), 'action'=>'save_replace_core', 'replace_core_massaction'=>'1');
+		if ($case === 'replace-off') { $conf->global->{$setting} = '1'; unset($_POST['replace_core_massaction']); }
+		if ($case === 'replace-invalid') { $_POST['replace_core_massaction'] = array('1'); }
+		if ($case === 'replace-csrf') { $_POST['token'] = 'forged'; }
+		if ($case === 'replace-admin') { $user->admin = 0; }
+		if ($case === 'replace-external') { $user->socid = 4; }
+		if ($case === 'replace-entity') { $_POST['entity'] = '1'; }
+		if ($case === 'replace-unconfirmed') { $db->query('TEST BATCH VALUE'); }
+		if ($case === 'replace-override') { $_ENV['DOLIBARR_'.$setting] = '1'; $_SERVER['DOLIBARR_'.$setting] = '0'; }
+		if ($case === 'replace-get') { $_SERVER['REQUEST_METHOD'] = 'GET'; }
+	}
 	$sessionFile = null;
 	if ($isCheck) {
 		define('DOL_VERSION', $case === 'core-old' ? '20.0.5' : (getenv('DOLIBARR_TEST_VERSION') ?: '24.0.3'));
@@ -179,6 +206,8 @@ if (($argv[1] ?? '') === '--setup') {
 	$sql = array_values(preg_grep('/^TEST /', wireQueries($thread), PREG_GREP_INVERT));
 	echo json_encode(array('html' => $html, 'profile_error' => $error ?? '', 'profile_notice' => $current['reason'] ?? '',
 		'batch_message' => $batchMessage ?? '', 'inserts' => array_values(preg_grep('/^INSERT INTO /', $sql)),
+		'replacement_message' => $replacementMessage ?? '',
+		'replacement' => $conf->global->MEMBERSUBSCRIPTIONMASSACTION_REPLACE_CORE_MASSACTION ?? null,
 		'check_error' => $checkError ?? '', 'diagnostic' => $diagnostic ?? null, 'denied' => $denied, 'sql' => $sql,
 		'unchanged' => $_SESSION === $sessionBefore && session_status() === $sessionStatus && serialize($conf->global) === $configuration
 			&& ($sessionFile === null || file_get_contents($sessionFile) === $sessionBytes) && (!$isCheck || !file_exists(DOL_DATA_ROOT.'/dolibarr.log'))));
@@ -280,9 +309,10 @@ foreach (array('default', 'capped', 'invalid', 'batch-save', 'batch-unconfirmed'
 	check(!$view['check_error'] && !$view['diagnostic'] && !preg_grep('/@@session.transaction_isolation/', $view['sql']),
 		'Issue66 SAVE and GET do not run diagnostics');
 	$html = $view['html'];
-	check(substr_count($html, '<form method="post">') === ($case === 'profile-extra' ? 2 : 3)
+	check(substr_count($html, '<form method="post">') === ($case === 'profile-extra' ? 3 : 4)
 		&& strpos($html, 'type="number" name="batch_limit" id="batch_limit" min="1" max="1000" step="1"') !== false
-		&& strpos($html, 'name="action" value="save_batch"') !== false, 'Issue67 native independent form '.$case);
+		&& strpos($html, 'name="action" value="save_batch"') !== false
+		&& strpos($html, 'name="action" value="save_replace_core"') !== false, 'Issue67 native independent form '.$case);
 	if ($case === 'default') {
 		check(!$view['inserts'] && strpos($html, 'Using the default of 100') !== false
 			&& strpos($html, 'No Core limit is set. Using 1000.') !== false
@@ -305,6 +335,28 @@ foreach (array('default', 'capped', 'invalid', 'batch-save', 'batch-unconfirmed'
 			&& !$view['profile_error'] && $view['batch_message'] === $message, 'Issue67 separate actual SAVE routing '.$case);
 		check($isBatch ? $view['profile_notice'] === 'MSMProfileSelectionRequired' : strpos($html, 'value="save"') !== false,
 			'Issue67 missing profile never blocks batch SAVE '.$case);
+	}
+}
+
+foreach (array('on'=>'Saved', 'off'=>'Saved', 'invalid'=>'Invalid', 'csrf'=>'MSMInvalidForm', 'entity'=>'MSMInvalidForm',
+	'override'=>'Override', 'unconfirmed'=>'Unconfirmed', 'admin'=>'', 'external'=>'', 'get'=>'') as $case => $message) {
+	$view = setupFixture('replace-'.$case);
+	$allowed = in_array($case, array('on', 'off'), true);
+	$attempted = $allowed || $case === 'unconfirmed';
+	$expected = $message === '' || $message === 'MSMInvalidForm' ? $message : 'MSMReplaceCore'.$message;
+	check(count($view['inserts']) === (int) $attempted && $view['replacement_message'] === $expected
+		&& !$view['profile_error'] && !$view['batch_message'] && !$view['diagnostic']
+		&& $view['replacement'] === ($allowed ? ($case === 'on' ? '1' : '0') : null), 'Issue117 admin route '.$case);
+	if ($attempted) {
+		check(strpos($view['inserts'][0], MSM_REPLACE_CORE_MASSACTION_SETTING) !== false
+			&& strpos($view['inserts'][0], "'Replace standard subscription mass action', 2)") !== false,
+			'Issue117 exact entity setting write '.$case);
+	}
+	check($view['denied'] === in_array($case, array('admin','external'), true), 'Issue117 admin access '.$case);
+	if (!$view['denied']) {
+		check(strpos($view['html'], 'Effective batch limit</td><td>73') !== false
+			&& (strpos($view['html'], 'name="replace_core_massaction" value="1" checked') !== false) === ($case === 'on'),
+			'Issue117 effective view and preserved batch setting '.$case);
 	}
 }
 
@@ -377,7 +429,7 @@ foreach ($checkCases as $case => $expected) {
 		&& strpos($view['html'], dirname(getenv('MSM_WIRE_SOCKET'))) === false, 'Issue66 sanitized output '.$case);
 	if ($case === 'both') {
 		check($check['family'] === 'mysql' && $check['version'] === '8.4.13' && $check['current']['configured'] === false
-			&& substr_count($view['html'], '<form method="post">') === 3
+			&& substr_count($view['html'], '<form method="post">') === 4
 			&& strpos($view['html'], 'Oracle MySQL 8.4.13 (mysqli)') !== false
 			&& strpos($view['html'], 'Observed prerequisites met') !== false && strpos($view['html'], 'No profile saved') !== false,
 			'Issue66 EN wrapped setup and independent actions with no selected profile');

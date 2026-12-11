@@ -6,6 +6,36 @@
 require_once __DIR__.'/../class/corecompatibility.class.php';
 require_once __DIR__.'/batch.lib.php';
 
+const MSM_REPLACE_CORE_MASSACTION_SETTING = 'MEMBERSUBSCRIPTIONMASSACTION_REPLACE_CORE_MASSACTION';
+
+/** Only the explicit effective value 1 enables replacement. */
+function msmReplaceCoreMassAction()
+{
+	global $conf;
+	return in_array($conf->global->{MSM_REPLACE_CORE_MASSACTION_SETTING} ?? null, array('1', 1), true);
+}
+
+function msmConfigureCoreMassAction(array $post, array $session, $user, $method, MsmDatabaseContext $context)
+{
+	if (empty($user->admin) || !msmPositiveBatchLimit($user->id ?? null, 0) || !empty($user->socid)
+		|| !isModEnabled('membersubscriptionmassaction')) {
+		throw new RuntimeException('NotEnoughPermissions');
+	}
+	if ($method !== 'POST' || ($post['action'] ?? null) !== 'save_replace_core'
+		|| array_diff(array_keys($post), array('action', 'token', 'replace_core_massaction'))
+		|| !msmValidCsrf($post['token'] ?? null, $session)) {
+		throw new RuntimeException('MSMInvalidForm');
+	}
+	$value = array_key_exists('replace_core_massaction', $post) ? $post['replace_core_massaction'] : '0';
+	if (!in_array($value, array('0', '1'), true)) { throw new InvalidArgumentException('MSMReplaceCoreInvalid'); }
+	// Match Core's precedence when this row is read on a subsequent request.
+	$key = 'DOLIBARR_'.MSM_REPLACE_CORE_MASSACTION_SETTING;
+	$override = $_SERVER[$key] ?? $_ENV[$key] ?? null;
+	if ($override !== null && $override !== $value) { throw new RuntimeException('MSMReplaceCoreOverride'); }
+	msmStoreModuleSetupSetting(MSM_REPLACE_CORE_MASSACTION_SETTING, $value, 'Replace standard subscription mass action',
+		'MSMReplaceCoreUnavailable', 'MSMReplaceCoreUnconfirmed', $context);
+}
+
 /**
  * Check the module and existing core permissions; external users are excluded.
  * @param User $user Current user

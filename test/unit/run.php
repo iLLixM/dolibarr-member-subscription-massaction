@@ -49,9 +49,9 @@ function restrictedArea($user, $feature, $id, $table, $feature2, $key, $select, 
 	if ($mode !== 1) { throw new RuntimeException('Access check must not terminate the page'); }
 	return $id === $GLOBALS['denied'] ? 0 : 1;
 }
-function GETPOST($key, $type, $method = 0) { return $_POST[$key] ?? ''; }
+function GETPOST($key, $type, $method = 0) { return $method === 2 ? ($_POST[$key] ?? '') : ($_GET[$key] ?? $_POST[$key] ?? ''); }
 function getDolGlobalInt($key, $default = 0) { return $GLOBALS['limit']; }
-function accessforbidden() { throw new RuntimeException('Forbidden'); }
+function accessforbidden($message = '') { throw new RuntimeException($message ?: 'Forbidden'); }
 function dol_now() { return 1000; }
 function dol_buildpath($path, $url = 0)
 {
@@ -144,6 +144,170 @@ $user->create = false; check(!msmCanUse($user), 'creation denied'); $user->creat
 $user->socid = 3; check(!msmCanUse($user), 'external denied'); $user->socid = 0;
 foreach (array('member', 'membersubscriptionmassaction') as $module) { $disabled = array($module); check(!msmCanUse($user), 'disabled module'); }
 $disabled = array();
+
+// Issue #117: the server-rendered Core selector is filtered only when replacement applies.
+$nativeOption = '<option value="createsubscription" data-html="Create subscription">Create subscription</option>';
+$otherOption = '<option value="external" data-html="Other">Other extension</option>';
+$unrelated = '<select id="another" name="another">'.$nativeOption.'</select>';
+foreach (array('absent', '0', '1', '01', 'true', 'array', 'ineligible', 'disabled', 'other-context') as $case) {
+	$conf->global = new stdClass();
+	if ($case !== 'absent') {
+		$conf->global->{MSM_REPLACE_CORE_MASSACTION_SETTING} = $case === 'array' ? array('1')
+			: (in_array($case, array('ineligible', 'disabled', 'other-context'), true) ? '1' : $case);
+	}
+	$user->create = $case !== 'ineligible';
+	$disabled = $case === 'disabled' ? array('membersubscriptionmassaction') : array();
+	$parameters = array('currentcontext'=>$case === 'other-context' ? 'membercard' : 'memberlist');
+	$hook = new ActionsMemberSubscriptionMassaction(null);
+	ob_start();
+	check($hook->addMoreMassActions($parameters, $object, $action) === 0, 'Issue117 compose hooks '.$case);
+	echo $unrelated.'<select class="flat hideobject massactionselect" id="massaction" name="massaction">'
+		.$nativeOption.$otherOption.$hook->resprints.'</select>';
+	check($hook->printFieldPreListTitle($parameters, $object, $action) === 0, 'Issue117 pre-list boundary '.$case);
+	$html = ob_get_clean();
+	check(strpos($html, $unrelated) === 0 && strpos($html, $otherOption) !== false
+		&& strpos($html, 'flat hideobject massactionselect') !== false
+		&& substr_count($html, $nativeOption) === ($case === '1' ? 1 : 2), 'Issue117 exact selector removal '.$case);
+	check((strpos($html, 'value="'.ActionsMemberSubscriptionMassaction::ACTION.'"') !== false)
+		=== !in_array($case, array('ineligible', 'disabled', 'other-context'), true), 'Issue117 module option '.$case);
+	foreach (array(array('massaction'=>'createsubscription', 'confirmmassaction'=>'1'), array('action'=>'createsubscription_confirm', 'confirm'=>'yes'),
+		array('massaction'=>'predelete'), array('action'=>'addsubscription'), array('massaction'=>ActionsMemberSubscriptionMassaction::ACTION)) as $request) {
+		foreach (array('GET', 'POST') as $method) {
+			$_GET = $method === 'GET' ? $request : array();
+			$_POST = $method === 'POST' ? $request : array();
+			$action = $request['action'] ?? '';
+			$massaction = $request['massaction'] ?? '';
+			$refusal = '';
+			try { check($hook->doActions($parameters, $object, $action) === 0, 'Issue117 return to Core'); }
+			catch (RuntimeException $error) { $refusal = $error->getMessage(); }
+			$blocks = ($request['massaction'] ?? '') === 'createsubscription' || $action === 'createsubscription_confirm';
+			check($refusal === ($case === '1' && $blocks ? 'MSMReplaceCoreRefused' : ''), 'Issue117 '.$method.' guard '.$case);
+		}
+	}
+}
+// Stock list.php normalizes cancellation and unsubmitted selections before doActions.
+$conf->global->{MSM_REPLACE_CORE_MASSACTION_SETTING} = '1';
+$params = array('currentcontext'=>'memberlist');
+$hook = new ActionsMemberSubscriptionMassaction(null);
+foreach (array(
+	'cancel native selection'=>array(array(), array('cancel'=>'1', 'massaction'=>'createsubscription', 'confirmmassaction'=>'1'), false),
+	'cancel native booking'=>array(array('action'=>'createsubscription_confirm'), array('cancel'=>'1','confirm'=>'yes'), false),
+	'unsubmitted selection'=>array(array('massaction'=>'createsubscription'), array(), false),
+	'negative confirmation'=>array(array('action'=>'createsubscription_confirm','confirm'=>'no'), array('confirm'=>'yes'), false),
+	'effective selected action'=>array(array('massaction'=>'createsubscription'), array('massaction'=>'predelete','confirmmassaction'=>'1'), true),
+	'effective unrelated action'=>array(array('massaction'=>'predelete'), array('massaction'=>'createsubscription','confirmmassaction'=>'1'), false),
+	'effective confirmation'=>array(array('action'=>'createsubscription_confirm'), array('action'=>'list','confirm'=>'yes'), true),
+	'effective list action'=>array(array('action'=>'list'), array('action'=>'createsubscription_confirm','confirm'=>'yes'), false),
+	'empty GET cancel wins'=>array(array('cancel'=>''), array('action'=>'createsubscription_confirm','cancel'=>'1','confirm'=>'yes'), true),
+) as $case => list($_GET, $_POST, $blocks)) {
+	$action = GETPOST('action', 'aZ09');
+	$massaction = GETPOST('massaction', 'alpha');
+	if (GETPOST('cancel', 'alpha')) { $action = 'list'; $massaction = ''; }
+	if (!GETPOST('confirmmassaction', 'alpha')) { $massaction = ''; }
+	$refusal = '';
+	try { $hook->doActions($params, $object, $action); }
+	catch (RuntimeException $error) { $refusal = $error->getMessage(); }
+	check($refusal === ($blocks ? 'MSMReplaceCoreRefused' : ''), 'Issue117 Core-normalized '.$case);
+}
+
+$selectStart = '<select id="massaction" name="massaction">';
+$formStart = '<form id="searchFormList" method="POST"><input type="hidden" name="token" value="fixture">';
+$largeConfirmation = '<select name="categorie_list[]">'
+	.str_repeat('<option value="123">Synthetic category</option>', 7280).'</select>';
+$listEnd = '<table><tr><td>Remaining rows</td></tr></table></form>';
+foreach (array('on', 'off', 'split', 'foreign', 'preaffecttag', 'predelete', 'presend', 'nomassaction', 'permission') as $case) {
+	$hasNative = in_array($case, array('on', 'off', 'split', 'foreign'), true);
+	$filter = $hasNative && $case !== 'off';
+	$conf->global->{MSM_REPLACE_CORE_MASSACTION_SETTING} = $case === 'off' ? '0' : '1';
+	$arrayofmassactions = $hasNative ? array('createsubscription' => 'Native')
+		: ($case === 'permission' ? array('close' => 'Close') : array());
+	$hook = new ActionsMemberSubscriptionMassaction(null);
+	ob_start();
+	$outer = ob_get_level();
+	$hook->addMoreMassActions($params, $object, $action);
+	$level = ob_get_level();
+	$options = $otherOption.$hook->resprints.'</select>';
+	if ($case === 'foreign') { ob_start(static function ($chunk) { return $chunk; }); }
+	$native = $hasNative ? $nativeOption : '';
+	if ($case === 'split') {
+		echo $formStart.$selectStart.$native;
+		ob_flush();
+		echo $options.$largeConfirmation;
+	} else {
+		echo $formStart.$selectStart.$native.$options.$largeConfirmation;
+	}
+	$hook->printFieldPreListTitle($params, $object, $action);
+	echo $listEnd;
+	if ($case === 'foreign') {
+		ob_end_flush();
+		$hook->printFieldPreListTitle($params, $object, $action);
+	}
+	check(ob_get_level() === $outer, 'FU02 leaves caller buffer intact '.$case);
+	$result = ob_get_clean();
+	check($result === $formStart.$selectStart.($filter ? '' : $native).$options.$largeConfirmation.$listEnd,
+		'FU02 preserves complete oversized confirmation and output order '.$case);
+	check($level === $outer + (int) $filter, 'FU02 buffers only when Core offers the native action '.$case);
+}
+unset($arrayofmassactions);
+$conf->global->{MSM_REPLACE_CORE_MASSACTION_SETTING} = '1';
+
+foreach (array('split flush','clean active','caller end clean','restart after discarded','repeat','repeat after flush',
+	'foreign','incomplete','malformed option','oversized') as $case) {
+	ob_start();
+	$outer = ob_get_level();
+	$hook = new ActionsMemberSubscriptionMassaction(null);
+	$hook->addMoreMassActions($params, $object, $action);
+	$selectEnd = $otherOption.$hook->resprints.'</select>';
+	if ($case === 'split flush' || $case === 'clean active') {
+		echo $selectStart.$nativeOption;
+		ob_flush();
+		if ($case === 'clean active') {
+			ob_clean();
+			echo $selectStart.$nativeOption;
+		}
+		echo $selectEnd;
+	} elseif ($case === 'caller end clean' || $case === 'restart after discarded') {
+		echo $selectStart;
+		ob_end_clean();
+		if ($case === 'restart after discarded') {
+			$hook->addMoreMassActions($params, $object, $action);
+			echo $selectStart.$nativeOption.$selectEnd;
+		}
+	} elseif ($case === 'repeat' || $case === 'repeat after flush') {
+		echo $selectStart.$nativeOption.$selectEnd;
+		if ($case === 'repeat after flush') { ob_flush(); }
+		$hook->addMoreMassActions($params, $object, $action);
+		check(ob_get_level() === $outer + 1, 'Issue117 repeated invocation owns one buffer');
+		echo $selectStart.$nativeOption.$selectEnd;
+	} elseif ($case === 'foreign') {
+		ob_start(static function ($chunk) { return $chunk; });
+		echo $selectStart.$nativeOption.$selectEnd;
+		$hook->printFieldPreListTitle($params, $object, $action);
+		check(ob_get_level() === $outer + 2, 'Issue117 foreign frame left open');
+		echo 'foreign suffix';
+		ob_end_flush();
+		$hook->printFieldPreListTitle($params, $object, $action);
+	} elseif ($case === 'oversized') {
+		echo str_repeat('x', 262145).$selectStart.$nativeOption.$selectEnd;
+	} elseif ($case === 'malformed option') {
+		echo $selectStart.'<option value="createsubscription">Invalid'.$selectEnd;
+	} else {
+		echo $selectStart.$nativeOption;
+	}
+	$hook->printFieldPreListTitle($params, $object, $action);
+	check(ob_get_level() === $outer, 'Issue117 completion releases own frame '.$case);
+	echo 'remaining rows';
+	$result = ob_get_clean();
+	$failed = in_array($case, array('caller end clean','incomplete','malformed option','oversized'), true);
+	check(strpos($result, $nativeOption) === false
+		&& (strpos($result, 'MSMReplaceCoreRenderFailed') !== false) === $failed
+		&& substr_count($result, $otherOption) === ($failed ? 0 : (strpos($case, 'repeat') === 0 ? 2 : 1))
+		&& substr($result, -14) === 'remaining rows'
+		&& (strpos($result, 'foreign suffix') !== false) === ($case === 'foreign')
+		&& strpos($result, 'msm-massaction-end-') === false, 'Issue117 lifecycle '.$case);
+}
+$_GET = $_POST = array(); $action = $massaction = ''; $disabled = array(); $user->create = true; unset($conf->global);
+
 $session = array('unrelated' => array('keep' => true));
 $token = msmCreateRun($session, array(2, 1), 11, 1, 1000);
 check((bool) preg_match('/^[a-f0-9]{32}$/D', $token), 'opaque token');
@@ -319,6 +483,11 @@ foreach (array('en_US', 'de_DE', 'fr_FR') as $locale) {
 	$catalogs[$locale] = file_get_contents(__DIR__.'/../../langs/'.$locale.'/membersubscriptionmassaction.lang');
 }
 $required = requiredModuleTranslations(dirname(__DIR__, 2));
+foreach (array('de_DE'=>'💶 Beiträge gesammelt verarbeiten', 'en_US'=>'💶 Bulk process subscriptions',
+	'fr_FR'=>'💶 Traitement groupé des cotisations') as $locale => $label) {
+	check(preg_match('/^MSMAction=(.+)$/mu', $catalogs[$locale], $entry) === 1 && $entry[1] === $label,
+		'Issue117 exact UTF-8 action label '.$locale);
+}
 $catalogCount = validateModuleCatalogs($catalogs, $required);
 check($catalogCount > 0, 'DE/EN/FR catalog parity and production references');
 $negativeCatalogs = array(
@@ -394,7 +563,8 @@ $object = null;
 $action = '';
 if (get_class($hook) !== 'ActionsMemberSubscriptionMassaction') { exit(3); }
 if (is_subclass_of($hook, 'CommonHookActions')) {
-	foreach (array('addMoreMassActions' => array(4, 3), 'doMassActions' => array(4, 3), '__construct' => array(1, 1)) as $method => list($total, $required)) {
+	foreach (array('addMoreMassActions' => array(4, 3), 'doMassActions' => array(4, 3), 'doActions' => array(4, 3),
+		'printFieldPreListTitle' => array(4, 3), '__construct' => array(1, 1)) as $method => list($total, $required)) {
 		$r = new ReflectionMethod($hook, $method);
 		if ($r->getNumberOfParameters() !== $total || $r->getNumberOfRequiredParameters() !== $required
 			|| ($total === 4 && (!$r->getParameters()[1]->isPassedByReference() || !$r->getParameters()[2]->isPassedByReference()))) { exit(4); }
@@ -433,9 +603,13 @@ $hookCases = array(
 	'F93-01 relaxed abstract constructor with optional prototype' => array('abstract class Ctor {abstract public function __construct($db = null);} abstract class CommonHookActions extends Ctor {abstract public function __construct($db = null);}', false),
 	'private optional parent method' => array('class CommonHookActions {private function doMassActions'.$optionalAction.' {}}', true),
 );
-foreach (array('addMoreMassActions', 'doMassActions') as $method) {
+foreach (array('addMoreMassActions', 'doMassActions', 'doActions', 'printFieldPreListTitle') as $method) {
 	$hookCases['concrete optional action '.$method] = array('class CommonHookActions {public function '.$method.$optionalAction.' {}}', false);
 	$hookCases['abstract optional action '.$method] = array('abstract class CommonHookActions {abstract public function '.$method.$optionalAction.';}', false);
+}
+foreach (array('doActions', 'printFieldPreListTitle') as $method) {
+	$hookCases['required manager '.$method] = array('class CommonHookActions {public function '.$method.$requiredManager.' {}}', true);
+	$hookCases['final lifecycle hook '.$method] = array('class CommonHookActions {final public function '.$method.$optionalManager.' {}}', false);
 }
 foreach ($hookCases as $label => list($declaration, $accepted)) {
 	inheritanceProbe($declaration, 'actions_membersubscriptionmassaction.class.php', $hookChecks,

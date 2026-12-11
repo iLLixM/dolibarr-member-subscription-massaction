@@ -1,6 +1,16 @@
 # Copyright (C) 2026 iLLixM
 # SPDX-License-Identifier: GPL-3.0-or-later
-MSMAction=Create member subscriptions (bulk)
+MSMAction=💶 Bulk process subscriptions
+MSMMassActionSetup=Mass actions
+MSMReplaceCoreLabel=Replace standard mass action
+MSMReplaceCoreHelp=When enabled, the module action replaces the standard subscription mass action for users who can use the module. Individual subscription creation remains available.
+MSMReplaceCoreSaved=The standard mass action setting was saved.
+MSMReplaceCoreInvalid=The standard mass action setting is invalid.
+MSMReplaceCoreOverride=A deployment override prevents this change.
+MSMReplaceCoreUnavailable=The standard mass action setting is currently unavailable.
+MSMReplaceCoreUnconfirmed=The save could not be confirmed. Reload the settings to check the effective value.
+MSMReplaceCoreRefused=The standard subscription mass action is disabled. Use the module action from the member list.
+MSMReplaceCoreRenderFailed=The mass actions could not be displayed safely. Reload the member list.
 MSMBack=Back to the member list
 MSMCounts=%s selected · %s eligible · %s invalid · %s with warnings · non-binding eligible total: %s
 MSMDescription=Bulk booking with optional invoices and emails.

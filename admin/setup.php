@@ -26,6 +26,9 @@ $diagnostic = null;
 $saveBatch = $method === 'POST' && ($_POST['action'] ?? null) === 'save_batch';
 $batchMessage = $saveBatch ? 'MSMBatchSetupUnavailable' : '';
 $batchSaved = false;
+$saveReplacement = $method === 'POST' && ($_POST['action'] ?? null) === 'save_replace_core';
+$replacementMessage = $saveReplacement ? 'MSMReplaceCoreUnavailable' : '';
+$replacementSaved = false;
 try {
 	if ($check) { msmValidateProfileCheck($_POST, $_SESSION, $user, $method, $conf->entity ?? null); }
 	$databaseContext = new MsmDatabaseContext($db);
@@ -42,10 +45,19 @@ try {
 			if (in_array($e->getMessage(), array('NotEnoughPermissions', 'MSMInvalidForm',
 				'MSMBatchSetupInvalidInput', 'MSMBatchSetupUnconfirmed'), true)) { $batchMessage = $e->getMessage(); }
 		}
+	} elseif ($saveReplacement) {
+		try {
+			msmConfigureCoreMassAction($_POST, $_SESSION, $user, $method, $databaseContext);
+			$replacementMessage = 'MSMReplaceCoreSaved';
+			$replacementSaved = true;
+		} catch (Throwable $e) {
+			if (in_array($e->getMessage(), array('NotEnoughPermissions', 'MSMInvalidForm', 'MSMReplaceCoreInvalid',
+				'MSMReplaceCoreOverride', 'MSMReplaceCoreUnconfirmed'), true)) { $replacementMessage = $e->getMessage(); }
+		}
 	}
 	if (!$check) {
 		$profiles = new MsmTransactionProfile($moduleDb, new MsmDatabaseState($moduleDb, $databaseContext), (int) $conf->entity);
-		if ($method === 'POST' && !$saveBatch) { $profiles->configure($_POST, $_SESSION, $user, $method); $saved = true; }
+		if ($method === 'POST' && !$saveBatch && !$saveReplacement) { $profiles->configure($_POST, $_SESSION, $user, $method); $saved = true; }
 		$current = $profiles->current();
 	}
 } catch (Throwable $e) {
@@ -136,6 +148,14 @@ if (!$limits['core_configured']) {
 print '</td></tr><tr class="oddeven"><td>'.msmText('MSMBatchSetupEffective').'</td><td>'.$limits['effective'].'</td></tr></table>';
 print '<p>'.msmText('MSMBatchSetupCapacity').'</p>';
 print '<button type="submit" class="button" name="action" value="save_batch">'.msmText('Save').'</button></form>';
+
+print load_fiche_titre($langs->trans('MSMMassActionSetup'));
+if ($replacementMessage) { print '<div class="'.($replacementSaved ? 'ok' : 'error').'">'.msmText($replacementMessage).'</div>'; }
+print '<form method="post"><input type="hidden" name="token" value="'.dol_escape_htmltag(newToken()).'">';
+print '<p><label><input type="checkbox" name="replace_core_massaction" value="1"'
+	.(msmReplaceCoreMassAction() ? ' checked' : '').'> '.msmText('MSMReplaceCoreLabel').'</label></p>';
+print '<p>'.msmText('MSMReplaceCoreHelp').'</p>';
+print '<button type="submit" class="button" name="action" value="save_replace_core">'.msmText('Save').'</button></form>';
 
 llxFooter(); if (!$check && isset($databaseContext)) {
 	try { $databaseContext->requireCurrent(); $db->close(); }
