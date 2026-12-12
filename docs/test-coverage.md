@@ -100,7 +100,13 @@ The request guard, selection dispatch, setup and business-processing sources
 are byte-identical to FU01. Earlier browser, authenticated controller and
 native PostgreSQL observations remain bound to their FU01 execution identities.
 FU02 adds rendering evidence for IR118-F01/F06 and the presentation portions
-of AC-04 and AC-06. Focused independent delta review remains pending.
+of AC-04 and AC-06. The final independent review subsequently passed 17/17
+synthetic PHP scenarios and 33/33 completion-marker split positions. The
+reported FU02 Chrome execution remains implementation-reported. D-021-14
+accepted FU01 and FU02 and resolved IR118-F01–F04 and F06. PR #118 merged at
+`8be5638bd215d6f76a9d28b5be55c0e9ef257dfc`, with the same tree as FU02
+candidate `884cf736cd39da2b81e9b2c2385fcbb60fe6f1f1` and test merge
+`22f4346098a06eb74f90d411ff6c596b874fee20`. [D-021-14](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7637826763)
 
 ### Issue #119 native mass-action pictogram
 
@@ -143,9 +149,37 @@ the shared recognition-tag, refusal, buffer lifecycle and large confirmation
 checks. These display fixtures use pinned Core code without a live
 installation, authentication or business operations.
 
+The final independent review verified all 81 manifest entries and all 78
+case records and DOM documents. Browser execution remains
+implementation-reported. D-021-16 accepted Issue #119 AC-01–05 and
+PR120-FU01-01–05 on corrected candidate
+`60a5c63bf38ccffd070b94fdeb51840b4d05344f` and resolved IR120-F01/F02.
+The scope excludes arbitrary HTML-containing custom translations.
+[D-021-16](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7650337684)
+
+## Integrated 0.2.1 development evidence
+
+The final qualified PR #120 test merge
+`04b9995c9040375ae39b6375508945e56aedab72` and integrated development Main
+`02ab48fbc28eb28076e7aeb1dc97574422f3b273` share tree
+`3df3b8dd97d0f447096be8faf76b8ca3fc763124`. The two evidence layers retain
+their actual checkout commits. D-021-18 accepted AP-021-04 and both CI
+layers, and froze this development scope for Standard Release without a
+beta. The stable versioning candidate and future integrated stable Main
+have their own CI gates. [Integration record](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7650367272) · [D-021-18](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7650742900)
+
+| Execution source | Workflow | First attempt |
+| --- | --- | --- |
+| PR #120 test merge | Standard | [9/9 PASS · 48948992069/1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/48948992069/attempts/1) |
+| PR #120 test merge | Full Regression | [12/12 PASS · 48948992126/1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/48948992126/attempts/1) |
+| PR #120 test merge | Hosted CF-03 | [1/1 PASS · 48948992119/1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/48948992119/attempts/1) |
+| PR #120 test merge | PostgreSQL | [2/2 PASS · 48948992071/1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/48948992071/attempts/1) |
+| Integrated development Main | Standard push | [9/9 PASS · 48966036040/1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/48966036040/attempts/1) |
+| Integrated development Main | PostgreSQL push | [2/2 PASS · 48966036054/1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/actions/runs/48966036054/attempts/1) |
+
 ## Issue #110 native Windows PDF path qualification
 
-[Draft PR #114](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/114)
+[PR #114](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/114)
 covers C05-09 (PDF generation and verification) and C06-05 (attachment
 re-verification). [D-021-08](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7602860036)
 accepts the comparative synthetic filesystem witness on Windows 11 Pro build
@@ -176,9 +210,11 @@ DOCUMENTED LIMITATIONS. IR114-F01 and F04 are accepted and non-blocking.
 IR114-F02 is accepted as a non-blocking residual risk. FU02 addresses
 IR114-F03 through documentation and carries forward the accepted FU01 evidence
 for byte-identical production code and witness. The actual native execution
-remains bound to FU01. Strict canonical path identity and the
+remains bound to FU01. D-021-10 accepted IR114-F03 as resolved and merged
+PR #114 at `6c1d5903b7e3fb021df83714b10f220468aa95b7`. Issue #110 is closed.
+Strict canonical path identity and the
 [witness limitations](test-strategy.md#native-windows-pdf-filesystem-witness)
-remain applicable.
+remain applicable. [D-021-10](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7634186786)
 
 **Supplementary installed result.** The reporter confirmed that one synthetic
 booking with a linked customer produced a validated invoice and displayed
@@ -202,7 +238,7 @@ integration gates. [Reporter confirmation](https://github.com/iLLixM/dolibarr-me
 
 **Scope and evidence.** Env A, Dolibarr 24.0.3 (Core `5c6c7ff6a5112413b1c27221c8d11750afad56f8`), MariaDB 10.11.19/native mysqli, MariaDBSnapshot, PHP Web/CLI 8.2.36, Sponge PDF model, en_US, two synthetic members with existing linked customers. Each case created exactly one intended EUR 120.00 contribution and one linked validated invoice (quantity one, VAT zero, unpaid, no observed payment/bank row-count changes). Full native timestamp values in the confirmed subscription, member end and invoice-line start/end were independently reconciled; both original PDFs were independently rendered, visually inspected and rehashed. Native periods appear separately from the date-free description. Original persisted completed results show verified PDFs and mail unselected. The review verified 12/12 handoff manifest entries and 49/49 original-evidence entries. It independently corroborated five critical module/Core file hashes, not every pinned file or a complete opcode trace. Protected originals remain operator-held.
 
-**Disposition and limits.** F111-01 PASS / RESOLVED (16/16); F111-02 RESOLVED; the binding rule is the full confirmed membership period for every new contribution invoice line, inclusive last covered calendar date, regardless of mandatory-period setting. No additional day/exclusive-end conversion; no retrospective invoice modification. Native period presentation is intended. Core's configuration-dependent cloning behavior was reviewed but not executed; no additional witness required for integration. IR111-F01 accepts actual PHP 8.2.36 and the retained shared FPM patch difference. IR111-F02 accepts the absent independent Case A mail-capture comparison; original confirmation, persisted not_selected and zero recorded handoffs support mail-off. Case B's unchanged capture comparison is recorded, not independently recalculated from raw inventories. No external delivery claim. IR111-F03 accepts the bounded cloning implication. IR111-F04 defers helper improvements: admission/checker/extraction interruptions were reconciled without repeating a booking or regenerating the PDF. IR111-F05 accepts evidence granularity (backup verification and restoration recorded, not independently re-verifying protected backup bytes, complete host logs, all historical helper revisions or every B/C observation). The original Env A deployment and product setting were restored; the shared PHP patch differs. IR111-F06 is addressed by this documentation synchronization, subject to acceptance of AP-021-01. No additional real booking or cross-profile campaign required; alternative Core versions, profiles, PDF models, tax/rounding configurations, Windows, cloning and production are not newly qualified.
+**Disposition and limits.** F111-01 PASS / RESOLVED (16/16); F111-02 RESOLVED; the binding rule is the full confirmed membership period for every new contribution invoice line, inclusive last covered calendar date, regardless of mandatory-period setting. No additional day/exclusive-end conversion; no retrospective invoice modification. Native period presentation is intended. Core's configuration-dependent cloning behavior was reviewed but not executed; no additional witness required for integration. IR111-F01 accepts actual PHP 8.2.36 and the retained shared FPM patch difference. IR111-F02 accepts the absent independent Case A mail-capture comparison; original confirmation, persisted not_selected and zero recorded handoffs support mail-off. Case B's unchanged capture comparison is recorded, not independently recalculated from raw inventories. No external delivery claim. IR111-F03 accepts the bounded cloning implication. IR111-F04 defers helper improvements: admission/checker/extraction interruptions were reconciled without repeating a booking or regenerating the PDF. IR111-F05 accepts evidence granularity (backup verification and restoration recorded, not independently re-verifying protected backup bytes, complete host logs, all historical helper revisions or every B/C observation). The original Env A deployment and product setting were restored; the shared PHP patch differs. D-021-06 resolved IR111-F06 with documented limitations on integration of AP-021-01. No additional real booking or cross-profile campaign required; alternative Core versions, profiles, PDF models, tax/rounding configurations, Windows, cloning and production are not newly qualified.
 
 Synthetic `test/unit/invoice.php` success and negative `period` mode (missing end date) and PostgreSQL scratch-business adapter evidence remain distinct from the real Env A witness. This documentation update does not claim a new execution or change the prior qualification boundaries.
 
