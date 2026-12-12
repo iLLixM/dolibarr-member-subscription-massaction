@@ -102,6 +102,23 @@ native PostgreSQL observations remain bound to their FU01 execution identities.
 FU02 adds rendering evidence for IR118-F01/F06 and the presentation portions
 of AC-04 and AC-06. Focused independent delta review remains pending.
 
+### Issue #119 native mass-action pictogram
+
+The display fixture uses the actual `img_picto()`, `Form::selectMassAction()`,
+Select2 templates and HTML entity decoder from the same three Core pins.
+Chrome loads the pinned Font Awesome stylesheet and solid webfont. With
+replacement OFF, both subscription actions display the same payment pictogram.
+With replacement ON, only the module action remains for eligible users.
+The fixture checks the dropdown markup, computed glyph and loaded font, and
+the text of the selected value. Native select and JavaScript-disabled cases
+retain the plain localized label. The fixture records individual results and
+sanitized DOM output. It does not submit forms or run business operations.
+
+The synthetic unit runner checks the new option markup and shared recognition
+tag, DE/EN/FR labels and catalog parity, and the existing refusal and output
+lifecycle cases, including oversized unrelated confirmation content.
+The earlier #118 tests retain their original source identities.
+
 ## Issue #110 native Windows PDF path qualification
 
 [Draft PR #114](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/114)

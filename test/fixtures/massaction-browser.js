@@ -16,13 +16,16 @@ const pins = {
     '24.0.3':'5c6c7ff6a5112413b1c27221c8d11750afad56f8'
 };
 const files = ['htdocs/core/class/commonhookactions.class.php','htdocs/core/class/html.form.class.php',
-    'htdocs/core/lib/ajax.lib.php','htdocs/includes/jquery/js/jquery.min.js',
+    'htdocs/core/lib/functions.lib.php','htdocs/core/lib/ajax.lib.php','htdocs/core/js/lib_head.js.php',
+    'htdocs/includes/jquery/js/jquery.min.js',
     'htdocs/includes/jquery/plugins/select2/dist/js/select2.full.min.js',
-    'htdocs/includes/jquery/plugins/select2/dist/css/select2.min.css'];
+    'htdocs/includes/jquery/plugins/select2/dist/css/select2.min.css',
+    'htdocs/theme/common/fontawesome-5/css/all.min.css',
+    'htdocs/theme/common/fontawesome-5/webfonts/fa-solid-900.woff2'];
 for (const [version,pin] of Object.entries(pins)) {
     const core = join(root,'core-'+version);
     fs.mkdirSync(core);
-    const archive = execFileSync('git',['-C',coreRepo,'archive',pin,...files]);
+    const archive = execFileSync('git',['-C',coreRepo,'archive',pin,...files],{maxBuffer:4*1024*1024});
     execFileSync('tar',['-xf','-','-C',core],{input:archive});
     console.log(JSON.stringify({version,core:pin}));
 }
@@ -62,7 +65,7 @@ function send(method, params={}, sessionId) {
     });
 }
 async function run(){
-    const labels={en_US:'💶 Bulk process subscriptions',fr_FR:'💶 Traitement groupé des cotisations',de_DE:'💶 Beiträge gesammelt verarbeiten'};
+    const labels={en_US:'Bulk process subscriptions',fr_FR:'Traitement groupé des cotisations',de_DE:'Beiträge gesammelt verarbeiten'};
     for(const version of ['22.0.5','23.0.4','24.0.3']){
         for(const [mode,setting,who,locale,scriptless] of [['native','1','eligible','en_US',false],['select2','1','eligible','fr_FR',false],
             ['select2','0','eligible','de_DE',false],['select2','1','ineligible','en_US',false],['nojscss','1','eligible','en_US',true],
@@ -88,13 +91,17 @@ async function run(){
             const {outerHTML:markup}=await call('DOM.getOuterHTML',{nodeId:dom.nodeId});
             fs.writeFileSync(join(root,name+(scriptless?'-js-disabled':'')+'.cdp.html'),markup);
             const select=markup.match(/<select[^>]*id="massaction"[^>]*>(.*?)<\/select>/s)[1];
-            const options=[...select.matchAll(/<option value="([^"]+)"[^>]*>(.*?)<\/option>/gs)].map(x=>[x[1],x[2]]);
+            const options=[...select.matchAll(/<option value="([^"]+)"[^>]*>(.*?)<\/option>/gs)].map(x=>[x[1],x[2].replace(/<[^>]+>/g,'')]);
             const effective=setting==='1'&&who==='eligible';
             const expected=['0','close',...(effective?[]:['createsubscription']),'thirdparty',...(who==='eligible'?['memberSubscriptionMassactionStart']:[])];
             assert.deepEqual(options.map(x=>x[0]),expected,name);
-            if (who==='eligible') assert.equal(options.at(-1)[1],labels[locale]);
+            if (who==='eligible') {
+                assert.equal(options.at(-1)[1],labels[locale]);
+                assert.match(select,/<option value="memberSubscriptionMassactionStart" data-html="[^"]+"[^>]*>[^<]+<\/option>/,name);
+            }
             assert(markup.includes('<select name="other" id="other"><option value="createsubscription">Other selector</option></select>'),name);
             const result=markup.match(/<pre id="result">(.*?)<\/pre>/s)[1];
+            let appearance=null;
             if(scriptless) {
                 assert.equal(result,'script did not execute',name);
                 assert(!markup.includes('role="combobox"'),name);
@@ -103,9 +110,25 @@ async function run(){
                 const state=JSON.parse(result);
                 assert.equal(state.select2,mode==='select2',name);
                 assert.deepEqual([state.before,state.after,state.cleared,state.canSubmit],[false,true,true,true],name);
-                if(state.select2) assert.deepEqual(state.dropdown,options.map(x=>x[1]),name);
+                if(state.select2) {
+                    assert.deepEqual(state.dropdown.map(item=>item.text),options.map(x=>x[1]),name);
+                    assert.equal(state.fontLoaded,true,name);
+                    const module = state.dropdown[expected.indexOf('memberSubscriptionMassactionStart')];
+                    const native = state.dropdown[expected.indexOf('createsubscription')];
+                    for (const item of [module,native].filter(Boolean)) {
+                        assert.match(item.markup,/class="[^"]*\bfa-money-check-alt\b[^"]*\bpictofixedwidth\b/,name);
+                        assert.equal(item.glyph,'"\uf53d"',name);
+                        assert.equal(item.visible,true,name);
+                    }
+                    if (module && native) {
+                        assert.equal(module.markup,native.markup,name);
+                        assert.equal(module.glyph,native.glyph,name);
+                    }
+                    assert.deepEqual(state.selected,{text:module?labels[locale]:'Native subscription',icon:false},name);
+                    appearance={module:module??null,native:native??null,selected:state.selected,fontLoaded:state.fontLoaded};
+                }
             }
-            console.log(JSON.stringify({version,mode,setting,eligible:who==='eligible',scriptless,options:expected,status:'PASS'}));
+            console.log(JSON.stringify({version,mode,setting,eligible:who==='eligible',scriptless,options:expected,appearance,status:'PASS'}));
             await send('Target.closeTarget',{targetId});
         }
     }

@@ -11,16 +11,11 @@ $locale = $argv[5];
 define('DOL_VERSION', $version);
 define('DOL_DOCUMENT_ROOT', $argv[6].'/core-'.$version.'/htdocs');
 define('DOL_URL_ROOT', '');
+require DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require DOL_DOCUMENT_ROOT.'/core/lib/ajax.lib.php';
 require DOL_DOCUMENT_ROOT.'/core/class/html.form.class.php';
 require dirname(__DIR__, 2).'/class/actions_membersubscriptionmassaction.class.php';
-function getDolGlobalString($key, $default = '') { return $key === 'MAIN_USE_JQUERY_MULTISELECT' ? '1' : $default; }
-function getNonce() { return 'fixture'; }
-function dol_escape_htmltag($value) { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
-function dol_escape_js($value) { return addslashes($value); }
-function getEntity($element) { return '1'; }
-function restrictedArea(...$args) { return 1; }
-function isModEnabled($module) { return true; }
+function restrictedArea(...$args) { throw new LogicException('Object access is outside the display fixture'); }
 $user = new class($eligible) {
 	public $id = 1;
 	public $socid = 0;
@@ -39,7 +34,9 @@ $langs = new class($locale) {
 	public function load($domain) {}
 };
 $conf = (object) array('use_javascript_ajax'=>$mode !== 'nojscss', 'dol_optimize_smallscreen'=>$mode === 'native',
-	'global'=>(object) array(MSM_REPLACE_CORE_MASSACTION_SETTING=>$setting));
+	'theme'=>'eldy', 'currency'=>'EUR', 'cache'=>array('nonce'=>'fixture'),
+	'modules'=>array('member'=>true, 'membersubscriptionmassaction'=>true),
+	'global'=>(object) array('MAIN_USE_JQUERY_MULTISELECT'=>'1', MSM_REPLACE_CORE_MASSACTION_SETTING=>$setting));
 $hookmanager = new class {
 	public $resPrint;
 	private $extension;
@@ -53,19 +50,25 @@ $hookmanager = new class {
 	}
 };
 $assets = 'core-'.$version.'/htdocs/includes/jquery';
+$iconCss = 'core-'.$version.'/htdocs/theme/common/fontawesome-5/css/all.min.css';
+$coreHead = file_get_contents(DOL_DOCUMENT_ROOT.'/core/js/lib_head.js.php');
+if (!preg_match('/^function htmlEntityDecodeJs\(inp\)\{.*?^\}/ms', $coreHead, $decoder)) { exit(65); }
 echo '<!DOCTYPE html><html lang="en"><meta charset="UTF-8"><title>Mass-action fixture</title>';
 echo '<style>.hideobject {display:none}</style><link rel="stylesheet" href="'.$assets.'/plugins/select2/dist/css/select2.min.css">';
+echo '<link rel="stylesheet" href="'.$iconCss.'">';
 echo '<script src="'.$assets.'/js/jquery.min.js"></script><script src="'.$assets.'/plugins/select2/dist/js/select2.full.min.js"></script>';
+echo '<script>'.$decoder[0].'</script>';
 echo '<body><form action="/adherents/list.php"><input type="checkbox" class="checkforselect">';
 $form = new Form(null);
-echo $form->selectMassAction('', array('close'=>'Close', 'createsubscription'=>'Native subscription'));
+$arrayofmassactions = array('close'=>'Close', 'createsubscription'=>img_picto('', 'payment', 'class="pictofixedwidth"').'Native subscription');
+echo $form->selectMassAction('', $arrayofmassactions);
 $hookmanager->executeHooks('printFieldPreListTitle', array());
 echo '</form><select name="other" id="other"><option value="createsubscription">Other selector</option></select>';
 echo '<pre id="result">script did not execute</pre>';
 ?>
 <script>
 window.addEventListener('load', function () {
- setTimeout(function () {
+ setTimeout(async function () {
   const box = document.querySelector('.checkforselect');
   const select = document.querySelector('#massaction');
   const button = document.querySelector('[name=confirmmassaction]');
@@ -78,14 +81,26 @@ window.addEventListener('load', function () {
   select.value='close';
   select.dispatchEvent(new Event('change', {bubbles:true}));
   const canSubmit = !button.disabled;
-  let dropdown = null;
+  let dropdown = null, selected = null, fontLoaded = false;
   if (select2) {
    jQuery(select).select2('open');
-   dropdown = Array.from(document.querySelectorAll('.select2-results__option'), node=>node.textContent);
+   const results = [...document.querySelectorAll('.select2-results__option')];
+   await document.fonts.ready;
+   dropdown = results.map(node => {
+    const icon = node.querySelector('.pictofixedwidth');
+    return {text:node.textContent, markup:icon?.outerHTML ?? null,
+     glyph:icon ? getComputedStyle(icon, '::before').content : null,
+     visible:!!icon && icon.getBoundingClientRect().width > 0};
+   });
+   fontLoaded = [...document.fonts].some(font => font.family === 'Font Awesome 5 Free' && font.weight === '900' && font.status === 'loaded');
    jQuery(select).select2('close');
+   select.value = choices.some(([value]) => value === 'memberSubscriptionMassactionStart') ? 'memberSubscriptionMassactionStart' : 'createsubscription';
+   select.dispatchEvent(new Event('change', {bubbles:true}));
+   const current = document.querySelector('.select2-selection__rendered');
+   selected = {text:current.textContent, icon:!!current.querySelector('.pictofixedwidth')};
   }
   box.click();
-  document.querySelector('#result').textContent = JSON.stringify({choices,select2,before,after,cleared:!visible(),canSubmit,dropdown});
+  document.querySelector('#result').textContent = JSON.stringify({choices,select2,before,after,cleared:!visible(),canSubmit,dropdown,selected,fontLoaded});
  }, 350);
 });
 </script>
