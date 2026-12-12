@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixes
+
+- Require valid file size, modification time and SHA-256 evidence before marking invoice PDFs as verified. Reject incomplete evidence during attachment re-verification ([#122](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/122)).
+
 ## 0.2.1
 
 ### Changes

@@ -2,6 +2,7 @@
 /* Copyright (C) 2026 iLLixM
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
+ob_start(); // Later descriptor cases open real temporary file sessions.
 require __DIR__.'/booking.php';
 require __DIR__.'/../../class/invoicepdf.class.php';
 $pdfBaseline = $passed;
@@ -14,6 +15,17 @@ class PdfInvoiceDouble
 class PdfServiceDouble extends MsmInvoicePdfService
 {
 	public $root; public $object; public $mode = '';
+	public $statOverride; public $digestOverride;
+	public $generations = 0;
+	public $profile;
+	public function generateWithEvidence(array $identity, $user, MsmFileBookingCheckpoint $checkpoint, $memberId)
+	{
+		// Native context is covered by the PostgreSQL runner. Keep its exact file-session effect claim here.
+		$checkpoint->requirePostgreSQLPdfEvidence($memberId, $identity, $user, $this->profile);
+		return $this->generate($identity, $user);
+	}
+	protected function fileStat($path) { return $this->statOverride ?? parent::fileStat($path); }
+	protected function fileDigest($path) { return $this->digestOverride ?? parent::fileDigest($path); }
 	protected function currentUser($user) { return $user; }
 	protected function entityRoot($entity) { return $this->root; }
 	protected function load(array $identity, $user)
@@ -24,6 +36,7 @@ class PdfServiceDouble extends MsmInvoicePdfService
 	}
 	protected function generateCore($invoice, $model, $outputlangs)
 	{
+		$this->generations++;
 		if ($this->mode === 'negative') { return -1; }
 		if ($this->mode === 'exception') { throw new RuntimeException('synthetic'); }
 		$dir = $this->root.'/'.$invoice->ref;
@@ -75,9 +88,62 @@ $verified = $pdf->generate($identity, $user);
 verify($verified['status'] === 'verified' && $verified['name'] === 'INV-SYNTHETIC.pdf' && $verified['size'] > 5, 'verified generated PDF descriptor');
 $attachment = $pdf->attachment($identity, $verified, $user);
 verify($attachment['sha256'] === $verified['sha256'] && strpos($attachment['_path'], $root.'/') === 0, 'attachment re-resolved below entity root');
+verify(is_int($verified['size']) && is_int($verified['mtime'])
+	&& $verified['sha256'] === hash_file('sha256', $attachment['_path']), '#122 positive native evidence');
+$pdf->statOverride = array('size' => $verified['size'], 'mtime' => -1);
+$signedTime = $pdf->attachment($identity, array_replace($verified, array('mtime' => -1)), $user);
+verify($signedTime['mtime'] === -1, '#122 native signed timestamp is retained');
+$pdf->statOverride = null;
+foreach (array('name', 'size', 'mtime', 'sha256') as $field) {
+	$incomplete = $verified;
+	unset($incomplete[$field]);
+	fails(static function () use ($pdf, $identity, $incomplete, $user) {
+		$pdf->attachment($identity, $incomplete, $user);
+	}, $field === 'name' ? 'MSMPdfChanged' : 'MSMPdfInvalid');
+}
+foreach (array('size' => '20', 'mtime' => false, 'sha256' => strtoupper($verified['sha256'])) as $field => $value) {
+	fails(static function () use ($pdf, $identity, $verified, $field, $value, $user) {
+		$pdf->attachment($identity, array_replace($verified, array($field => $value)), $user);
+	}, 'MSMPdfInvalid');
+}
 file_put_contents($attachment['_path'], "%PDF-1.4\nchanged\n");
 fails(static function () use ($pdf, $identity, $verified, $user) { $pdf->attachment($identity, $verified, $user); }, 'MSMPdfChanged');
 pdfCleanup($root);
+
+foreach (array(
+	'stat failure' => array(false, null),
+	'missing stat fields' => array(array(), null),
+	'malformed size' => array(array('size' => '20', 'mtime' => 17), null),
+	'negative size' => array(array('size' => -1, 'mtime' => 17), null),
+	'malformed time' => array(array('size' => 20, 'mtime' => false), null),
+	'digest failure' => array(null, false),
+	'malformed digest' => array(null, str_repeat('g', 64)),
+) as $label => $observations) {
+	list($root, $pdf, $identity) = pdfFixture();
+	try {
+		list($pdf->statOverride, $pdf->digestOverride) = $observations;
+		$result = $pdf->generate($identity, $user);
+		verify($result === array('status' => 'unknown', 'message' => 'MSMPdfUnknown') && $pdf->generations === 1,
+			'#122 post-generator UNKNOWN on '.$label);
+		list($pdf->statOverride, $pdf->digestOverride) = array(null, null);
+		$file = $root.'/INV-SYNTHETIC/INV-SYNTHETIC.pdf';
+		$observed = stat($file);
+		$original = array('status' => 'verified', 'name' => basename($file), 'size' => $observed['size'],
+			'mtime' => $observed['mtime'], 'sha256' => hash_file('sha256', $file));
+		list($pdf->statOverride, $pdf->digestOverride) = $observations;
+		fails(static function () use ($pdf, $identity, $original, $user) {
+			$pdf->attachment($identity, $original, $user);
+		}, 'MSMPdfInvalid');
+		if ($label === 'stat failure' || $label === 'digest failure') {
+			$legacy = $label === 'stat failure' ? array('size' => 0, 'mtime' => 0) : array('sha256' => false);
+			fails(static function () use ($pdf, $identity, $original, $legacy, $user) {
+				$pdf->attachment($identity, array_replace($original, $legacy), $user);
+			}, 'MSMPdfInvalid');
+		}
+	} finally {
+		pdfCleanup($root);
+	}
+}
 
 foreach (array('negative' => 'unknown', 'exception' => 'unknown', 'missing' => 'unknown', 'invalid' => 'unknown', 'symlink' => 'unknown', 'metadata' => 'unknown') as $mode => $status) {
 	list($root, $pdf, $identity) = pdfFixture(); $pdf->mode = $mode;
@@ -218,3 +284,134 @@ foreach (array('NotEnoughPermissions', 'synthetic SQL error <private>') as $reas
 		&& $counts['transport'] === 0 && $counts['mailwarning'] === 1 && $amounts === array(120), 'confirmed booking and effect counters');
 }
 echo ($passed - $accessBaseline)." F107-06 access and diagnostic assertions passed (actual Core authorization; synthetic SQL and PDF).\n";
+
+require_once __DIR__.'/../../class/mail.class.php';
+require_once DOL_DOCUMENT_ROOT.'/core/modules/syslog/mod_syslog_file.php';
+
+class PdfDescriptorMailProbe extends MsmSubscriptionMail
+{
+	public $hookCalls = 0;
+	public $transportCalls = 0;
+	public $failAfterHook = false;
+	private $pdf;
+	public function __construct(PdfServiceDouble $pdf) { parent::__construct(new stdClass()); $this->pdf = $pdf; }
+	protected function permitted($user) { return true; }
+	protected function invoicePermitted($user) { return true; }
+	protected function pdf() { return $this->pdf; }
+	protected function hooks() { return $this; }
+	public function executeHooks($name, $parameters, &$object, &$action)
+	{
+		$this->hookCalls++;
+		if ($this->failAfterHook) { $this->pdf->digestOverride = false; }
+		return 0;
+	}
+	protected function deliver($member, array $row, $user, &$isolatedSmtpFailure = null)
+	{
+		$this->transportCalls++;
+		verify(($row['_attachment']['status'] ?? null) === 'verified', '#122 transport receives verified attachment');
+		return 'transport';
+	}
+}
+
+$descriptorBaseline = $passed;
+$actor = new PreviewUser();
+$actor->id = 14;
+$member = new Adherent(new stdClass());
+$member->id = 1;
+$member->entity = 1;
+$member->typeid = 2;
+$member->email = 'pdf-probe@example.invalid';
+$row = array('start' => 1, 'end' => 2, 'amount' => 12, 'description' => 'Synthetic', 'errors' => array(), 'overlaps' => array());
+foreach (array('initial', 'before_hook', 'after_hook', 'valid') as $case) {
+	list($root, $pdf, $invoice) = pdfFixture();
+	try {
+		$pdf->digestOverride = $case === 'initial' ? false : null;
+		$invoice['pdf'] = $pdf->generate($invoice, $actor);
+		$pdf->digestOverride = $case === 'before_hook' ? false : null;
+		$mail = new PdfDescriptorMailProbe($pdf);
+		$mail->failAfterHook = $case === 'after_hook';
+		$status = $mail->send($member, $row, $actor, true, $invoice);
+		verify($status === ($case === 'valid' ? 'transport' : 'attachment_missing')
+			&& $mail->hookCalls === (int) in_array($case, array('after_hook', 'valid'), true)
+			&& $mail->transportCalls === (int) ($case === 'valid'), '#122 actual attachment gate '.$case);
+	} finally {
+		pdfCleanup($root);
+	}
+}
+
+// Use the original consumed confirmation and the actual batch loop, with acknowledged business doubles.
+$originalSessionPath = session_save_path();
+$sessionRoot = sys_get_temp_dir().'/msm-pdf-session-'.bin2hex(random_bytes(8));
+mkdir($sessionRoot, 0700);
+ini_set('session.use_cookies', '0');
+session_cache_limiter('');
+session_save_path($sessionRoot);
+$conf->modules['syslog'] = 1;
+$conf->loghandlers = array(new mod_syslog_file());
+$conf->global->SYSLOG_FILE = $sessionRoot.'/core.log';
+$key = str_repeat('b', 32);
+try {
+	foreach (array('MariaDBSnapshot', 'EnhancedMySQL', 'CoreGuarded', 'PostgreSQLGuarded') as $profile) {
+		list($root, $pdf, $invoice) = pdfFixture();
+		$checkpointed = MsmTransactionProfile::requiresCheckpoint($profile);
+		$binding = array('profile' => $profile, 'revision' => 'synthetic', 'entity' => 1, 'features' => array('invoice' => true));
+		$confirmed = array('phase' => 'confirm', 'revision' => 4, 'ids' => array(1, 2), 'owner' => 14, 'entity' => 1,
+			'profile' => $binding, 'options' => array('invoice' => true, 'sendmail' => true), 'rows' => array(1 => $row, 2 => $row));
+		$post = array('action' => 'book', 'revision' => '4');
+		$pdf->profile = $binding;
+		$pdf->digestOverride = false;
+		$mail = new PdfDescriptorMailProbe($pdf);
+		$booking = new class($invoice, $member) {
+			public $calls = array();
+			private $invoice;
+			private $member;
+			public function __construct($invoice, $member) { $this->invoice = $invoice; $this->member = $member; }
+			public function book($id, $row, $options, $user, $overlap, $checkpoint = null)
+			{
+				$this->calls[] = $id;
+				if ($checkpoint !== null) { $checkpoint->requireProcessing($id, $row['_profile'], $user, $row, $options); }
+				if ($id === 2) { return array('status' => 'skipped'); }
+				return array('status' => 'success', 'completion' => 'nonterminal_acknowledged', 'id' => 9, 'amount' => 12,
+					'_member' => $this->member, 'invoice' => $this->invoice + array('member_id' => $id, 'pdf' => 'pending'));
+			}
+		};
+		try {
+			session_id('msmpdf'.bin2hex(random_bytes(6)));
+			session_start();
+			$_SESSION['msm_previews'] = array($key => $confirmed);
+			$save = $checkpointed ? new MsmFileBookingCheckpoint($key) : static function (array $updated) use ($key) {
+				session_start();
+				$_SESSION['msm_previews'][$key] = $updated;
+				return session_write_close();
+			};
+			$processing = msmConsumeConfirmation($confirmed, $post);
+			$_SESSION['msm_previews'][$key] = $processing;
+			session_write_close();
+			$done = msmProcessBooking($processing, $booking, $mail, $actor, $save, $pdf);
+			$result = $done['results'][1];
+			verify($result['status'] === 'success' && $result['id'] === 9 && $result['amount'] === 12
+				&& $result['invoice']['id'] === $invoice['id'] && $result['invoice']['pdf']['status'] === 'unknown',
+				'#122 acknowledged business and PDF UNKNOWN '.$profile);
+			verify($booking->calls === ($checkpointed ? array(1) : array(1, 2)) && $pdf->generations === 1
+				&& $mail->hookCalls === 0 && $mail->transportCalls === 0
+				&& $result['mail'] === ($checkpointed ? 'not_processed' : 'attachment_missing')
+				&& ($done['batch_stop'] ?? false) === $checkpointed
+				&& $done['results'][2]['status'] === ($checkpointed ? 'not_processed' : 'skipped'),
+				'#122 existing continuation, STOP and effect gates '.$profile);
+			session_start();
+			$stored = $_SESSION['msm_previews'][$key];
+			session_write_close();
+			verify($stored === $done, '#122 original result readback '.$profile);
+			fails(static function () use ($stored, $post) { msmConsumeConfirmation($stored, $post); }, 'MSMInvalidForm');
+		} finally {
+			if (session_status() === PHP_SESSION_ACTIVE) { session_abort(); }
+			pdfCleanup($root);
+		}
+	}
+} finally {
+	session_save_path($originalSessionPath);
+	foreach (glob($sessionRoot.'/*') as $file) { unlink($file); }
+	rmdir($sessionRoot);
+}
+echo ($passed - $descriptorBaseline)." #122 mail and profile assertions passed (actual verifier and batch; synthetic effects).\n";
+ob_end_flush();
