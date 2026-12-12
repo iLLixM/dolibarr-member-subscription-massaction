@@ -71,6 +71,7 @@ final class PgFixtureMember
 }
 final class PgFixtureInvoiceService extends MsmInvoiceService
 {
+	public $createCalls = 0;
 	private $memberId;
 	private $failure;
 	private $otherCheckpoint;
@@ -81,6 +82,7 @@ final class PgFixtureInvoiceService extends MsmInvoiceService
 	}
 	public function create($member,$subscription,array $row,$actor,array &$diagnostic)
 	{
+		$this->createCalls++;
 		if ($this->memberId === 1) {
 			// Each guard can independently observe the real scratch XID and an identical
 			// confirmed row. Only the original Booking operation can authorize finance.
@@ -181,7 +183,7 @@ final class PgFixtureBooking extends MsmBookingService
 	public $otherCheckpoint;
 	public $invoiceReader;
 	public $members = array();
-	public $invoiceCalls = 0;
+	public $invoiceServices = array();
 	private $fixtureContext;
 	private $row;
 	private $memberId;
@@ -211,11 +213,12 @@ final class PgFixtureBooking extends MsmBookingService
 	}
 	protected function invoicing()
 	{
-		$this->invoiceCalls++;
 		$service = parent::invoicing();
 		// Preserve the production factory's exact context, guard and checkpoint in the API-only double.
 		$state = (function () { return array($this->db,$this->databaseState,$this->activeGuard,$this->coreCheckpoint,$this->booking ?? null); })->call($service);
-		return new PgFixtureInvoiceService(...array_merge($state,array($this->memberId,$this->failure,$this->otherCheckpoint)));
+		$fixture = new PgFixtureInvoiceService(...array_merge($state,array($this->memberId,$this->failure,$this->otherCheckpoint)));
+		$this->invoiceServices[] = $fixture;
+		return $fixture;
 	}
 }
 
@@ -226,7 +229,8 @@ function pgInvoicePreflightFixture(MsmDatabaseContext $context, $peer, $config, 
 	$conf->currency = 'EUR';
 	$conf->global->ADHERENT_VAT_FOR_SUBSCRIPTIONS = '0';
 	require_once DOL_DOCUMENT_ROOT.'/core/class/translate.class.php';
-	$langs = new Translate('', $conf);
+	$conf->format_date_short = '%Y-%m-%d';
+	$langs = new Translate(DOL_DOCUMENT_ROOT, $conf);
 	$langs->setDefaultLang('en_US');
 	$db = $context->driver();
 	$options = array('invoice'=>true,'autocreate'=>false,'sendmail'=>true,'description'=>'Synthetic fee');
@@ -274,7 +278,7 @@ function pgInvoicePreflightFixture(MsmDatabaseContext $context, $peer, $config, 
 		pgCheck($done['results'][2]['status'] === ($technical ? 'not_processed' : 'skipped')
 			&& $reader->termReads === ($technical ? array('default','fetch') : array('default','fetch','default','fetch')),
 			'GR02 PostgreSQL technical STOP versus qualified business continuation');
-		pgCheck(array_sum(array_column($booking->members,'subscriptionCalls')) === 0 && $booking->invoiceCalls === 0,
+		pgCheck(array_sum(array_column($booking->members,'subscriptionCalls')) === 0 && array_sum(array_column($booking->invoiceServices,'createCalls')) === 0,
 			'GR02 PostgreSQL locked invoice preflight precedes business APIs');
 		pgCheck($effects->calls === 0 && $peer->fetch_object($peer->query($snapshotQuery)) == $before,
 			'GR02 PostgreSQL no surviving finance delta and no post-commit effect');
