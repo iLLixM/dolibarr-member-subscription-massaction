@@ -89,6 +89,24 @@ class MsmInvoicePdfService
 		return array($rootPrefix, $directory.DIRECTORY_SEPARATOR.$ref.'.pdf', $ref.'.pdf');
 	}
 
+	protected function fileStat($path)
+	{
+		return @stat($path);
+	}
+
+	protected function fileDigest($path)
+	{
+		return @hash_file('sha256', $path);
+	}
+
+	private function hasValidFileEvidence(array $evidence)
+	{
+		return is_int($evidence['size'] ?? null) && $evidence['size'] >= 0
+			&& is_int($evidence['mtime'] ?? null)
+			&& is_string($evidence['sha256'] ?? null)
+			&& preg_match('/^[0-9a-f]{64}$/D', $evidence['sha256']) === 1;
+	}
+
 	protected function verifyFile(array $identity, $invoice, array $descriptor = null)
 	{
 		list($rootPrefix, $path, $name) = $this->expected($identity, true);
@@ -111,10 +129,14 @@ class MsmInvoicePdfService
 		if ($last === '' || substr('/'.$last, -strlen('/'.$ref.'/'.$name)) !== '/'.$ref.'/'.$name || strpos($last, '../') !== false) {
 			throw new RuntimeException('MSMPdfMetadataMismatch');
 		}
-		$stat = stat($resolved);
-		$result = array('status' => 'verified', 'message' => 'MSMPdfVerified', 'name' => $name,
-			'size' => (int) $stat['size'], 'mtime' => (int) $stat['mtime'], 'sha256' => hash_file('sha256', $resolved));
-		if ($descriptor !== null && ($descriptor['status'] ?? '') !== 'verified') { throw new RuntimeException('MSMPdfInvalid'); }
+		if ($descriptor !== null && (($descriptor['status'] ?? '') !== 'verified' || !$this->hasValidFileEvidence($descriptor))) {
+			throw new RuntimeException('MSMPdfInvalid');
+		}
+		$stat = $this->fileStat($resolved);
+		if (!is_array($stat)) { throw new RuntimeException('MSMPdfInvalid'); }
+		$evidence = array('size' => $stat['size'] ?? null, 'mtime' => $stat['mtime'] ?? null, 'sha256' => $this->fileDigest($resolved));
+		if (!$this->hasValidFileEvidence($evidence)) { throw new RuntimeException('MSMPdfInvalid'); }
+		$result = array('status' => 'verified', 'message' => 'MSMPdfVerified', 'name' => $name) + $evidence;
 		foreach (array('name', 'size', 'mtime', 'sha256') as $field) {
 			if ($descriptor !== null && ($descriptor[$field] ?? null) !== $result[$field]) { throw new RuntimeException('MSMPdfChanged'); }
 		}
