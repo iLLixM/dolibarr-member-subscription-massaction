@@ -1118,3 +1118,24 @@ The historical implementation-stage statements above remain source- and time-bou
 F107-01–06/FU01 and OBS-R01–04 remain closed within accepted scopes. OBS-R05 is deferred/non-release-blocking. IR107-01 was addressed by the stable 0.2.0 versioning candidate's README correction; other independent observations retain D-PG-20 dispositions. No further PG-E05, observer correction or general qualification required. F36-02 remains an accepted Core filesystem residual risk.
 
 PostgreSQL 15+ supported target: real business reference E (17.12/Core 24.0.3/PHP-FPM 8.2.35), native technical CI on 15/17, focused native resource-handle witness PHP 7.4.33/PostgreSQL 15.20/Core 22.0.5. No blanket cross-product, pooled, wrapper, shared-hosted or cross-entity PostgreSQL qualification. Single-business-entity scope and all original profile-specific contracts remain binding. D-PG-21 selects Standard Release without beta and functional freeze. At the AP-020-05 preparation checkpoint, stable candidate CI and independent review, separate integration, exact integrated release CI and actual release verification were subsequent gates. The 0.2.0 release and closeout are now complete; see the [accepted release record](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105#issuecomment-7435659531) and the [current baseline](current-development-baseline.md#stable-020-closeout-and-development-cycle-021). No new test is claimed by this documentation update.
+
+## Issue #125 consumed booking result retention
+
+The request runner exercises the actual controller with a controlled server clock,
+synthetic authentication and services, and native temporary PHP sessions. Selection
+and unconsumed confirmation retain their original deadlines. Consumed results
+remain readable through the original session for 60 minutes from a saved
+consumption, changed processing results, or the final saved result. Reads and
+unchanged checkpoints do not advance the result deadline. Capacity cleanup
+protects processing runs and completed results within their window. The
+file-session runner also checks that failed ADR-08A exact readback does not
+advance the deadline.
+
+Drain active batches before updating the module and start fresh previews after
+the update. Existing unconsumed previews keep their original consent expiry and
+format compatibility rules. Existing consumed states without a result deadline
+remain read-only under their old expiry. The module does not infer a past
+consumption or save time. Access still depends on the original authenticated
+session being available. If a submitted result is unavailable, reconcile
+contributions, invoices and applicable PDF and mail evidence before starting
+another batch.

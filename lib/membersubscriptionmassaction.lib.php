@@ -168,16 +168,48 @@ function msmCreateRun(array &$session, array $ids, $owner, $entity, $now)
  */
 function msmReadRun(array $session, $token, $owner, $entity, $now)
 {
+	$run = msmReadOwnedRun($session['membersubscriptionmassaction'] ?? null, $token, $owner, $entity);
+	if ($run['expires'] <= $now) { throw new RuntimeException('MSMInvalidRun'); }
+	return $run;
+}
+
+/** Match the original session bucket, opaque key, actor and entity before applying a deadline. */
+function msmReadOwnedRun($runs, $token, $owner, $entity)
+{
 	if (!is_string($token) || !preg_match('/^[a-f0-9]{32}$/D', $token)) {
 		throw new RuntimeException('MSMInvalidRun');
 	}
-	$runs = $session['membersubscriptionmassaction'] ?? null;
 	$run = is_array($runs) ? ($runs[$token] ?? null) : null;
 	if (!is_array($run) || !isset($run['owner'], $run['entity'], $run['expires'], $run['ids'])
-		|| $run['owner'] !== (int) $owner || $run['entity'] !== (int) $entity || !is_int($run['expires']) || $run['expires'] <= $now) {
+		|| $run['owner'] !== (int) $owner || $run['entity'] !== (int) $entity || !is_int($run['expires'])) {
 		throw new RuntimeException('MSMInvalidRun');
 	}
 	return $run;
+}
+
+/** Prepare the state written under the existing session lock. Only this write can advance retention. */
+function msmRetainBookingResult(array $current, array $updated, $advance = true)
+{
+	unset($updated['result_expires']);
+	if (is_int($current['result_expires'] ?? null)) { $updated['result_expires'] = $current['result_expires']; }
+	if ($advance && is_int($current['expires'] ?? null) && ($current['phase'] !== $updated['phase']
+		|| ($current['results'] ?? null) !== ($updated['results'] ?? null))) {
+		$updated['result_expires'] = time() + 3600;
+	}
+	return $updated;
+}
+
+/** PHP may report a failed session write as a warning even with a true return value. */
+function msmWriteBookingSession()
+{
+	set_error_handler(static function () { throw new RuntimeException('MSMSessionFailure'); });
+	try {
+		if (!session_write_close()) { throw new RuntimeException('MSMSessionFailure'); }
+	} finally {
+		if (session_status() === PHP_SESSION_ACTIVE) { session_abort(); }
+		restore_error_handler();
+	}
+	return true;
 }
 
 /**

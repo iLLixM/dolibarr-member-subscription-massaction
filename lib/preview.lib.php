@@ -331,14 +331,14 @@ function msmCreatePreview(array &$session, array $selection, $now)
 	require_once __DIR__.'/../class/preview.class.php';
 	$runs = $session['msm_previews'] ?? array();
 	foreach ($runs as $key => $run) {
-		if ($run['expires'] <= $now && ($run['phase'] ?? '') !== 'processing') { unset($runs[$key]); }
+		if (($run['phase'] ?? null) !== 'processing' && msmPreviewDeadline($run) <= $now) { unset($runs[$key]); }
 	}
 	while (count($runs) >= 5) {
 		$removed = false;
 		foreach ($runs as $oldkey => $oldrun) {
-			if (($oldrun['phase'] ?? '') !== 'processing') { unset($runs[$oldkey]); $removed = true; break; }
+			if (in_array($oldrun['phase'] ?? null, array('preview', 'confirm'), true)) { unset($runs[$oldkey]); $removed = true; break; }
 		}
-		if (!$removed) { throw new RuntimeException('MSMInvalidRun'); }
+		if (!$removed) { throw new RuntimeException('MSMPreviewCapacity'); }
 	}
 	$key = bin2hex(random_bytes(16));
 	$runs[$key] = array('owner' => $selection['owner'], 'entity' => $selection['entity'], 'expires' => $now + 3600,
@@ -349,11 +349,23 @@ function msmCreatePreview(array &$session, array $selection, $now)
 	return $key;
 }
 
+/** Legacy consumed runs keep their original deadline, without inferring a checkpoint time. */
+function msmPreviewDeadline($run)
+{
+	if (!is_array($run)) { return 0; }
+	$consumed = in_array($run['phase'] ?? null, array('processing', 'done'), true);
+	if (array_key_exists('result_expires', $run)) {
+		return $consumed && is_int($run['result_expires']) ? $run['result_expires'] : 0;
+	}
+	return is_int($run['expires'] ?? null) ? $run['expires'] : 0;
+}
+
 /** Validate identity and expiry before trusting any server-side state. */
 function msmReadPreview(array $session, $key, $owner, $entity, $now)
 {
-	$proxy = array('membersubscriptionmassaction' => $session['msm_previews'] ?? array());
-	return msmReadRun($proxy, $key, $owner, $entity, $now);
+	$run = msmReadOwnedRun($session['msm_previews'] ?? null, $key, $owner, $entity);
+	if (msmPreviewDeadline($run) <= $now) { throw new RuntimeException('MSMInvalidRun'); }
+	return $run;
 }
 
 /** The planned third-party action requires invoice mode and its own permission. */
