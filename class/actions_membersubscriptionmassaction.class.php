@@ -165,7 +165,7 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 		}
 		$langs->load('membersubscriptionmassaction@membersubscriptionmassaction');
 		$escape = ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5;
-		$label = htmlspecialchars($langs->trans('MSMAction'), $escape, 'UTF-8');
+		$label = htmlspecialchars($langs->transnoentities('MSMAction'), $escape, 'UTF-8');
 		// Core's Select2 template decodes data-html again before rendering HTML.
 		$select2Label = htmlspecialchars($label, $escape, 'UTF-8');
 		$picto = img_picto('', 'payment', 'class="pictofixedwidth"');

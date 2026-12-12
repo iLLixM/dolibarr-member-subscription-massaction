@@ -39,7 +39,8 @@ class TestUser
 class TestLanguages
 {
 	public function load($file) {}
-	public function trans($key) { return $key; }
+	public function trans($key) { return $key === 'MSMAction' ? 'Beitr&auml;ge' : $key; }
+	public function transnoentities($key) { return $key; }
 }
 function isModEnabled($name) { return !in_array($name, $GLOBALS['disabled'], true); }
 function dol_escape_htmltag($text) { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
