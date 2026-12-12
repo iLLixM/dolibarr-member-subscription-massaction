@@ -10,11 +10,11 @@ The accepted normal cases retain their [source-specific results](test-coverage.m
 
 | Environment | Location / Core | Database server | Transaction profile | PHP evidence |
 | --- | --- | --- | --- | --- |
-| **A** | Local, Dolibarr 24.0.3 | MariaDB 10.11.19 (`10.11.19-MariaDB-0+deb12u1`) | **`MariaDBSnapshot`** | PHP-FPM / CLI 8.2.36 (F111-01); earlier evidence 8.2.35 |
-| **B** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | Earlier PHP-FPM / CLI evidence 8.2.35; see shared FPM note |
-| **C** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`EnhancedMySQL`** | Earlier PHP-FPM / CLI evidence 8.2.35; see shared FPM note |
+| **A** | Local, Dolibarr 24.0.3 | MariaDB 10.11.19 (`10.11.19-MariaDB-0+deb12u1`) | **`MariaDBSnapshot`** | FPM 8.2.36 deployment smoke. F111-01 observed FPM and CLI 8.2.36. |
+| **B** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | FPM 8.2.36 deployment smoke. Earlier FPM and CLI evidence 8.2.35. |
+| **C** | Local, Dolibarr 24.0.3 | Oracle MySQL Community Server 8.4.13 | **`EnhancedMySQL`** | FPM 8.2.36 deployment smoke. Earlier FPM and CLI evidence 8.2.35. |
 | **D** | Restricted shared hosting, Dolibarr 22.0.5 | Oracle MySQL Community Server 8.4.13 | **`CoreGuarded`** | PHP 8.4.28 (Web, `cgi-fcgi`), PHP/mysqlnd 8.3.37 (CLI) |
-| **E** | Local, Dolibarr 24.0.3 | PostgreSQL 17.12 (UTF-8) | **`PostgreSQLGuarded`** | PHP-FPM / CLI 8.2.35, native `pgsql` |
+| **E** | Local, Dolibarr 24.0.3 | PostgreSQL 17.12 (UTF-8) | **`PostgreSQLGuarded`** | FPM 8.2.36 deployment smoke. Earlier FPM and CLI evidence 8.2.35, native `pgsql`. |
 
 The MariaDB-branded command-line client used on D does **not** make its server
 MariaDB. D's server family/version was confirmed by hosting-local SQL.
@@ -22,12 +22,25 @@ MariaDB. D's server family/version was confirmed by hosting-local SQL.
 profile. E is the separate real PostgreSQL reference environment.
 
 A/B/C have separate webroots, runtime identities, application accounts, schemas,
-Documents, sessions and logs. They link the **same local module worktree**. B/C
-share a MySQL server/container but have **different schemas and accounts**; they
-no longer switch users/profiles in one shared application configuration. B has no
+Documents, sessions and logs. They share the deployed module source recorded
+below. B/C share a MySQL server/container and use **different schemas and
+accounts**. B has no
 application SELECT grant on the transaction-event Performance Schema table; C has
 the targeted grant/instrumentation required by EnhancedMySQL. A keeps its bounded
 MariaDB snapshot contract. These observation strengths are not equivalent.
+
+## Frozen Main deployment smoke in A/B/C/E (2026-12-12)
+
+A, B, C and E were bound to development Main
+`02ab48fbc28eb28076e7aeb1dc97574422f3b273` (tree
+`3df3b8dd97d0f447096be8faf76b8ca3fc763124`, version `0.2.1-dev`).
+The 36 installed files and module bindings matched the committed distribution.
+With Core 24.0.3 and PHP-FPM 8.2.36, the protected probe loaded the
+module hook and verified the corrected German action label and native
+pictogram. All four login endpoints returned HTTP 200. This is deployment
+and localized-option smoke evidence. Earlier authenticated business, profile,
+database and CLI witnesses retain their original identities and scope. Env D
+was outside this deployment.
 
 ## F111-01 Env A runtime update (2026-12-10)
 

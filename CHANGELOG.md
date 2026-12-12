@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 ### Changes
 
@@ -10,7 +10,7 @@
 
 ### Fixes
 
-- Use the native Dolibarr payment pictogram for the bulk subscription action and keep the label readable in native select controls ([#119](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/119)).
+- Use the native Dolibarr payment pictogram for the bulk subscription action and display the German, English and French labels correctly in Select2 and native select controls ([#119](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/119)).
 
 - Use native filesystem separators and require the exact canonical invoice directory and PDF path during verification. Reject redirected invoice directories before PDF generation, including Windows junctions ([#110](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/110)).
 
