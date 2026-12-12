@@ -2,7 +2,7 @@
 
 ## Current authoritative development, architecture and release status
 
-**Frozen development baseline.** [D-021-18](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7650742900) accepts AP-021-04, freezes the 0.2.1 functional scope at Main commit `02ab48fbc28eb28076e7aeb1dc97574422f3b273` (tree `3df3b8dd97d0f447096be8faf76b8ca3fc763124`, version `0.2.1-dev`) and selects Standard Release without a beta. AP-021-05 prepares the `0.2.1` metadata and documentation candidate. Stable 0.2.0 remains published. The [0.2.1 development and release section](#stable-020-closeout-and-development-cycle-021) records the integrated changes and remaining gates.
+**Published baseline and current candidate.** [Stable 0.2.1](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases/tag/0.2.1) was published and accepted under [D-021-21](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112#issuecomment-7655881572) at commit `91f0354525ecbc65757efab9e346479c739b284c`, tree `1a227fc683e50188363d5b9f4df9d175e99ccd59`, release ID `479556407`. [D-022-01](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/123#issuecomment-7657492314) authorizes the `0.2.2-dev` candidate for positive PDF descriptor and attachment verification ([#122](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/122)). [#123](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/123) tracks qualification and separate independent review and Owner dispositions. The [0.2.1 development and release section](#stable-020-closeout-and-development-cycle-021) retains the prior qualification record.
 
 The published `0.1.0` release is fixed at `282b8915aaa1d56766c7e13f69ca6378e15a0bf0`. Its [completed release record](release-qualification-v0.1.0.md) owns artifact provenance, acceptance and evidence limits. `main` evolves independently for post-release work. The [product guide](../README.md) describes supported use.
 
@@ -14,7 +14,7 @@ All four supported profiles implement bulk contributions, optional validated inv
 
 <a id="revised-binding-adr-decisions"></a>
 
-Preserve the profile-specific STOP rules, CPC-01 Variant A, ADR-08A and CPC-02. The [risk register](adr/ADR-0001-risk-register.md) records F36-02 and the limits of transaction observation and external effects. [D-ADR-08B-01](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/58#issuecomment-7440878659) accepts the cross-profile member-specific continuation objective and authorizes a focused read-only feasibility assessment under #58. The existing profile-specific PDF UNKNOWN/STOP rules remain binding; implementation is not authorized and no target release is assigned.
+Preserve the profile-specific STOP rules, CPC-01 Variant A, ADR-08A and CPC-02. The [risk register](adr/ADR-0001-risk-register.md) records F36-02 and the limits of transaction observation and external effects. [D-ADR-08B-02](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/58#issuecomment-7657467673) accepts conditional feasibility within the assessed scope. ADR-08B implementation remains deferred, non-release-blocking and unassigned. The existing profile-specific PDF UNKNOWN and STOP rules remain binding.
 
 ## Qualification and operating scope
 
