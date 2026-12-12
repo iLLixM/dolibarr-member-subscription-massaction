@@ -296,8 +296,10 @@ try {
 	// deserializes the marker as a different object. The production strict
 	// readback comparison must reject this deliberately malformed test state.
 	verifySession(session_start(), 'F49-03 load original consumed checkpoint');
+	$_SESSION['msm_previews'][$financeKey]['expires'] = 1000;
+	$_SESSION['msm_previews'][$financeKey]['result_expires'] = 2000;
 	$persisted = $_SESSION['msm_previews'][$financeKey];
-	verifySession(session_abort(), 'F49-03 close before isolated result write');
+	verifySession(session_write_close(), 'F49-03 close before isolated result write');
 	$persisted['results'][7]['attachment_status'] = 'unknown';
 	$persisted['test_readback_marker'] = (object) array('value'=>'written');
 	denySession(static function () use ($financeCheckpoint, $persisted) {
@@ -307,9 +309,21 @@ try {
 	$reopened = $_SESSION['msm_previews'][$financeKey];
 	verifySession(($reopened['test_readback_marker']->value ?? null) === 'written'
 		&& ($reopened['results'][7]['attachment_status'] ?? null) === 'unknown'
-		&& $reopened !== $persisted, 'F49-03 new bytes were persisted before readback rejected evidence');
+		&& $reopened !== $persisted && $reopened['result_expires'] === 2000,
+		'F49-03 failed readback persists no new retention promise despite written bytes');
 	unset($_SESSION['msm_previews'][$financeKey]['test_readback_marker']);
-	verifySession(session_write_close(), 'F49-03 clear fixture marker');
+	unset($_SESSION['msm_previews'][$financeKey]['results'][7]['attachment_status']);
+	$clean = $_SESSION['msm_previews'][$financeKey];
+	verifySession(session_write_close(), 'F49-03 prepare separate successful result persistence witness');
+	$clean['results'][7]['attachment_status'] = 'unknown';
+	$beforeSave = time();
+	$financeCheckpoint($clean, 7);
+	verifySession(session_start(), '#125 reopen after successful isolated readback');
+	$retained = $_SESSION['msm_previews'][$financeKey];
+	verifySession($retained['expires'] === 1000 && $retained['result_expires'] >= $beforeSave + 3600
+		&& $retained['result_expires'] <= time() + 3600 && $retained['results'] === $clean['results'],
+		'#125 exact readback renews retention and preserves the original consent and outcome');
+	verifySession(session_abort(), '#125 end isolated retention observation');
 	verifySession(session_start(), 'CF05 change completion to terminal');
 	$_SESSION['msm_previews'][$financeKey]['results'][7]['completion']='terminal_acknowledged';
 	verifySession(session_write_close(), 'CF05 terminal result persisted');

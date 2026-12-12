@@ -124,3 +124,5 @@ try {
 		&& in_array('redirect:303',$edited['events'],true), 'REV-98-C returning to preview preserves overrides');
 } finally { foreach (glob($directory.'/*') as $file) { unlink($file); } rmdir($directory); }
 echo ($passed-$beforeInlineController)." REV-98-C inline controller/session assertions passed.\n";
+
+require __DIR__.'/result-retention.php';

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 require_once __DIR__.'/transactionprofile.class.php';
+require_once __DIR__.'/../lib/membersubscriptionmassaction.lib.php';
 
 /** Bounded file-session checkpoint: no DB object, logger, hook or arbitrary callback. */
 final class MsmFileBookingCheckpoint
@@ -312,15 +313,23 @@ final class MsmFileBookingCheckpoint
 					}
 				}
 			}
-			$_SESSION['msm_previews'][$this->key] = $updated;
+			// ADR-08A advances retention only after the existing exact readback.
+			$persisted = msmRetainBookingResult($current, $updated, $isolatedMailId === null);
+			$_SESSION['msm_previews'][$this->key] = $persisted;
 			if (!session_write_close()) { throw new RuntimeException('MSMSessionFailure'); }
 			if ($isolatedMailId !== null) {
 				// A successful write return alone cannot authorize the next member.
 				$this->requireBinding();
-				if (!session_start() || ($_SESSION['msm_previews'][$this->key] ?? null) !== $updated) {
+				if (!session_start() || ($_SESSION['msm_previews'][$this->key] ?? null) !== $persisted) {
 					throw new RuntimeException('MSMSessionFailure');
 				}
-				if (!session_abort()) { throw new RuntimeException('MSMSessionFailure'); }
+				$retained = msmRetainBookingResult($current, $persisted);
+				if ($retained === $persisted) {
+					if (!session_abort()) { throw new RuntimeException('MSMSessionFailure'); }
+				} else {
+					$_SESSION['msm_previews'][$this->key] = $retained;
+					if (!session_write_close()) { throw new RuntimeException('MSMSessionFailure'); }
+				}
 			}
 		} finally {
 			if (session_status() === PHP_SESSION_ACTIVE) { session_abort(); }

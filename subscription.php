@@ -67,10 +67,11 @@ if ($method === 'GET' && isset($_GET['batchlimit'])) {
 if ($method === 'POST' && !msmValidCsrf($_POST['token'] ?? null, $_SESSION)) { accessforbidden(); }
 $error = '';
 $databaseContext = null;
+$createPreview = $method === 'GET' && isset($_GET['run']);
 try {
 	// Existing results use their original session/actor authorization even when
 	// a fresh database context cannot be admitted for object-link checks.
-	if (!($method === 'GET' && isset($_GET['run']))) {
+	if (!$createPreview) {
 		$key = $method === 'POST' ? ($_POST['preview'] ?? null) : ($_GET['preview'] ?? null);
 		$state = msmUpgradePreview(msmReadPreview($_SESSION, $key, (int) $user->id, (int) $conf->entity, dol_now()));
 	}
@@ -82,7 +83,7 @@ try {
 		$databaseContext = null;
 		if (!in_array($state['phase'] ?? '', array('done', 'processing'), true)) { throw $e; }
 	}
-	if ($method === 'GET' && isset($_GET['run'])) {
+	if ($createPreview) {
 		$selection = msmReadRun($_SESSION, $_GET['run'], (int) $user->id, (int) $conf->entity, dol_now());
 		if (count($selection['ids']) > msmBatchLimit()) { msmPrintBatchLimit(count($selection['ids'])); }
 		$databaseContext->requireCurrent();
@@ -92,19 +93,25 @@ try {
 		header('Location: '.dol_buildpath('/membersubscriptionmassaction/subscription.php', 1).'?preview='.$key, true, 303);
 		exit;
 	}
-	if (!in_array($state['phase'], array('done', 'processing'), true)) {
+	$consumed = in_array($state['phase'], array('done', 'processing'), true);
+	if (!$consumed) {
 		$databaseState = new MsmDatabaseState($moduleDb, $databaseContext);
 		$bookingService = new MsmBookingService($moduleDb, $databaseState);
 		$profiles = new MsmTransactionProfile($moduleDb, $databaseState, (int) $conf->entity);
 		$state = msmSyncPreviewProfile($state, $profiles, $user);
+		$_SESSION['msm_previews'][$key] = $state;
 	}
-	$_SESSION['msm_previews'][$key] = $state;
 } catch (Throwable $e) {
 	$reason = $e->getMessage();
-	accessforbidden($langs->trans(msmProfileError($reason) || in_array($reason, array('MSMDatabaseUnsupported', 'MSMTransactionUnknown', 'MSMCoreContractUnsupported', 'MSMCoreVersionUnsupported'), true) ? $reason : 'MSMInvalidRun'));
+	$unavailable = $createPreview ? 'MSMInvalidRun' : 'MSMBookingRunUnavailable';
+	accessforbidden($langs->trans(msmProfileError($reason) || in_array($reason, array('MSMPreviewCapacity', 'MSMDatabaseUnsupported', 'MSMTransactionUnknown', 'MSMCoreContractUnsupported', 'MSMCoreVersionUnsupported'), true) ? $reason : $unavailable));
 }
 if (in_array($state['phase'], array('preview', 'confirm'), true) && count($state['ids']) > msmBatchLimit()) { msmPrintBatchLimit(count($state['ids'])); }
 if ($method === 'POST') {
+	if ($consumed) {
+		header('Location: '.dol_buildpath('/membersubscriptionmassaction/subscription.php', 1).'?preview='.$key, true, 303);
+		exit; // A consumed run can only be opened read-only.
+	}
 	unset($state['amount_draft'], $_SESSION['msm_previews'][$key]['amount_draft']);
 	$amountDraft = array();
 	if (($_POST['action'] ?? null) === 'cancel' && $state['phase'] === 'preview' && empty($state['amount_editing'])) {
@@ -124,21 +131,23 @@ if ($method === 'POST') {
 			}
 			msmRequireBookingDatabase($state, $databaseState, $bookingService, $profiles, $user);
 			if ($databaseContext !== null) { $databaseContext->requireCurrent(); }
+			if ($state['expires'] <= dol_now()) { throw new RuntimeException('MSMInvalidRun'); }
+			$sessionId = session_id();
+			$_SESSION['msm_previews'][$key] = msmRetainBookingResult($state, $ready);
 			$state = $ready;
-			$_SESSION['msm_previews'][$key] = $state;
 			// Persist consumed state before releasing PHP's session lock and before any write.
-			if (!session_write_close()) { throw new RuntimeException('MSMSessionFailure'); }
+			msmWriteBookingSession();
 			require_once __DIR__.'/class/booking.class.php';
 			require_once __DIR__.'/class/mail.class.php';
 			require_once __DIR__.'/class/invoicepdf.class.php';
-			$save = static function ($updated) use ($key) {
-				if (!session_start()) { throw new RuntimeException('MSMSessionFailure'); }
+			$save = static function ($updated) use ($key, $sessionId) {
+				if (session_id() !== $sessionId || !@session_start()) { throw new RuntimeException('MSMSessionFailure'); }
 				$current = $_SESSION['msm_previews'][$key] ?? null;
-				if (!$current || $current['phase'] !== 'processing' || $current['revision'] !== $updated['revision']) {
-					session_write_close(); throw new RuntimeException('MSMSessionFailure');
+				if (session_id() !== $sessionId || !$current || $current['phase'] !== 'processing' || $current['revision'] !== $updated['revision']) {
+					session_abort(); throw new RuntimeException('MSMSessionFailure');
 				}
-				$_SESSION['msm_previews'][$key] = $updated;
-				if (!session_write_close()) { throw new RuntimeException('MSMSessionFailure'); }
+				$_SESSION['msm_previews'][$key] = msmRetainBookingResult($current, $updated);
+				msmWriteBookingSession();
 			};
 			if ($runtimeCheckpoint !== null) {
 				$runtimeCheckpoint->requireBinding(); // Recheck actual ID/path after session close; never unconsume.
@@ -186,8 +195,10 @@ try {
 	if (!empty($state['amount_editing']) && ($state['amount_draft']['revision'] ?? null) === $state['revision']) {
 		$amountDraft = $state['amount_draft']['fields'];
 	}
-	unset($state['flash'], $state['amount_draft']);
-	$_SESSION['msm_previews'][$key] = $state;
+	if (!$consumed) {
+		unset($state['flash'], $state['amount_draft']);
+		$_SESSION['msm_previews'][$key] = $state;
+	}
 } catch (Throwable $e) {
 	$error = in_array($e->getMessage(), array('MSMTransactionUnknown', 'MSMTransactionUnsupported', 'MSMDatabaseObservationUnavailable', 'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable'), true) ? $e->getMessage() : 'SubscriptionBulkDatabaseError';
 	$state['rows'] = array();
