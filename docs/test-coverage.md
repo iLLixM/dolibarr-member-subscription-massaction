@@ -2,6 +2,27 @@
 
 The [requirements CSV](requirements.csv) is authoritative for requirement-level traceability. Read its historical release classifications through the [v0.1.0 release-closure interpretation](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation). This guide records tests and evidence at their actual source. Dated pending or open statements below belong to their original checkpoints. The [current baseline](current-development-baseline.md) and completed release record govern current status.
 
+## Issue #126 invoice preflight read failures
+
+C05-06 and C05-11 distinguish native invoice dictionary and product read
+failures from missing, inaccessible or unsupported records. The regression
+uses actual Core invoice-profile and preview methods with simulated native
+read failures. It follows them through Booking and exercises positive reads,
+empty results, product denial, negative returns, exceptions and context loss.
+The existing Core product access boolean remains a fail-closed permission
+result when Core provides no separate technical signal.
+
+`invoice.php` checks acknowledged rollback and independent continuation on
+MariaDBSnapshot and EnhancedMySQL, plus UNKNOWN and STOP on lost context or
+unconfirmed rollback. `cf05-finance.php` checks CoreGuarded STOP, with the
+prior acknowledged result and its effects preserved. The PostgreSQL
+integration runner checks the actual native guard on disposable databases
+with simulated dictionary reads. A technical failure with acknowledged
+rollback stops the batch. An ordinary changed confirmation can continue
+after acknowledged rollback. The failed preflight enters no new business
+write, PDF or mail path. These regressions do not inject faults into installed
+systems.
+
 ## Issue #117 member-list mass action
 
 C01-08 covers the three UTF-8 action labels, the optional entity-scoped setting

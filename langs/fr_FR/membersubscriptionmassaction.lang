@@ -118,6 +118,7 @@ MSMInvoiceProductLocalTaxUnsupported=Vérifiez les taux de taxes locales du prod
 MSMInvoicePackagingUnsupported=Le conditionnement des produits n’est pas pris en charge pour les factures de cotisation. Vérifiez le conditionnement du produit ou service configuré.
 MSMInvoiceEffectiveVatUnsupported=Le taux de TVA effectif est non valide ou non pris en charge. Vérifiez la configuration de la TVA des cotisations et le taux applicable.
 MSMInvoicePaymentTermUnsupported=Vérifiez les conditions de règlement du client lié et les conditions de règlement par défaut des factures. La condition effective doit être disponible et valide.
+MSMInvoicePreflightDatabaseError=Une erreur de base de données a interrompu les vérifications de la facture. Consultez les diagnostics de l’application.
 MSMInvoiceNumberModelUnsupported=Le modèle de numérotation des factures est indisponible ou non valide. Vérifiez le modèle de numérotation dans les paramètres de facturation.
 MSMInvoicePdfModelUnsupported=Le modèle PDF de facture est indisponible ou non valide. Vérifiez le modèle PDF des factures standard dans les paramètres de facturation.
 MSMInvoiceFailed=Le traitement de la facture a échoué. Vérifiez l’état de l’annulation de la transaction avant toute nouvelle tentative manuelle.

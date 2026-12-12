@@ -373,7 +373,7 @@ class MsmBookingService
 					$result['status'] = $result['status'] === 'skipped' ? 'skipped' : 'failed';
 					$qualified = $this->coreGuardedBusinessRollbackAllowed($e, $diagnostic['stage']);
 					$result['stop'] = !$qualified;
-					$result['message'] = $qualified || in_array($e->getMessage(), array('MSMPostgreSQLFenceFailed', 'MSMPostgreSQLDurability'), true)
+					$result['message'] = $qualified || in_array($e->getMessage(), array('MSMPostgreSQLFenceFailed', 'MSMPostgreSQLDurability', 'MSMInvoicePreflightDatabaseError'), true)
 						? $e->getMessage() : 'MSMBookingFailed';
 				} else {
 					$result['status'] = $beginAttempted ? 'unknown' : 'not_processed';
@@ -388,7 +388,7 @@ class MsmBookingService
 				if ($owned && !$committing) { try { $safe = $this->rollbackOwned(); } catch (Throwable $ignored) {} }
 				if ($committing || ($beginAttempted && !$owned) || ($owned && !$safe)
 					|| $e instanceof MsmDatabaseContextChanged) { $result['status'] = 'unknown'; $result['stop'] = true; $result['message'] = 'MSMTransactionUnknown'; }
-				else { $result['message'] = in_array($e->getMessage(), array('MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported', 'MSMChangedConfirmation', 'MSMConsistencyError', 'MSMTransactionUnsupported', 'MSMProfileChanged', 'MSMProfileInvalid', 'MSMProfileUnavailable', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMCoreGuardedPending', 'NotEnoughPermissions', 'MSMInvoiceFailed', 'MSMProductUnavailable'), true) ? $e->getMessage() : 'MSMBookingFailed'; }
+				else { $result['message'] = in_array($e->getMessage(), array('MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported', 'MSMChangedConfirmation', 'MSMConsistencyError', 'MSMTransactionUnsupported', 'MSMProfileChanged', 'MSMProfileInvalid', 'MSMProfileUnavailable', 'MSMProfileSelectionRequired', 'MSMProfileFeatureUnavailable', 'MSMCoreGuardedPending', 'NotEnoughPermissions', 'MSMInvoiceFailed', 'MSMProductUnavailable', 'MSMInvoicePreflightDatabaseError'), true) ? $e->getMessage() : 'MSMBookingFailed'; }
 			}
 		}
 		if ($result['status'] !== 'success') { $result['diagnostic'] = $diagnostic; $result['rollback'] = $owned && !$committing && !empty($safe) ? 'confirmed' : 'unconfirmed'; }

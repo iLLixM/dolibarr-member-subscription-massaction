@@ -277,23 +277,15 @@ class MsmPreviewService
 			try { $productid = MsmInvoiceProfile::configuredProductId(); }
 			catch (RuntimeException $e) { $row['errors'][] = $e->getMessage(); }
 		}
-		if ($productid > 0) {
-			require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
-			$product = new Product($this->db);
-			$result = $product->fetch($productid);
-			if ($result < 0) { throw new RuntimeException('SubscriptionBulkDatabaseError'); }
-			if ($result === 0 || $product->status != 1 || !(isModEnabled('product') || isModEnabled('service'))
-				|| !in_array((int) $product->entity, array_map('intval', explode(',', getEntity('product'))), true)
-				|| !checkUserAccessToObject($user, array('produit', 'service'), $product, 'product')) {
-				$row['errors'][] = 'MSMProductUnavailable';
-			}
+		if ($productid > 0 && MsmInvoiceProfile::usableProduct($this->db, $productid, $user) === null) {
+			$row['errors'][] = 'MSMProductUnavailable';
 		}
 		if ($invoice && !$row['errors']) {
 			try {
 				$row['invoice'] = $this->invoiceProfile()->resolve($this->member, $user, $row['autocreate'], $sendmail, $invoiceDisplay, $context);
 			} catch (Throwable $e) {
-				if ($context !== null && $e instanceof MsmDatabaseContextChanged) { throw $e; }
 				$key = $e->getMessage();
+				if ($e instanceof MsmDatabaseContextChanged || $key === 'MSMInvoicePreflightDatabaseError') { throw $e; }
 				$row['errors'][] = in_array($key, array(
 					'NotEnoughPermissions', 'MSMProductUnavailable', 'SubscriptionBulkThirdPartyMissing',
 					'MSMInvoiceVatIdUnsupported', 'MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported',

@@ -21,27 +21,53 @@ class MsmInvoiceProfile
 		}
 		return (int) $digits;
 	}
-	protected function product($id, $user)
+	/** Preserve technical failures from the native calls before applying business checks. */
+	private static function readInvoiceData(callable $read)
+	{
+		try {
+			$result = $read();
+		} catch (MsmDatabaseContextChanged $e) {
+			throw $e;
+		} catch (Throwable $e) {
+			throw new RuntimeException('MSMInvoicePreflightDatabaseError', 0, $e);
+		}
+		if ($result < 0) { throw new RuntimeException('MSMInvoicePreflightDatabaseError'); }
+		return $result;
+	}
+
+	/** Return null for an unavailable product under Core's normal access contract. */
+	public static function usableProduct($db, $id, $user)
 	{
 		require_once DOL_DOCUMENT_ROOT.'/product/class/product.class.php';
-		$product = new Product($this->db);
-		if ($product->fetch($id) <= 0 || $product->status != 1
+		$product = new Product($db);
+		$fetched = self::readInvoiceData(static function () use ($product, $id) { return $product->fetch($id); });
+		if ($fetched === 0 || $product->status != 1
 			|| !(isModEnabled('product') || isModEnabled('service'))
-			|| !in_array((int) $product->entity, array_map('intval', explode(',', getEntity('product'))), true)
-			|| !checkUserAccessToObject($user, array('produit', 'service'), $product, 'product')) { throw new RuntimeException('MSMProductUnavailable'); }
+			|| !in_array((int) $product->entity, array_map('intval', explode(',', getEntity('product'))), true)) { return null; }
+		$allowed = self::readInvoiceData(static function () use ($user, $product) {
+			return checkUserAccessToObject($user, array('produit', 'service'), $product, 'product');
+		});
+		return $allowed ? $product : null;
+	}
+	protected function product($id, $user)
+	{
+		$product = self::usableProduct($this->db, $id, $user);
+		if ($product === null) { throw new RuntimeException('MSMProductUnavailable'); }
 		return $product;
 	}
 	protected function paymentTerm()
 	{
 		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/paymentterm.class.php';
 		$term = new PaymentTerm($this->db);
-		return (int) $term->getDefaultId();
+		return (int) self::readInvoiceData(array($term, 'getDefaultId'));
 	}
 	protected function paymentTermLabel($id, ?array &$display = null)
 	{
 		require_once DOL_DOCUMENT_ROOT.'/compta/facture/class/paymentterm.class.php';
 		$term = new PaymentTerm($this->db);
-		if ($term->fetch($id) <= 0 || (int) $term->id !== (int) $id) { throw new RuntimeException('MSMInvoicePaymentTermUnsupported'); }
+		$fetched = self::readInvoiceData(static function () use ($term, $id) { return $term->fetch($id); });
+		// Core PaymentTerm::fetch() can return 1 for an empty result.
+		if ($fetched === 0 || (int) $term->id !== (int) $id) { throw new RuntimeException('MSMInvoicePaymentTermUnsupported'); }
 		$label = trim((string) $term->code.((string) $term->libelle !== '' ? ' - '.$term->libelle : ''));
 		if ($label === '') { throw new RuntimeException('MSMInvoicePaymentTermUnsupported'); }
 		if ($display !== null) {

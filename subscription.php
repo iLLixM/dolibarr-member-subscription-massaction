@@ -182,7 +182,7 @@ if ($method === 'POST') {
 			if ($amountDraft && (msmAmountError($e->getMessage()) || $e->getMessage() === 'MSMAmountReview')) {
 				$_SESSION['msm_previews'][$key]['amount_draft'] = array('revision' => $state['revision'], 'fields' => $amountDraft);
 			}
-			$_SESSION['msm_previews'][$key]['flash'] = msmProfileError($e->getMessage()) || msmAmountError($e->getMessage()) || in_array($e->getMessage(), array('MSMAmountReview', 'SubscriptionBulkInvalidDate', 'SubscriptionBulkDescriptionInvalid', 'MSMBatchLimit', 'MSMTransactionUnknown', 'MSMTransactionUnsupported', 'MSMDatabaseObservationUnavailable', 'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMProductUnavailable'), true) ? $e->getMessage() : 'MSMInvalidForm';
+			$_SESSION['msm_previews'][$key]['flash'] = msmProfileError($e->getMessage()) || msmAmountError($e->getMessage()) || in_array($e->getMessage(), array('MSMAmountReview', 'SubscriptionBulkInvalidDate', 'SubscriptionBulkDescriptionInvalid', 'MSMBatchLimit', 'MSMTransactionUnknown', 'MSMTransactionUnsupported', 'MSMDatabaseObservationUnavailable', 'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMProductUnavailable', 'MSMInvoicePreflightDatabaseError'), true) ? $e->getMessage() : 'MSMInvalidForm';
 		}
 	}
 	header('Location: '.dol_buildpath('/membersubscriptionmassaction/subscription.php', 1).'?preview='.$key, true, 303);
@@ -200,7 +200,7 @@ try {
 		$_SESSION['msm_previews'][$key] = $state;
 	}
 } catch (Throwable $e) {
-	$error = in_array($e->getMessage(), array('MSMTransactionUnknown', 'MSMTransactionUnsupported', 'MSMDatabaseObservationUnavailable', 'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable'), true) ? $e->getMessage() : 'SubscriptionBulkDatabaseError';
+	$error = in_array($e->getMessage(), array('MSMTransactionUnknown', 'MSMTransactionUnsupported', 'MSMDatabaseObservationUnavailable', 'MSMDatabaseUnsupported', 'MSMDatabaseBootstrapUnavailable', 'MSMInvoicePreflightDatabaseError'), true) ? $e->getMessage() : 'SubscriptionBulkDatabaseError';
 	$state['rows'] = array();
 }
 $titlekey = msmPageTitleKey($state['phase']);

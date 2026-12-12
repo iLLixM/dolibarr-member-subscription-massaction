@@ -946,6 +946,57 @@ try {
 	}
 	$conf->global = $previousAmountGlobals; $langs = $previousAmountLangs;
 	echo "AMT CoreGuarded confirmed amounts, invoice gross and post-commit evidence passed.\n";
+
+	// GR02: a completed first member remains intact when the next member's native invoice read fails.
+	$conf->global = (object) array('SYSLOG_FILE'=>$cf05Tmp.'/qualified.log','ADHERENT_VAT_FOR_SUBSCRIPTIONS'=>'0');
+	$db = new Gr02InvoiceDatabase();
+	$db->family = 'mysql';
+	$db->profileRaw = json_encode(array('version'=>1,'family'=>'mysql','profile'=>'CoreGuarded','nonce'=>str_repeat('b',32)));
+	$flow = new class($db) extends Cf05FinanceBooking {
+		protected function preview($member)
+		{
+			$this->profileDb->termFailure = $member->id === 2 ? 'fetch' : null;
+			return new Gr02Preview($this->profileDb, $member, new Gr02InvoiceReader($this->profileDb));
+		}
+	};
+	$flow->object = new F3812Member($db);
+	$member = $flow->object;
+	$member->entity = 1; $member->typeid = 1; $member->socid = 4;
+	$member->email = 'synthetic@example.invalid'; $member->morphy = 'phy'; $member->company = '';
+	$member->firstname = 'Synthetic'; $member->lastname = 'Preflight';
+	$user = new PreviewUser();
+	$options = array('invoice'=>true,'autocreate'=>false,'sendmail'=>true,'description'=>'Synthetic fee');
+	$rows = array();
+	foreach (array(1,2,3) as $id) {
+		$member->id = $id;
+		$rows[$id] = (new Gr02Preview($db,$member,new Gr02InvoiceReader($db)))->previewSubscriptionWithOptions($user,stamp('2030-01-01'),true,true,
+			null,false,$options['description']);
+		verify(!$rows[$id]['errors'], 'GR02 confirmed finance fixture '.$id);
+	}
+	$binding = FixtureTransactionProfile::context($db,$user);
+	$binding['confirmation_revision'] = 1;
+	$initial = array('owner'=>$user->id,'entity'=>1,'phase'=>'confirm','revision'=>1,'ids'=>array(1,2,3),
+		'rows'=>$rows,'profile'=>$binding,'options'=>$options);
+	$key = bin2hex(random_bytes(16));
+	session_id('cf05gr02'.bin2hex(random_bytes(8)));
+	session_start();
+	$_SESSION['msm_previews'] = array($key=>$initial);
+	$checkpoint = new MsmFileBookingCheckpoint($key);
+	$processing = msmConsumeConfirmation($initial,array('action'=>'book','revision'=>'1'));
+	$_SESSION['msm_previews'][$key] = $processing;
+	session_write_close();
+	$effects = new Cf05FinanceMailSpy($db);
+	$pdf = new Cf05FinancePdfSpy();
+	$done = msmProcessBooking($processing,$flow,$effects,$user,$checkpoint,$pdf);
+	verify($done['results'][1]['status'] === 'success' && $done['results'][1]['invoice']['id'] === 42
+		&& $done['results'][2]['status'] === 'unknown' && $done['results'][2]['message'] === 'MSMTransactionUnknown'
+		&& $done['results'][2]['rollback'] === 'unconfirmed' && $done['results'][3]['status'] === 'not_processed'
+		&& $done['batch_stop'], 'GR02 CoreGuarded technical failure STOP preserves prior result and untouched follower');
+	verify($effects->members === array(1) && $pdf->calls === 1 && count(array_keys($db->events,'subscription',true)) === 1
+		&& !in_array('rollback',$db->events,true) && $db->calls === array('invoice-create','invoice-line','invoice-validate'),
+		'GR02 CoreGuarded neither treats the SQL failure as qualified for rollback nor admits new effects');
+	echo "PASS: GR02 CoreGuarded Booking and post-commit effect boundary.\n";
+
 	if (getenv('MSM_WIRE_SOCKET')) { require __DIR__.'/../fixtures/traceable-finance.php'; }
 } finally {
 	if (session_status()===PHP_SESSION_ACTIVE) { session_abort(); }

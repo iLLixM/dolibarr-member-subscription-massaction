@@ -64,7 +64,7 @@ foreach (array(
 	}
 	$termDb->result = $fixture === false ? false : (object) array('rows' => $rows);
 	if ($expected === null) {
-		fails(array($termProfile, 'label'), 'MSMInvoicePaymentTermUnsupported');
+		fails(array($termProfile, 'label'), $fixture === false ? 'MSMInvoicePreflightDatabaseError' : 'MSMInvoicePaymentTermUnsupported');
 	} else {
 		verify($termProfile->label() === $expected, 'F60-04 effective payment-term label: '.$case);
 	}
