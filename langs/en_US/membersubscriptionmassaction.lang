@@ -118,6 +118,7 @@ MSMInvoiceProductLocalTaxUnsupported=Check the local tax rates of the configured
 MSMInvoicePackagingUnsupported=Product packaging is unsupported for membership invoices. Check the packaging of the configured product or service.
 MSMInvoiceEffectiveVatUnsupported=The effective VAT rate is invalid or unsupported. Check the membership VAT configuration and applicable VAT rate.
 MSMInvoicePaymentTermUnsupported=Check the payment terms of the linked customer and the default invoice payment terms. The effective term must be available and valid.
+MSMInvoicePreflightDatabaseError=A database error interrupted the invoice checks. Review the application diagnostics.
 MSMInvoiceNumberModelUnsupported=The invoice numbering model is unavailable or invalid. Check the numbering model in the invoice settings.
 MSMInvoicePdfModelUnsupported=The invoice PDF model is unavailable or invalid. Check the PDF model for standard invoices in the invoice settings.
 MSMInvoiceFailed=Invoice processing failed. Inspect the rollback status before any manual retry.

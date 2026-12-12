@@ -814,6 +814,8 @@ class F30ProductDatabase extends F3812Database
 	public $productLookupFails = false;
 	public $productQueries = array();
 	public $displayReads = 0;
+	public $productReadFailure;
+	public $productReadsUntilFailure = 0;
 
 	public function query($sql)
 	{
@@ -828,6 +830,10 @@ class F30ProductDatabase extends F3812Database
 			return (object) array('rows' => array((object) array('ref' => 'SYN', 'label' => $this->product['label'])));
 		}
 		if (strpos($sql, 'FROM test_product as p') !== false && preg_match('/ WHERE p\.rowid = (-?[0-9]+)\b/', $sql, $id)) {
+			if ($this->productReadFailure && $this->productReadsUntilFailure-- === 0) {
+				if ($this->productReadFailure instanceof Throwable) { throw $this->productReadFailure; }
+				return false;
+			}
 			if ((int) $id[1] !== $this->product['rowid']) { return (object) array('rows' => array()); }
 			// Supply nullable fields projected by each pinned Core version.
 			preg_match_all('/\bp\.([a-z_][a-z_0-9]*)/', strstr($sql, ' FROM ', true), $fields);
@@ -1027,6 +1033,108 @@ try {
 	$hookmanager = $f30Hooks;
 	$extrafields = $f30ExtraFields;
 }
+
+require_once __DIR__.'/../fixtures/invoice-preflight.php';
+class Gr02InvoiceDatabase extends F30ProductDatabase
+{
+	use Gr02PaymentTermReads;
+	public $profileRaw;
+	public function query($sql)
+	{
+		if ($this->active && $this->termFailure instanceof MsmDatabaseContextChanged
+			&& strpos($sql, ' FROM '.MAIN_DB_PREFIX.'c_payment_term as t') !== false) {
+			$this->native = clone $this->native;
+		}
+		return $this->termQuery($sql) ?? parent::query($sql);
+	}
+	public function lasterror() { return 'Synthetic private SQL failure'; }
+}
+
+$originalConf = clone $conf;
+try {
+	$hookmanager = null; $extrafields = null;
+	$mysoc = (object) array('country_id'=>1);
+	$conf->currency = 'EUR';
+	$conf->modules = array('member'=>1,'invoice'=>1,'societe'=>1,'product'=>1);
+	$conf->global = (object) array('ADHERENT_VAT_FOR_SUBSCRIPTIONS'=>'0','ADHERENT_PRODUCT_ID_FOR_SUBSCRIPTIONS'=>'9');
+	$options = array('invoice'=>true,'autocreate'=>false,'sendmail'=>false,'description'=>'Synthetic fee');
+	$actor = new PreviewUser();
+	foreach (array('mariadb','mysql') as $family) {
+		foreach (array('fetch','default','missing','product-first','product-plan','product-throw','native-throw','context','lost-rollback') as $case) {
+			$db = new Gr02InvoiceDatabase();
+			$db->family = $family;
+			if ($family === 'mysql') {
+				$db->profileRaw = json_encode(array('version'=>1,'family'=>'mysql','profile'=>'EnhancedMySQL','nonce'=>str_repeat('a',32)));
+			}
+			$booking = new class($db) extends F3812Booking {
+				protected function preview($member) { return new Gr02Preview($this->profileDb, $member, new Gr02InvoiceReader($this->profileDb)); }
+			};
+			$member = new F3812Member($db);
+			$member->id = 1; $member->entity = 1; $member->socid = 4; $member->typeid = 1;
+			$member->email = 'synthetic@example.invalid'; $member->morphy = 'phy'; $member->company = '';
+			$member->status = Adherent::STATUS_VALIDATED;
+			$member->firstname = 'Synthetic'; $member->lastname = 'Preflight';
+			$booking->object = $member;
+			$booking->adapter = new InvoiceServiceDouble($db, $booking->observer(), $booking->observer());
+			$preview = new Gr02Preview($db, $member, new Gr02InvoiceReader($db));
+			$start = stamp('2030-01-01');
+			$confirmed = $preview->previewSubscriptionWithOptions($actor, $start, true, false, null, false, $options['description']);
+			verify(!$confirmed['errors'] && $confirmed['invoice']['term'] === 7 && $confirmed['invoice']['product'] === 9
+				&& $confirmed['invoice']['quantity'] === 1 && $confirmed['invoice']['price_base'] === 'TTC'
+				&& $confirmed['amount'] === 24.5 && $db->termReads === array('default','fetch'), 'GR02 actual positive plan '.$family.'/'.$case);
+			$member->id = 2;
+			$second = (new Gr02Preview($db, $member, new Gr02InvoiceReader($db)))->previewSubscriptionWithOptions($actor, $start, true, false, null, false, $options['description']);
+
+			$fault = static function () use ($db, $case) {
+				$db->termFailure = array('fetch'=>'fetch','default'=>'default','missing'=>'missing','lost-rollback'=>'fetch',
+					'native-throw'=>new RuntimeException('MSMChangedConfirmation'),
+					'context'=>new MsmDatabaseContextChanged('MSMTransactionUnknown'))[$case] ?? null;
+				if (strpos($case, 'product-') === 0) {
+					$db->productReadFailure = $case === 'product-throw' ? new RuntimeException('Synthetic private SQL failure') : true;
+					$db->productReadsUntilFailure = $case === 'product-first' ? 0 : 1;
+				}
+				$db->rollbackFail = $case === 'lost-rollback';
+			};
+			$fault();
+			$result = $booking->book(1, $confirmed, $options, $actor, false);
+			$uncertain = in_array($case, array('context','lost-rollback'), true);
+			$expectedStatus = $uncertain ? 'unknown' : ($case === 'missing' ? 'skipped' : 'failed');
+			$expectedReason = $uncertain ? 'MSMTransactionUnknown' : ($case === 'missing' ? 'MSMChangedConfirmation' : 'MSMInvoicePreflightDatabaseError');
+			verify($result['status'] === $expectedStatus && $result['message'] === $expectedReason && $result['stop'] === $uncertain
+				&& $result['rollback'] === ($uncertain ? 'unconfirmed' : 'confirmed'),
+				'GR02 actual Booking '.$family.'/'.$case.' observed '.$result['status'].'/'.$result['message'].'/'.$result['rollback']);
+			verify($db->saved === null && !$db->calls && !in_array('subscription', $db->events, true)
+				&& count(array_keys($db->events, 'rollback', true)) === (int) ($case !== 'context'),
+				'GR02 no business write, only eligible rollback '.$family.'/'.$case);
+			$fault();
+			if ($case === 'missing') {
+				$fresh = $preview->previewSubscriptionWithOptions($actor, $start, true, false, null, false, $options['description']);
+				verify($fresh['errors'] === array('MSMInvoicePaymentTermUnsupported'), 'GR02 missing native dictionary row is an ordinary refusal');
+			} elseif ($case === 'context') {
+				try {
+					$preview->previewSubscriptionWithOptions($actor, $start, true, false, null, false, $options['description']);
+					throw new LogicException('Expected original context exception');
+				} catch (MsmDatabaseContextChanged $error) { verify($error === $db->termFailure, 'GR02 preview propagates the original context exception'); }
+			} else {
+				fails(static function () use ($preview, $actor, $start, $options) {
+					$preview->previewSubscriptionWithOptions($actor, $start, true, false, null, false, $options['description']);
+				}, 'MSMInvoicePreflightDatabaseError');
+			}
+			if (!$uncertain) {
+				$db->termFailure = null; $db->productReadFailure = null;
+				$next = $booking->book(2, $second, $options, $actor, false);
+				verify($next['status'] === 'success' && $db->saved->fk_adherent === 2, 'GR02 safe rollback allows independent next member '.$family.'/'.$case);
+			}
+		}
+	}
+} finally {
+	$conf = $originalConf;
+	$hookmanager = $f30Hooks; $extrafields = $f30ExtraFields; $mysoc = $f30Company;
+}
+verify(msmBookingResultReason('MSMInvoicePreflightDatabaseError') === msmText('MSMInvoicePreflightDatabaseError')
+	&& msmBookingResultReason('Synthetic private SQL failure') === '',
+	'GR02 booking presents the finite diagnostic key without private SQL details');
+echo "PASS: GR02 invoice planning, actual MariaDBSnapshot and EnhancedMySQL Booking classification (synthetic reads and transaction observations).\n";
 
 echo ($passed - $beforeInvoice)." invoice transaction assertions passed (synthetic Core API doubles; no database).\n";
 ob_end_flush();

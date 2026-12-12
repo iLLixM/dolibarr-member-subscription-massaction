@@ -10,6 +10,7 @@ require_once __DIR__.'/../../class/invoice.class.php';
 require_once __DIR__.'/../../lib/booking.lib.php';
 require_once __DIR__.'/../../lib/preview.lib.php';
 require_once __DIR__.'/../fixtures/finance-origin.php';
+require_once __DIR__.'/../fixtures/invoice-preflight.php';
 
 final class PgFixtureActor
 {
@@ -31,6 +32,13 @@ final class PgFixtureMember
 	public $morphy = 'phy';
 	public $company = '';
 	public $datefin;
+	public $default_lang = 'en_US';
+	public $address = '';
+	public $zip = '';
+	public $town = '';
+	public $country_id = 0;
+	public $phone = '';
+	public $subscriptionCalls = 0;
 	public $msmCoreEnd;
 	public $msmEndUpdate;
 	private $native;
@@ -43,6 +51,7 @@ final class PgFixtureMember
 	public function getFullName($langs) { return 'Disposable fixture'; }
 	public function subscription($start, $amount, $pay, $mode, $description, $email, $payment, $bank, $end, $type)
 	{
+		$this->subscriptionCalls++;
 		$id = 100 + $this->id;
 		$lock = $this->native->row("SELECT EXISTS(SELECT 1 FROM pg_catalog.pg_locks WHERE pid=pg_backend_pid()
 			AND mode='ShareRowExclusiveLock' AND relation=to_regclass('llx_subscription')) AS present");
@@ -170,6 +179,9 @@ final class PgFixtureInvoiceService extends MsmInvoiceService
 final class PgFixtureBooking extends MsmBookingService
 {
 	public $otherCheckpoint;
+	public $invoiceReader;
+	public $members = array();
+	public $invoiceCalls = 0;
 	private $fixtureContext;
 	private $row;
 	private $memberId;
@@ -180,9 +192,17 @@ final class PgFixtureBooking extends MsmBookingService
 		$this->fixtureContext=$observer->context(); $this->row=$row; $this->memberId=$memberId; $this->failure=$failure;
 	}
 	protected function currentUser($user,$checkpointRequired=false) { return $user; }
-	protected function member($id) { return new PgFixtureMember($this->fixtureContext->driver(),$this->fixtureContext->postgresql(),$id); }
+	protected function member($id)
+	{
+		$member = new PgFixtureMember($this->fixtureContext->driver(),$this->fixtureContext->postgresql(),$id);
+		$this->members[$id] = $member;
+		return $member;
+	}
 	protected function preview($member)
 	{
+		if ($this->invoiceReader !== null) {
+			return new Gr02Preview($this->fixtureContext->driver(),$member,$this->invoiceReader);
+		}
 		return new class($this->row) {
 			private $row;
 			public function __construct($row) { $this->row=$row; }
@@ -191,11 +211,75 @@ final class PgFixtureBooking extends MsmBookingService
 	}
 	protected function invoicing()
 	{
+		$this->invoiceCalls++;
 		$service = parent::invoicing();
 		// Preserve the production factory's exact context, guard and checkpoint in the API-only double.
 		$state = (function () { return array($this->db,$this->databaseState,$this->activeGuard,$this->coreCheckpoint,$this->booking ?? null); })->call($service);
 		return new PgFixtureInvoiceService(...array_merge($state,array($this->memberId,$this->failure,$this->otherCheckpoint)));
 	}
+}
+
+/** Run the real invoice plan and Booking on the native guarded transaction, with dictionary reads simulated. */
+function pgInvoicePreflightFixture(MsmDatabaseContext $context, $peer, $config, $observer, $actor, $key)
+{
+	global $conf, $langs;
+	$conf->currency = 'EUR';
+	$conf->global->ADHERENT_VAT_FOR_SUBSCRIPTIONS = '0';
+	require_once DOL_DOCUMENT_ROOT.'/core/class/translate.class.php';
+	$langs = new Translate('', $conf);
+	$langs->setDefaultLang('en_US');
+	$db = $context->driver();
+	$options = array('invoice'=>true,'autocreate'=>false,'sendmail'=>true,'description'=>'Synthetic fee');
+	$snapshotQuery = 'SELECT (SELECT count(*) FROM llx_subscription) AS subscriptions, '
+		.'(SELECT count(*) FROM llx_facture) AS invoices, (SELECT count(*) FROM llx_facturedet) AS lines';
+	$before = $peer->fetch_object($peer->query($snapshotQuery));
+	$effects = new class {
+		public $calls = 0;
+		public function generateWithEvidence(...$args) { $this->calls++; }
+		public function sendWithEvidence(...$args) { $this->calls++; }
+	};
+
+	foreach (array('fetch','missing') as $case) {
+		$reader = new Gr02InvoiceReader();
+		$rows = array();
+		foreach (array(1,2) as $id) {
+			$member = new PgFixtureMember($db,$context->postgresql(),$id);
+			$rows[$id] = (new Gr02Preview($db,$member,$reader))->previewSubscriptionWithOptions(
+				$actor,msmReadDate('2092-01-01'),true,true,null,false,$options['description']);
+			pgCheck(!$rows[$id]['errors'] && $rows[$id]['invoice']['term'] === 7 && $rows[$id]['amount'] === 24.5,
+				'GR02 PostgreSQL positive initial invoice plan');
+		}
+		$binding = $config->binding($config->current(),$actor,1);
+		$initial = array('owner'=>1,'entity'=>1,'phase'=>'confirm','revision'=>1,'ids'=>array(1,2),'rows'=>$rows,
+			'profile'=>$binding,'options'=>$options);
+		session_id('msmpggr02'.bin2hex(random_bytes(6)));
+		session_start();
+		$_SESSION['msm_previews'] = array($key=>$initial);
+		$checkpoint = new MsmFileBookingCheckpoint($key);
+		$processing = msmConsumeConfirmation($initial,array('action'=>'book','revision'=>'1'));
+		$_SESSION['msm_previews'][$key] = $processing;
+		session_write_close();
+
+		$reader->termFailure = $case;
+		$reader->termReads = array();
+		$booking = new PgFixtureBooking($db,$observer,1,null,false);
+		$booking->invoiceReader = $reader;
+		$done = msmProcessBooking($processing,$booking,$effects,$actor,$checkpoint,$effects,$context);
+		$result = $done['results'][1];
+		$technical = $case === 'fetch';
+		pgCheck($result['status'] === ($technical ? 'failed' : 'skipped')
+			&& $result['message'] === ($technical ? 'MSMInvoicePreflightDatabaseError' : 'MSMChangedConfirmation')
+			&& $result['completion'] === 'nonterminal_acknowledged' && $result['rollback'] === 'confirmed'
+			&& $result['stop'] === $technical, 'GR02 PostgreSQL native acknowledged rollback and profile-specific disposition');
+		pgCheck($done['results'][2]['status'] === ($technical ? 'not_processed' : 'skipped')
+			&& $reader->termReads === ($technical ? array('default','fetch') : array('default','fetch','default','fetch')),
+			'GR02 PostgreSQL technical STOP versus qualified business continuation');
+		pgCheck(array_sum(array_column($booking->members,'subscriptionCalls')) === 0 && $booking->invoiceCalls === 0,
+			'GR02 PostgreSQL locked invoice preflight precedes business APIs');
+		pgCheck($effects->calls === 0 && $peer->fetch_object($peer->query($snapshotQuery)) == $before,
+			'GR02 PostgreSQL no surviving finance delta and no post-commit effect');
+	}
+	print "PASS: GR02 PostgreSQLGuarded native rollback with simulated dictionary failure and empty row.\n";
 }
 
 function pgBusinessFixtures(MsmDatabaseContext $context, $peer)
@@ -291,6 +375,7 @@ function pgBusinessFixtures(MsmDatabaseContext $context, $peer)
 				$checkpoint->requireMailEvidence($id,$actor,$result['invoice'],$current,$member,$verifiedRow,$context);
 			}
 		}
+		pgInvoicePreflightFixture($context,$peer,$config,$observer,$actor,$key);
 	} finally {
 		if (session_status() === PHP_SESSION_ACTIVE) { session_write_close(); }
 		session_save_path($originalPath);

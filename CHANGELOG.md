@@ -4,6 +4,8 @@
 
 ### Fixes
 
+- Keep database errors during invoice checks distinct from a missing product, an unsupported payment term or changed booking details ([#126](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/126)).
+
 - Keep accepted booking results readable in the original session for one hour after the last saved progress or final result, even if the original preview has expired ([#125](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/125)).
 - Require valid file size, modification time and SHA-256 evidence before marking invoice PDFs as verified. Reject incomplete evidence during attachment re-verification ([#122](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/122)).
 

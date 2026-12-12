@@ -27,7 +27,7 @@ function msmBookingResultReason($message)
 {
 	$reasons = array('MSMBookingFailed', 'MSMNotConfirmed', 'MSMBatchStopped', 'MSMInterrupted', 'MSMSessionFailure',
 		'MSMChangedConfirmation', 'MSMConsistencyError', 'MSMTransactionUnknown', 'MSMTransactionUnsupported',
-		'MSMUnsupportedAction', 'NotEnoughPermissions', 'MSMInvoiceFailed', 'MSMProductUnavailable',
+		'MSMUnsupportedAction', 'NotEnoughPermissions', 'MSMInvoiceFailed', 'MSMProductUnavailable', 'MSMInvoicePreflightDatabaseError',
 		'MSMCoreVersionUnsupported', 'MSMCoreContractUnsupported', 'MSMDatabaseObservationUnavailable',
 		'MSMDatabaseUnsupported', 'MSMPostgreSQLCapabilities', 'MSMPostgreSQLDurability', 'MSMPostgreSQLFenceFailed', 'MSMDatabaseBootstrapUnavailable', 'MSMCoreGuardedSessionUnsupported',
 		'MSMCoreGuardedLoggerUnsupported', 'MSMCoreGuardedPending', 'MSMProfileChanged', 'MSMProfileInvalid',
