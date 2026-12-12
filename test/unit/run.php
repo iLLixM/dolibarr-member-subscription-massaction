@@ -39,10 +39,18 @@ class TestUser
 class TestLanguages
 {
 	public function load($file) {}
-	public function trans($key) { return $key; }
+	public function trans($key) { return $key === 'MSMAction' ? 'Beitr&auml;ge' : $key; }
+	public function transnoentities($key) { return $key; }
 }
 function isModEnabled($name) { return !in_array($name, $GLOBALS['disabled'], true); }
 function dol_escape_htmltag($text) { return htmlspecialchars($text, ENT_QUOTES, 'UTF-8'); }
+function img_picto($title, $key, $attributes)
+{
+	if (array($title, $key, $attributes) !== array('', 'payment', 'class="pictofixedwidth"')) {
+		throw new LogicException('Expected the native Core payment pictogram');
+	}
+	return '<span class="pictofixedwidth"></span>';
+}
 function getEntity($name) { return $GLOBALS['entities']; }
 function restrictedArea($user, $feature, $id, $table, $feature2, $key, $select, $draft, $mode)
 {
@@ -170,6 +178,10 @@ foreach (array('absent', '0', '1', '01', 'true', 'array', 'ineligible', 'disable
 		&& substr_count($html, $nativeOption) === ($case === '1' ? 1 : 2), 'Issue117 exact selector removal '.$case);
 	check((strpos($html, 'value="'.ActionsMemberSubscriptionMassaction::ACTION.'"') !== false)
 		=== !in_array($case, array('ineligible', 'disabled', 'other-context'), true), 'Issue117 module option '.$case);
+	if ($case === '1') {
+		check(strpos($html, 'data-html="&lt;span class=&quot;pictofixedwidth&quot;&gt;&lt;/span&gt;MSMAction'
+			.'">MSMAction</option>') !== false, 'Issue119 option markup and replacement marker');
+	}
 	foreach (array(array('massaction'=>'createsubscription', 'confirmmassaction'=>'1'), array('action'=>'createsubscription_confirm', 'confirm'=>'yes'),
 		array('massaction'=>'predelete'), array('action'=>'addsubscription'), array('massaction'=>ActionsMemberSubscriptionMassaction::ACTION)) as $request) {
 		foreach (array('GET', 'POST') as $method) {
@@ -483,10 +495,10 @@ foreach (array('en_US', 'de_DE', 'fr_FR') as $locale) {
 	$catalogs[$locale] = file_get_contents(__DIR__.'/../../langs/'.$locale.'/membersubscriptionmassaction.lang');
 }
 $required = requiredModuleTranslations(dirname(__DIR__, 2));
-foreach (array('de_DE'=>'💶 Beiträge gesammelt verarbeiten', 'en_US'=>'💶 Bulk process subscriptions',
-	'fr_FR'=>'💶 Traitement groupé des cotisations') as $locale => $label) {
+foreach (array('de_DE'=>'Beiträge gesammelt verarbeiten', 'en_US'=>'Bulk process subscriptions',
+	'fr_FR'=>'Traitement groupé des cotisations') as $locale => $label) {
 	check(preg_match('/^MSMAction=(.+)$/mu', $catalogs[$locale], $entry) === 1 && $entry[1] === $label,
-		'Issue117 exact UTF-8 action label '.$locale);
+		'Issue119 exact UTF-8 action label '.$locale);
 }
 $catalogCount = validateModuleCatalogs($catalogs, $required);
 check($catalogCount > 0, 'DE/EN/FR catalog parity and production references');

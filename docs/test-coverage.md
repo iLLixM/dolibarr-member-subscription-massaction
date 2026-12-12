@@ -102,6 +102,47 @@ native PostgreSQL observations remain bound to their FU01 execution identities.
 FU02 adds rendering evidence for IR118-F01/F06 and the presentation portions
 of AC-04 and AC-06. Focused independent delta review remains pending.
 
+### Issue #119 native mass-action pictogram
+
+The display fixture uses the actual `img_picto()`, `Form::selectMassAction()`,
+Select2 templates and HTML entity decoder from the same three Core pins.
+Chrome loads the pinned Font Awesome stylesheet and solid webfont. With
+replacement OFF, both subscription actions display the same payment pictogram.
+With replacement ON, only the module action remains for eligible users.
+The fixture checks the dropdown markup, computed glyph and loaded font, and
+the text of the selected value. Native select and JavaScript-disabled cases
+retain the plain localized label. The fixture records individual results and
+sanitized DOM output. It does not submit forms or run business operations.
+
+The synthetic unit runner checks the new option markup and shared recognition
+tag, DE/EN/FR labels and catalog parity, and the existing refusal and output
+lifecycle cases, including oversized unrelated confirmation content.
+The earlier #118 tests retain their original source identities.
+
+#### PR #120 translation-encoding follow-up under D-021-15
+
+The original browser fixture on `f8d4adb` used a translation double that
+returned plain text. Its 18 results cover the pictogram and rendering
+mechanics. They do not establish the labels obtained from Core's real
+translation API. The reviewed candidate `e376e93` keeps those rendering
+changes and adds the Owner's README correction.
+
+The follow-up fixture loads the actual catalogs with each pinned Core
+`Translate` implementation. It reproduces literal HTML entities in German
+and French native options and Select2 dropdowns on `e376e93`.
+The corrected hook requests plain translated text via `transnoentities()`
+before applying the existing native option and Select2 escaping.
+
+The browser matrix covers all three locales in native select, Select2
+dropdown and selection, and with JavaScript disabled. It also checks
+replacement OFF, an ineligible user, the native payment glyph and an
+in-memory label with HTML-sensitive punctuation. The same 39-case matrix
+failed 27 cases on the reviewed candidate and passed all 39 after the
+correction. The unit runner retains
+the shared recognition-tag, refusal, buffer lifecycle and large confirmation
+checks. These display fixtures use pinned Core code without a live
+installation, authentication or business operations.
+
 ## Issue #110 native Windows PDF path qualification
 
 [Draft PR #114](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/114)

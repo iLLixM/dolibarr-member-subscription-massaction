@@ -164,13 +164,20 @@ class ActionsMemberSubscriptionMassaction extends CommonHookActions
 			return 0;
 		}
 		$langs->load('membersubscriptionmassaction@membersubscriptionmassaction');
-		$this->resprints = '<option value="'.self::ACTION.'">'.dol_escape_htmltag($langs->trans('MSMAction')).'</option>';
+		$escape = ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5;
+		$label = htmlspecialchars($langs->transnoentities('MSMAction'), $escape, 'UTF-8');
+		// Core's Select2 template decodes data-html again before rendering HTML.
+		$select2Label = htmlspecialchars($label, $escape, 'UTF-8');
+		$picto = img_picto('', 'payment', 'class="pictofixedwidth"');
+		$openingTag = '<option value="'.self::ACTION
+			.'" data-html="'.htmlspecialchars($picto.$select2Label, $escape, 'UTF-8').'">';
+		$this->resprints = $openingTag.$label.'</option>';
 		// Core has already suppressed its options on confirmation and nomassaction paths.
 		if (msmReplaceCoreMassAction() && (!is_array($arrayofmassactions) || array_key_exists('createsubscription', $arrayofmassactions))) {
 			if ($this->massActionBuffer && $this->massActionBuffer->active()) {
 				$this->massActionBuffer->expectSelector();
 			} else {
-				$this->massActionBuffer = new MsmMemberListOptionBuffer('<option value="'.self::ACTION.'">',
+				$this->massActionBuffer = new MsmMemberListOptionBuffer($openingTag,
 					'<div class="error">'.dol_escape_htmltag($langs->trans('MSMReplaceCoreRenderFailed')).'</div>');
 			}
 		}

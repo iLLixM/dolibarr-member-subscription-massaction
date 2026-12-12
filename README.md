@@ -97,7 +97,7 @@ Under **Mass actions**, **Replace standard mass action** is off by default. When
 
 ## Book subscriptions
 
-1. Open **Members**, select eligible members, and choose **💶 Bulk process subscriptions**.
+1. Open **Members**, select eligible members, and choose **Bulk process subscriptions**.
 2. In the preview, check dates, amounts, and invoice, customer-creation, and email options. Use **Edit amounts** to set an individual contribution. Confirm each intended overlap. Unchecked overlaps are skipped.
 3. Review the read-only confirmation, submit it once and check the per-member results.
 

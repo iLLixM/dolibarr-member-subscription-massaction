@@ -1,6 +1,6 @@
 # Copyright (C) 2026 iLLixM
 # SPDX-License-Identifier: GPL-3.0-or-later
-MSMAction=💶 Beiträge gesammelt verarbeiten
+MSMAction=Beiträge gesammelt verarbeiten
 MSMMassActionSetup=Massenaktionen
 MSMReplaceCoreLabel=Standard-Massenaktion ersetzen
 MSMReplaceCoreHelp=Wenn diese Option aktiv ist, ersetzt die Modulaktion die Standard-Massenaktion für Benutzer, die das Modul nutzen dürfen. Einzelne Mitgliedsbeiträge können weiterhin wie gewohnt angelegt werden.

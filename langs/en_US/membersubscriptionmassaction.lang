@@ -1,6 +1,6 @@
 # Copyright (C) 2026 iLLixM
 # SPDX-License-Identifier: GPL-3.0-or-later
-MSMAction=💶 Bulk process subscriptions
+MSMAction=Bulk process subscriptions
 MSMMassActionSetup=Mass actions
 MSMReplaceCoreLabel=Replace standard mass action
 MSMReplaceCoreHelp=When enabled, the module action replaces the standard subscription mass action for users who can use the module. Individual subscription creation remains available.

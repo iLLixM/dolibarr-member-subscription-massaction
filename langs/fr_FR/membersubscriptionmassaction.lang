@@ -1,6 +1,6 @@
 # Copyright (C) 2026 iLLixM
 # SPDX-License-Identifier: GPL-3.0-or-later
-MSMAction=💶 Traitement groupé des cotisations
+MSMAction=Traitement groupé des cotisations
 MSMMassActionSetup=Actions de masse
 MSMReplaceCoreLabel=Remplacer l’action de masse standard
 MSMReplaceCoreHelp=Lorsque cette option est activée, l’action du module remplace l’action de masse standard pour les utilisateurs autorisés à utiliser le module. La création de cotisations individuelles reste disponible.
