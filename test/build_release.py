@@ -141,7 +141,7 @@ class BuildReleaseTest(unittest.TestCase):
             "source_commit": self.source,
             "source_tree": self.git("rev-parse", "HEAD^{tree}"),
             "module": MODULE,
-            "module_id": PACKAGING["MODULE_ID"],
+            "module_id": 230900,
             "version": self.version,
             "files": 36,
         })
@@ -238,6 +238,8 @@ class BuildReleaseTest(unittest.TestCase):
     def test_invalid_metadata_writes_no_artifacts(self):
         invalid_version = self.descriptor.replace(f"'{self.version}'", "'../escape'", 1)
         version_line = f"$this->version = '{self.version}';"
+        valid_id = "$this->numero = 230900;"
+        self.assertIn(valid_id, self.descriptor)
         fixtures = (
             ("mismatched version", self.descriptor, self.composer.replace(f'"{self.version}"', '"9.9.9"'),
              "versions must match"),
@@ -251,7 +253,7 @@ class BuildReleaseTest(unittest.TestCase):
              "versions must match"),
             ("duplicate Composer version", self.descriptor, self.composer.replace('"version":', '"version": "9.9.9", "version":'),
              "Duplicate composer.json key: version"),
-            ("inconsistent module ID", self.descriptor.replace("= 584620;", "= 584621;"),
+            ("inconsistent module ID", self.descriptor.replace(valid_id, "$this->numero = 584620;", 1),
              self.composer, "Module identity metadata differs"),
             ("PHP mismatch", self.descriptor, re.sub(r'"php": ".*?"', '"php": ">=9.9"', self.composer),
              "PHP minima must match"),

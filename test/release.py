@@ -289,6 +289,7 @@ class ReleaseTests(unittest.TestCase):
             output = Path(temp) / "assets"
             verified = release.validate(api, dev, output)
             self.assertEqual(verified["package"]["version"], dev.version)
+            self.assertEqual(verified["package"]["module_id"], 230900)
             self.assertEqual(set(release.load_assets(output)), set(release.expected_assets(dev.version)))
             with self.assertRaisesRegex(ValueError, "Dry-run"):
                 release.prepare(api, dev, release.load_assets(output), verified, PREPARATION)

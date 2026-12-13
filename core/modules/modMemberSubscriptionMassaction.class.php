@@ -15,8 +15,8 @@ class modMemberSubscriptionMassaction extends DolibarrModules
 	public function __construct($db)
 	{
 		$this->db = $db;
-		// Unreserved ID retained for v0.1.0. Verify collisions in the intended installation.
-		$this->numero = 584620;
+		// Reserved Dolibarr module ID. Check local descriptors for collisions.
+		$this->numero = 230900;
 		$this->rights_class = 'membersubscriptionmassaction';
 		$this->family = 'crm';
 		$this->module_position = '90';

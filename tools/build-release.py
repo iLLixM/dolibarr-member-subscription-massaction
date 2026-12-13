@@ -17,7 +17,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = "membersubscriptionmassaction"
-MODULE_ID = 584620
+MODULE_ID = 230900
 DESCRIPTOR = "core/modules/modMemberSubscriptionMassaction.class.php"
 VERSION_PATTERN = re.compile(
     r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
