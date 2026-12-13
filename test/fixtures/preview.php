@@ -31,7 +31,9 @@ set_error_handler(static function ($severity, $message, $file, $line) {
 	if (!(error_reporting() & $severity)) { return false; }
 	throw new ErrorException($message, 0, $severity, $file, $line);
 });
-$conf = (object) array('entity' => 1, 'global' => new stdClass(), 'modules' => array('member' => 1, 'invoice' => 1, 'societe' => 1), 'cache' => array(), 'currency' => 'EUR', 'tzuserinputkey' => 'gmt', 'tzuserdisplaykey' => 'gmt', 'format_date_short' => '%m/%d/%Y');
+// Standalone consumers must not depend on settings left behind by a suite.
+$precision = (object) array('MAIN_MAX_DECIMALS_UNIT'=>'2','MAIN_MAX_DECIMALS_TOT'=>'2','MAIN_MAX_DECIMALS_SHOWN'=>'2');
+$conf = (object) array('entity' => 1, 'global' => $precision, 'modules' => array('member' => 1, 'invoice' => 1, 'societe' => 1), 'cache' => array(), 'currency' => 'EUR', 'tzuserinputkey' => 'gmt', 'tzuserdisplaykey' => 'gmt', 'format_date_short' => '%m/%d/%Y');
 $conf->file = (object) array('dol_document_root' => array('main' => DOL_DOCUMENT_ROOT));
 $langs = new Translate(DOL_DOCUMENT_ROOT, $conf); $langs->setDefaultLang('en_US');
 $_SESSION = array();
