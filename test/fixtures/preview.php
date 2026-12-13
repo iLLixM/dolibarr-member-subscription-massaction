@@ -18,6 +18,7 @@ if (defined('DOL_VERSION')) {
 	define('DOL_VERSION', $coreVersion[1]);
 }
 define('MAIN_DB_PREFIX', 'test_');
+date_default_timezone_set('UTC'); // Core calendar doubles store UTC timestamps.
 require DOL_DOCUMENT_ROOT.'/core/lib/functions.lib.php';
 require DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 require DOL_DOCUMENT_ROOT.'/core/class/translate.class.php';
