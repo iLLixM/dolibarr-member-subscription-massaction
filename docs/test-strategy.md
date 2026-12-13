@@ -160,6 +160,20 @@ in `test/integration/postgresql.php`.
   for protected paths or on manual dispatch. Real hosting qualification
   has its own scope and evidence.
 
+- **PostgreSQL** runs the native PostgreSQL 15 and 17 lanes on every PR
+  and push to `main`.
+
+Development workflows pin each external action to a full upstream commit
+and record the upstream version in a comment. For a dependency update,
+verify the upstream tag and underlying commit, review the delta and rerun
+the applicable matrix on the exact candidate. Keep the existing Core pins
+and job identities unless the change has separate scope. The GitHub
+`ubuntu-latest` image and the PostgreSQL 15/17 Alpine tags intentionally
+track hosted updates and maintained patch levels. Record the observed
+runner and database image/server identities when qualifying an attempt.
+Action pinning secures action source selection. Runner tools, downloaded PHP
+packages and service images can still vary across attempts.
+
 Automatic extended triggers cover executable module paths, including the
 descriptor, relevant tests and fixtures, workflow code, and specified
 architecture and security contracts. A descriptor-only version edit still

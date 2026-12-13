@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+### Changes
+
+- Adopt Dolibarr module ID 230900 and align package validation and derived release metadata.
+- Document verified ZIP installation, coherent updates, restoration and result reconciliation.
+- Pin development CI actions to reviewed upstream commits and update the four-profile documentation and evidence links.
+
 ### Fixes
+
+- Clarify mail, attachment, invoice check and run capacity messages in German, English and French.
 
 - Keep database errors during invoice checks distinct from a missing product, an unsupported payment term or changed booking details ([#126](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/126)).
 

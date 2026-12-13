@@ -10,7 +10,7 @@ uses actual Core invoice-profile and preview methods with simulated native
 read failures. It follows them through Booking and exercises positive reads,
 empty results, product denial, negative returns, exceptions and context loss.
 The existing Core product access boolean remains a fail-closed permission
-result when Core provides no separate technical signal.
+result when Core provides no separate technical signal. [D-022-05](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/123#issuecomment-7661621647) accepts [IR128-F01 within this boundary](adr/ADR-0001-risk-register.md#product-access-refusal-residual-risk).
 
 `invoice.php` checks acknowledged rollback and independent continuation on
 MariaDBSnapshot and EnhancedMySQL, plus UNKNOWN and STOP on lost context or
@@ -22,6 +22,10 @@ rollback stops the batch. An ordinary changed confirmation can continue
 after acknowledged rollback. The failed preflight enters no new business
 write, PDF or mail path. These regressions do not inject faults into installed
 systems.
+
+## Issue #122 positive PDF and attachment evidence
+
+[D-022-02](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/123#issuecomment-7658856266) accepts [PR #124](https://github.com/iLLixM/dolibarr-member-subscription-massaction/pull/124) for C05-09 and C06-05. The positive descriptor requires the verified file size and modification time with a valid SHA-256. Attachment re-verification rejects incomplete evidence. The focused PHP checks exercise the actual evidence readers with synthetic inputs and files. [Integrated evidence](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/123#issuecomment-7658887375) records exact-source CI. Earlier native Windows path and installed evidence keep their own source, scope and omissions.
 
 ## Issue #117 member-list mass action
 

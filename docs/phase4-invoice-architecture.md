@@ -6,6 +6,8 @@ The [implemented invoice contract](#current-implemented-architecture--post-pr-38
 
 **2026-11-26 ADR-08A status:** ADR-08A technical implementation ACCEPTED on `8bc36c4d4aab423e644276999066339ec1a5fd3c` (independent review 2026-11-26); local controlled B and positive A/C evidence on `1ac1a8f2dfd7384829fa5b85235f1e4884d689db`; Hosted D delta PASS WITH DOCUMENTED LIMITATIONS on the reported integrated checkout `8bc36c4d4aab423e644276999066339ec1a5fd3c` (positive SMTP/replay and separate Owner-run natural-error observation). PR #49 is merged and ADR-08A development qualification is closed with documented limitations; F49-01/02 independently closed. F49-03/P3 independently closed in PR #51. No additional real tests required for this bounded acceptance. See [Hosted D delta evidence](evidence/cf03/adr-08a-hosted-d-2026-11-26.md). The [current development baseline](current-development-baseline.md) governs current qualification and supersedes earlier dated checkpoints.
 
+Use the [current four-profile contract](adr/ADR-0001-risk-register.md#profile-specific-observation-and-continuation) for invoice admission and completion. The [accepted product-access limitation](adr/ADR-0001-risk-register.md#product-access-refusal-residual-risk) applies to invoice preflight when Core reports only boolean denial.
+
 ## ADR-08A — Mail outcome and next-member admission
 
 After qualified nonterminal COMMIT, the regular Core SMTP outcome may permit

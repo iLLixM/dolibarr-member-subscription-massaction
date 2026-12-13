@@ -4,7 +4,8 @@
 
 | Task | Start here |
 | --- | --- |
-| Install, configure, use or build the module | [Product guide](../README.md) |
+| Install, update, recover, use or build the module | [Product guide](../README.md#install-and-configure), [update and restore](../README.md#update-or-restore-the-module-files) and [result retention](../README.md#result-retention-and-capacity) |
+| Determine current maintenance and release authority | [Current development baseline](current-development-baseline.md), [release tracker #123](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/123) and the applicable issue and Owner decision |
 | Develop or review a change | Issue and PR, then [agent instructions](../AGENTS.md), [contributor workflow](../CONTRIBUTING.md) and [current baseline](current-development-baseline.md) |
 | Change a technical contract | [Core-first ADR](adr/ADR-0001-core-first-transaction-profiles.md), [profile risks](adr/ADR-0001-risk-register.md), [Core-parity decision](owner-core-parity-2026-11-22.md), [M3.2 scope](m31-cross-entity-owner-decision.md) and relevant [invoice decisions](phase4-invoice-architecture.md#9-architecture-choices-and-owner-decisions) |
 | Assess PostgreSQLGuarded operating limits and evidence | [Current operating contract](../README.md#transaction-safety), [source-bound PostgreSQL qualification](test-coverage.md#postgresqlguarded-real-qualification-and-release-scope) and [release 0.2.0 qualification](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105) |

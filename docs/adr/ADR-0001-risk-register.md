@@ -9,6 +9,7 @@ The profile matrix and integrated CF03-RISK assessment record the operative limi
 | MariaDBSnapshot (A) | Native connection and sampled state/depth, including `@@in_transaction`; limited detection of same-connection replacement that restores the sampled state. | Existing A/C handling. A returned PDF UNKNOWN alone does not select the CoreGuarded STOP branch; unverified invoice attachment cannot be sent. Existing mail outcomes apply. |
 | CoreGuarded (B/D) | Bounded Core ownership, original native handle/thread, depth and acknowledged completion. ADR-12 accepts weaker physical continuity evidence; no Performance Schema event proof is inferred. Known terminal CHAIN/RELEASE halts further work. | F38-01/CPC-01 Variant A: PDF UNKNOWN stops before mail and later members; ADR-08B deferred. Unqualified mail uncertainty or failed effect admission stops. ADR-08A permits only a positively witnessed isolated standard SMTP failure after qualified nonterminal COMMIT, exact original durable readback and fresh context; retain mail UNKNOWN and independently admit the next member. |
 | EnhancedMySQL (C) | Configured Performance Schema transaction events and SAVEPOINT checkpoints add stronger event identity and end-state observation. Coverage is sampled at checkpoints; it is neither continuous nor infallible. | Existing A/C handling applies. The CoreGuarded-only PDF UNKNOWN STOP and isolated SMTP continuation rule do not govern this profile. |
+| PostgreSQLGuarded (E) | Native pgsql handle and backend, full XID, acknowledged completion and status, plus the subscription-table lock. | Uncertain completion or post-commit PDF/mail stops. Owned rollback after recognizable preflight failure yields a definite failure with STOP. The qualified business-refusal path may continue after acknowledged rollback. |
 
 UNKNOWN **database** outcome stops further members in all profiles. A failed
 checkpoint prevents further effects and may leave only the earlier saved
@@ -21,6 +22,10 @@ followers and the explicit batch flag even on the final member.
 [Observer](../../class/databasestate.class.php) ·
 [CoreGuarded guard](../../class/coreguardedtransaction.class.php) ·
 [Batch](../../lib/booking.lib.php) · [Mail](../../class/mail.class.php)
+
+### Product access refusal residual risk
+
+[D-022-05](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/123#issuecomment-7661621647) accepts the bounded IR128-F01 residual risk. Core's native boolean product-access denial can conceal an internal query failure. The product stays inadmissible. When that denial is the only signal, the existing ordinary business-refusal classification and guarded rollback or continuation remain possible. CoreGuarded still requires its qualified refusal and positively owned rollback. PostgreSQLGuarded continues after a business refusal only with acknowledged owned rollback on the bound context. Recognizable technical failures and mandatory UNKNOWN or STOP retain their existing handling.
 
 ## Integrated CF03-RISK review matrix
 
