@@ -58,7 +58,7 @@ if (($argv[1] ?? '') === '--core-user-contract') {
 	exit(0);
 }
 // Real pinned Core bootstrap and doubles from the preview harness; the Core User class is not loaded there.
-require __DIR__.'/preview.php';
+require_once __DIR__.'/../fixtures/preview.php';
 require_once __DIR__.'/../../class/booking.class.php';
 require_once __DIR__.'/../../class/invoicepdf.class.php';
 require_once __DIR__.'/../../class/mail.class.php';

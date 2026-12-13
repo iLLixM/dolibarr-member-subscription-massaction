@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-require_once __DIR__.'/booking.php';
+require_once __DIR__.'/../fixtures/booking.php';
 require_once __DIR__.'/../../lib/profile.lib.php';
 $profileBaseline = $passed;
 /** In-memory SQL result model only. No server/bootstrap, credentials or transport. */
@@ -184,6 +184,7 @@ foreach(array('done','processing')as $phase){$done=$state;$done['phase']=$phase;
 	verify(msmSyncPreviewProfile($done,$ps,$user)===$done&&count($pd->queries)===$before,'CF01 consumed result read bypasses profile storage');
 	fails(static function()use($done){msmConsumeConfirmation($done,array('action'=>'book','revision'=>(string)$done['revision']));},'MSMInvalidForm');}
 // Actual production profile storage/admission in Booking; no bypass through a direct call.
+$options = array('invoice'=>false,'autocreate'=>false,'sendmail'=>false,'description'=>'Synthetic fee');
 list($unused,$legacy,$row)=bookingFixture();
 foreach(array('CoreGuarded','EnhancedMySQL','MariaDBSnapshot') as $name){
 	$family=$name==='MariaDBSnapshot'?'mariadb':'mysql';list($pd,$ps)=profileStore($family,profileRaw($family,$name));

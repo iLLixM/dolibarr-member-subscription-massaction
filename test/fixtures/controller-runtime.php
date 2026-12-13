@@ -38,7 +38,7 @@ if ($spec['case'] === 'retention') {
 		public function query($sql, $usesavepoint = 0, $type = 'auto', $result_mode = 0) { throw new RuntimeException('Unexpected fixture SQL'); }
 	}
 } else {
-	require $repo.'/test/unit/booking.php';
+	require __DIR__.'/booking.php';
 }
 ob_clean();
 $key = str_repeat('a', 32); $events = array(); $bookCalls = 0;

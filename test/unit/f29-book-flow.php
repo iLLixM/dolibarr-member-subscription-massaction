@@ -6,7 +6,7 @@
 // orchestrator, using pinned Dolibarr source + a synthetic DoliDB. No HTTP/DB.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 ob_start();
-require __DIR__.'/booking.php';
+require __DIR__.'/../fixtures/booking.php';
 ob_end_clean();
 require_once DOL_DOCUMENT_ROOT.'/core/modules/syslog/mod_syslog_file.php';
 /** Models Core User's ignored fetch_optionals() SQL failure, without replacing the

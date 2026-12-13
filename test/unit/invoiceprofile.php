@@ -2,7 +2,7 @@
 /* Copyright (C) 2026 iLLixM
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
-require __DIR__.'/preview.php';
+require_once __DIR__.'/../fixtures/preview.php';
 require_once __DIR__.'/../../class/invoiceprofile.class.php';
 $before = $passed;
 // F60-04: use the production label accessor and actual pinned Core PaymentTerm.

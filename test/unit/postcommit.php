@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 ob_start();
-require __DIR__.'/booking.php';
+require __DIR__.'/../fixtures/booking.php';
 $postBaseline = $passed;
 
 class PostCommitBookingDouble
