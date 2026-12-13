@@ -20,6 +20,19 @@ try {
 	$clockSource = str_replace("= time() + 3600;", "= f28Now() + 3600;", file_get_contents($clockPath), $clockHooks);
 	verify($clockHooks === 1, 'One private retention clock seam');
 	file_put_contents($clockPath, $clockSource);
+	// Replace only these two write calls in the disposable source copy.
+	// All capability, reopening, matching and exact-readback code stays intact.
+	$checkpointPath = $retentionSource.'/class/filebookingcheckpoint.class.php';
+	$checkpointSource = file_get_contents($checkpointPath);
+	foreach (array('persisted'=>'progress', 'retained'=>'additional') as $value => $stage) {
+		$assignment = '$_SESSION[\'msm_previews\'][$this->key] = $'.$value.';';
+		$pattern = '/('.preg_quote($assignment, '/').'\s*if \(!)session_write_close\(\)/';
+		$checkpointSource = preg_replace_callback($pattern, static function ($match) use ($stage) {
+			return $match[1]."f28CheckpointWrite('".$stage."')";
+		}, $checkpointSource, -1, $matches);
+		verify($matches === 1, 'One private checkpoint fault seam '.$stage);
+	}
+	file_put_contents($checkpointPath, $checkpointSource);
 	$request = static function ($name, $now, array $parameters = array()) use ($retentionRoot, $retentionSource) {
 		$directory = $retentionRoot.'/'.$name;
 		if (!is_dir($directory)) { mkdir($directory, 0700); }
@@ -75,6 +88,97 @@ try {
 			&& $final['book_calls'] === 0 && strpos($final['html'], 'msm-confirm-form') === false,
 			'Final result readable for precisely one hour without GET renewal '.$profile);
 	}
+
+	// Both requests enter one second before expiry and use identical consent.
+	// Only the readiness finishing time differs.
+	foreach (array('MariaDBSnapshot','EnhancedMySQL','CoreGuarded','PostgreSQLGuarded') as $profile) {
+		$seed = array('expires'=>4600, 'ids'=>array(1,2), 'rows'=>array(1=>$row,2=>$row));
+		$parameters = array('profile'=>$profile,'method'=>'POST','seed'=>$seed);
+		$valid = $request('readiness-valid-'.$profile, 4599, $parameters + array('readiness_time'=>4599));
+		$expired = $request('readiness-expired-'.$profile, 4599, $parameters + array('readiness_time'=>4600));
+		verify($valid['book_members'] === array(1,2) && $valid['stored']['phase'] === 'done'
+			&& $valid['stored']['result_expires'] === 8199, 'Final readiness check accepts immediately before consent expiry '.$profile);
+		verify(in_array('admission_spy', $expired['events'], true) && in_array('tables_spy', $expired['events'], true)
+			&& !in_array('session_closed', $expired['events'], true) && !in_array('db_begin_spy', $expired['events'], true)
+			&& $expired['book_members'] === array() && $expired['checkpoint_writes'] === array(),
+			'Late expiry reached readiness but did not consume or admit business, PDF or mail '.$profile);
+		verify($expired['stored']['phase'] === 'confirm' && $expired['stored']['revision'] === 5
+			&& $expired['stored']['expires'] === 4600 && !isset($expired['stored']['result_expires'])
+			&& $expired['denial'] === null && $expired['stored']['flash'] === 'MSMInvalidForm'
+			&& in_array('redirect:303', $expired['events'], true), 'Final guard refuses at original deadline '.$profile);
+	}
+	echo "M02 late consent expiry: four profiles, before-deadline and deadline controls.\n";
+
+	// CoreGuarded and PostgreSQLGuarded use the concrete file checkpoint.
+	// The other profiles' existing closure and failure behavior remains scoped separately.
+	foreach (array('CoreGuarded','PostgreSQLGuarded') as $profile) {
+		foreach (array('none','warning','false') as $fault) {
+			$name = 'post-reopen-'.$profile.'-'.$fault;
+			$seed = array('expires'=>4600,'rows'=>array_fill(1,3,$row),'ids'=>array(1,2,3));
+			$result = $request($name,4595,array('profile'=>$profile,'method'=>'POST','seed'=>$seed,
+				'book_times'=>array(1=>4605,2=>4610,3=>4620),'probe_checkpoint'=>'progress','checkpoint_fault'=>$fault));
+			$write = $result['checkpoint_writes'][0] ?? array();
+			verify(!empty($write['original_files_session']) && $write['phase']==='processing'
+				&& $write['revision']===6 && $write['deadline']===8210
+				&& $write['previous_bytes_sha256']!==$write['pending_bytes_sha256'], 'Post-reopen native session write site '.$name);
+			if ($fault==='none') {
+				verify($result['book_members']===array(1,2,3) && $result['stored']['phase']==='done'
+					&& $result['stored']['result_expires']===8220, 'Positive native progress and completion '.$name);
+				continue;
+			}
+			verify(count($result['checkpoint_writes'])===1 && $result['book_members']===array(1,2)
+				&& $result['stored_bytes_sha256']===$write['previous_bytes_sha256']
+				&& $result['stored']['phase']==='processing' && $result['stored']['result_expires']===8205
+				&& $result['stored']['results'][1]['status']==='success'
+				&& $result['stored']['results'][1]['completion']==='nonterminal_acknowledged'
+				&& $result['stored']['results'][2]['status']==='unknown', 'Failed progress preserves prior bytes and business acknowledgement '.$name);
+			verify($result['returned']['phase']==='processing' && $result['returned']['batch_stop']
+				&& $result['returned']['checkpoint_failed'] && $result['returned']['results'][2]['status']==='success'
+				&& $result['returned']['results'][3]['status']==='not_processed', 'Returned STOP differs truthfully from durable progress '.$name);
+			$replay = $request($name,4611,array('profile'=>$profile,'method'=>'POST','revision'=>6));
+			verify(!$replay['book_members'] && $replay['stored_bytes_sha256']===$result['stored_bytes_sha256'],
+				'No replay or renewal after failed bound write '.$name);
+		}
+	}
+	echo "M02 post-reopen progress: both concrete file-checkpoint profiles, native success and injected warning/false.\n";
+
+	foreach (array('none','warning','false') as $fault) {
+		$name = 'adr08a-additional-'.$fault;
+		$invoiceRow = $row + array('fingerprint'=>'original','invoice'=>array());
+		$options = array('invoice'=>true,'autocreate'=>false,'sendmail'=>true,'description'=>'Synthetic');
+		$seed = array('expires'=>4600,'rows'=>array_fill(1,2,$invoiceRow),'ids'=>array(1,2),'options'=>$options);
+		$profile = array('profile'=>'CoreGuarded');
+		$result = $request($name,4595,$profile + array('method'=>'POST','seed'=>$seed,'adr08a'=>true,
+			'book_times'=>array(1=>4605,2=>4620),'reads'=>array(2=>array(4610)),
+			'after_smtp'=>4610,'probe_checkpoint'=>'additional','checkpoint_fault'=>$fault));
+		$write = $result['checkpoint_writes'][0] ?? array();
+		verify(count($result['checkpoint_writes'])===1 && !empty($write['original_files_session'])
+			&& $write['phase']==='processing' && $write['revision']===6 && $write['deadline']===8210
+			&& $write['previous_bytes_sha256']!==$write['pending_bytes_sha256'], 'ADR-08A exact re-read precedes additional write '.$name);
+		$stored = $result['stored']['results'][1];
+		verify($stored['status']==='success' && $stored['completion']==='nonterminal_acknowledged'
+			&& $stored['invoice']['pdf']['status']==='verified' && $stored['mail']==='unknown'
+			&& $stored['attachment_status']==='unknown', 'Truthful acknowledged business, verified PDF and mail UNKNOWN '.$name);
+		$effects = array_values(preg_grep('/^(pdf_spy|smtp_spy|adr08a_context)/',$result['events']));
+		if ($fault==='none') {
+			verify($result['stored']['phase']==='done' && $result['book_members']===array(1,2)
+				&& $effects===array('pdf_spy:1','smtp_spy:1','adr08a_context','pdf_spy:2','smtp_spy:2')
+				&& count($result['reads'])===1 && $result['reads'][0]['stored']['result_expires']===8210
+				&& $result['reads'][0]['stored']['results'][1]===$stored,
+				'Successful additional write permits independent next-member admission');
+			continue;
+		}
+		verify($result['book_members']===array(1) && $effects===array('pdf_spy:1','smtp_spy:1')
+			&& $result['stored_bytes_sha256']===$write['previous_bytes_sha256']
+			&& $result['stored']['result_expires']===8205 && $result['stored']['phase']==='processing'
+			&& empty($result['stored']['checkpoint_failed']) && $result['returned']['checkpoint_failed']
+			&& $result['returned']['batch_stop'] && $result['returned']['phase']==='processing'
+			&& $result['returned']['results'][2]['status']==='not_processed', 'ADR-08A additional write failure stops without renewing or resending '.$name);
+		$replay = $request($name,4611,$profile + array('method'=>'POST','revision'=>6));
+		verify(!$replay['book_members'] && $replay['stored_bytes_sha256']===$result['stored_bytes_sha256'],
+			'ADR-08A replay preserves checkpoint and admits no effect '.$name);
+	}
+	echo "M02 ADR-08A additional persistence: native success and injected warning/false after matching readback.\n";
 
 	$original = $request('CoreGuarded', 8211, array('profile'=>'CoreGuarded'));
 	foreach (array(array('actor'=>2), array('entity'=>2), array('foreign_session'=>true),
