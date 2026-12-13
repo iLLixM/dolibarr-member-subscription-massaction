@@ -22,7 +22,9 @@ if ($spec['case'] === 'retention') {
 	require DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 	require DOL_DOCUMENT_ROOT.'/core/class/translate.class.php';
 	require DOL_DOCUMENT_ROOT.'/core/db/mysqli.class.php';
-	$conf = (object) array('entity'=>1,'global'=>new stdClass(),'modules'=>array('member'=>1),'cache'=>array(),
+	// Supply the numeric precision strings normally loaded from Core configuration.
+	$precision = (object) array('MAIN_MAX_DECIMALS_UNIT'=>'2','MAIN_MAX_DECIMALS_TOT'=>'2','MAIN_MAX_DECIMALS_SHOWN'=>'2');
+	$conf = (object) array('entity'=>1,'global'=>$precision,'modules'=>array('member'=>1),'cache'=>array(),
 		'currency'=>'EUR','format_date_short'=>'%m/%d/%Y');
 	class PreviewUser
 	{
@@ -285,6 +287,7 @@ if (!isset($_SESSION['msm_previews'])) {
 	$_SESSION=array('token'=>'synthetic-token','msm_previews'=>array($key=>$initial));
 }
 if ($spec['case'] === 'retention') {
+	$langs->load('main');
 	$user->id = $spec['actor'] ?? 1;
 	$conf->entity = $spec['entity'] ?? 1;
 	if (!empty($spec['deny_right'])) { $user->denied[] = 'adherent.lire'; }

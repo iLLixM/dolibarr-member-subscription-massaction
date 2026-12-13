@@ -181,6 +181,8 @@ try {
 	echo "M02 ADR-08A additional persistence: native success and injected warning/false after matching readback.\n";
 
 	$original = $request('CoreGuarded', 8211, array('profile'=>'CoreGuarded'));
+	verify(strpos($original['html'], '12.00 EUR') !== false && $original['stored']['results'][1]['amount'] === 12,
+		'Retained Core result renderer formats EUR using the synthetic precision without changing the amount');
 	foreach (array(array('actor'=>2), array('entity'=>2), array('foreign_session'=>true),
 		array('run_key'=>str_repeat('e',32)), array('run_key'=>array('bad'))) as $foreign) {
 		$denied = $request('CoreGuarded', 8211, $foreign);
