@@ -75,7 +75,7 @@ This module supports the standard Dolibarr DebugBar database wrapper with the th
 
 Each member's financial operations run in a separate guarded database transaction. Each profile checks the database state using the capabilities of its platform. Uncertain database completion stops further bookings.
 
-PDF generation and email are separate effects after booking. A confirmed booking remains saved if either outcome is uncertain. A database rollback may leave filesystem changes, including moves of provisional invoice directories. Mail transport acceptance does not establish delivery.
+PDF generation and email are separate effects after booking. A confirmed booking remains saved if either outcome is uncertain. A database rollback may leave filesystem changes, including moves of provisional invoice directories. A successful standard send call alone cannot confirm transport acceptance or delivery. If invoice PDF verification blocks standard sending after a mail hook ran, check the hook’s own evidence.
 
 CoreGuarded stops after terminal database completion or an uncertain PDF outcome. Continuation after an uncertain email outcome is only permitted for a positively isolated SMTP failure when all required safeguards remain satisfied. PostgreSQLGuarded stops after an uncertain PDF or mail outcome. Before starting a new run, reconcile uncertain results against the saved records, documents and mail evidence.
 
@@ -83,8 +83,8 @@ For technical details, see the [transaction architecture](https://github.com/iLL
 
 ## Install and configure
 
-1. Verify the SHA-256 of the installation ZIP against its `SHA256SUMS`, then check your Dolibarr installation for a collision with the unreserved module ID `584620`.
-2. Import the verified ZIP via **Setup → Modules/Applications → Deploy/install external module**. For a manual installation, extract the archive’s `membersubscriptionmassaction/` directory into your configured Dolibarr custom modules directory.
+1. Verify the installation ZIP against its `SHA256SUMS`. Check the Core and custom module descriptors for a collision with module ID `230900`, reserved for Member Subscription Massaction.
+2. Install a release ZIP with a numeric version (`module_membersubscriptionmassaction-X.Y.Z.zip`) via **Setup → Modules/Applications → Deploy/install external module**. For a verified ZIP with a development or prerelease suffix that the installer rejects, extract the archive manually and place its complete `membersubscriptionmassaction/` directory in the configured custom modules directory. Keep the original ZIP filename and checksum together.
 3. Enable **Members** and **Member Subscription Massaction**. In module setup, use **Check profile prerequisites** for a read-only suggestion, then select and save the profile separately. The check samples database and hosting prerequisites. Booking still performs the runtime checks for the chosen options.
 4. Use internal Dolibarr accounts with permission to read members and create subscriptions. Grant the applicable third-party and invoice permissions for invoicing, including creation, validation, and sending where required by the selected options and Dolibarr’s permission settings.
 5. For invoicing, enable **Third Parties** and **Customer Invoices**, configure invoice numbering and a PDF model, and ensure Dolibarr can write to its document storage. For email, configure Dolibarr’s mail transport and a valid sender, and verify the intended recipients.
@@ -94,6 +94,13 @@ When an invoice PDF directory is initially absent, the module may need to list t
 Under **Batch processing** in module setup, administrators can set a maximum of 1–1000 members per batch. An empty field saves the default of 100. The effective limit is the lowest of the module setting, the Dolibarr mass-action limit and 1000. The setup shows the effective value. Configuration changes apply to subsequent requests through Dolibarr's normal configuration loading. Deployment-level environment overrides retain their Core-defined precedence. A booking request already running keeps the settings it loaded.
 
 Under **Mass actions**, **Replace standard mass action** is off by default. When enabled for the current entity, it removes the standard subscription mass action for users who can use the module action and refuses old or direct requests for the standard action. Users without module access retain the standard action according to their Dolibarr permissions. Individual subscription creation remains available.
+
+## Update or restore the module files
+
+1. Finish active bookings and reconcile uncertain results before replacing any files. Pause new module activity. Back up the module directory, record the effective entity settings, and take verified backups of the relevant database and Documents storage.
+2. Stage the verified ZIP outside the active module path. Replace the whole module directory in one maintenance window. Keep the previous directory outside all module search paths. Clear stale PHP opcode caches or refresh the serving workers as appropriate for the installation.
+3. In a fresh request, verify the module identity and activation, profile, batch limit and optional mass-action replacement. The change from ID `584620` to `230900` uses the same module directory, activation constant and configuration keys. A coherent replacement is sufficient according to the Core lifecycle contract. If the module is inactive, use native activation and recheck the settings. Create fresh previews after updating.
+4. If the update cannot be verified, keep activity paused. Restore the complete verified previous module directory, refresh the serving code and check activation, settings, permissions and representative records. This is a rollback of the module code. Completed contributions, invoices, PDFs and mail effects remain subject to normal business reconciliation.
 
 ## Book subscriptions
 
@@ -110,6 +117,12 @@ Overrides apply to the current run. If a member type has no configured fee, a bo
 The results show links to the confirmed contribution and any invoice you can open. Review visible warnings even when a contribution was saved. Use **Show details** to expand the technical results for the whole batch.
 
 **Successful** means the contribution was saved with confirmed completion. **Skipped** includes the reason, such as an unchecked overlap. **Failed** indicates a definite failure, and **Unknown** indicates an outcome that could not be confirmed. A stopped batch preserves the results already reached. **Not processed** identifies members it never reached.
+
+### Result retention and capacity
+
+Selections expire after 15 minutes. A preview has an original 60-minute deadline that also limits its confirmation. Once consumed, results remain available only in the original authorized session, for 60 minutes from successfully saved consumption, progress or completion. Older consumed runs without a result deadline use their original deadline.
+
+The session holds up to five runs. Active processing and retained completed results occupy protected slots. Interrupted runs can keep a slot even after their results become unavailable. Review existing results and reconcile uncertain runs before starting another batch. Session loss prevents automatic recovery. An unavailable or expired result gives no evidence that nothing was booked. Check existing contributions, invoices and applicable document and mail evidence. There is no automatic replay, rebooking or resend.
 
 ## Operating limits
 
