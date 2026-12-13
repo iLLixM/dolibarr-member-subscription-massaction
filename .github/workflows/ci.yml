@@ -42,10 +42,10 @@ jobs:
             core: '24.0.3'
             core-ref: 5c6c7ff6a5112413b1c27221c8d11750afad56f8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: shivammathur/setup-php@v2
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0 (v2)
         with:
           php-version: ${{ matrix.php }}
           extensions: mysqli
@@ -81,7 +81,7 @@ jobs:
           python3 test/build_release.py
           python3 test/release.py
           python3 tools/build-release.py --validate-only "$(git rev-parse HEAD)"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: Dolibarr/dolibarr
           ref: ${{ matrix.core-ref }}

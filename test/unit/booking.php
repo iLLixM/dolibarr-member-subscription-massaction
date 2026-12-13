@@ -801,6 +801,27 @@ try {
   verify($langs->transnoentities('Label') === $label && $langs->transnoentities('Invoice') === $invoiceLabel
    && $langs->transnoentities('ThirdParty') === $thirdPartyLabel
    && $langs->transnoentities('Subscription') === $subscriptionLabel, 'native Core labels '.$locale);
+  // Issue #129: exercise the native catalog through the actual booking result views.
+  $signals = array(
+   'en_US' => array('transport acceptance and delivery remain unverified', 'earlier hook', 'technical error', 'interrupted runs', 'standard send calls reported success'),
+   'de_DE' => array('Transportannahme und Zustellung sind unbestätigt', 'vorherige Hook', 'technischer Fehler', 'unterbrochene Läufe', 'Standardversandaufrufe meldeten Erfolg'),
+   'fr_FR' => array('transport et la remise restent à confirmer', 'activité antérieure des hooks', 'erreur technique', 'traitements interrompus', 'appels d’envoi standard ayant signalé un succès'),
+  )[$locale];
+  $html = msmRenderBooking($finance, '');
+  verify(stripos($html, dol_escape_htmltag($signals[0])) !== false && strpos($html, dol_escape_htmltag($signals[4])) !== false
+   && strpos($html, 'INV-&lt;42&gt;') !== false && strpos($html, 'INV-<42>') === false,
+   'M01 recorded standard send result and summary preserve evidence limits and escaping '.$locale);
+  $withheld = $finance;
+  $withheld['results'][1]['mail'] = 'attachment_missing';
+  $withheld['results'][1]['attachment_status'] = 'missing';
+  $html = msmRenderBooking($withheld, '');
+  verify(stripos($html, dol_escape_htmltag($signals[1])) !== false && strpos($html, msmText('MSMAttachment_missing')) !== false
+   && strpos($html, msmText('MSMStatus_success')) !== false,
+   'M01 withheld standard sending retains confirmed business result and acknowledges possible hook effects '.$locale);
+  verify(stripos(msmBookingResultReason('MSMInvoicePreflightDatabaseError'), dol_escape_htmltag($signals[2])) !== false
+   && msmBookingResultReason('private SQL <detail>') === ''
+   && strpos(msmText('MSMPreviewCapacity'), dol_escape_htmltag($signals[3])) !== false,
+   'M01 localized technical and capacity messages retain finite diagnostic and interrupted-run limits '.$locale);
   // Issue #87: render native Core labels in both production views with the same snapshot.
   $localizedUi = $ui;
   $localizedUi['phase'] = 'confirm';

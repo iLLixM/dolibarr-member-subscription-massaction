@@ -142,7 +142,7 @@ try {
 	foreach (array('c','d','e','f') as $keyPrefix) { $protected[str_repeat($keyPrefix,32)] = $retained; }
 	$capacity = $request('capacity', 4605, array('seed'=>$retained, 'extra_runs'=>$protected,
 		'selection'=>$owned + array('expires'=>9000)));
-	verify(count($capacity['runs']) === 5 && strpos($capacity['denial'] ?? '', 'All five preview slots') === 0,
+	verify(count($capacity['runs']) === 5 && strpos($capacity['denial'] ?? '', 'All five run slots are occupied') === 0,
 		'Five retained results protect the just-produced result and refuse creation');
 	$reopened = $request('capacity', 8205, array('selection'=>$owned + array('expires'=>9000)));
 	verify(count($reopened['runs']) === 1 && $reopened['denial'] === null, 'Expired completed results can be removed at the boundary');

@@ -402,7 +402,9 @@ $user->create = true; $user->socid = 0; $disabled = array();
 $conf->global = new stdClass();
 $descriptor = new modMemberSubscriptionMassaction(null);
 check($descriptor->name === 'MemberSubscriptionMassaction', 'descriptor name');
-check($descriptor->numero === 584620, 'temporary development ID');
+check($descriptor->numero === 230900, 'reserved module ID');
+check($descriptor->const_name === 'MAIN_MODULE_MEMBERSUBSCRIPTIONMASSACTION'
+	&& $descriptor->rights === array() && $descriptor->dirs === array(), 'stable activation constant and no module grants or directories');
 check($descriptor->module_parts['hooks'] === array('memberlist'), 'narrow hook registration');
 check($descriptor->need_dolibarr_version === array(21, 0, 0), 'primary version');
 check($descriptor->depends === array('modAdherent'), 'member dependency');

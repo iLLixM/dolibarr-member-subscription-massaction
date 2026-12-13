@@ -56,6 +56,7 @@ Read the affected sections and rows. The [documentation guide](docs/documentatio
 | CoreGuarded | Bind original native connection/thread, DoliDB ownership, depth and acknowledgement. Preserve the authorized next-transaction `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ` followed immediately by Core BEGIN. Performance Schema event proof is neither required nor inferred. |
 | EnhancedMySQL | Preserve sampled Performance Schema transaction-event identity, actual own active event `REPEATABLE READ`, and applicable SAVEPOINT continuity checks. |
 | MariaDBSnapshot | Preserve sampled native connection, depth and server state including `@@in_transaction`. These samples cannot establish continuous transaction identity. |
+| PostgreSQLGuarded | Bind native pgsql handle, backend, full XID and acknowledged completion. Require the existing subscription-table lock and original file-session checkpoint. |
 
 Roll back only for a qualified failure in a fresh, positively verified eligible owned context. Zero depth or absent persisted records cannot establish rollback acknowledgement. Keep the profiles' observation guarantees and STOP triggers distinct. Never silently downgrade a profile.
 
@@ -68,6 +69,7 @@ Roll back only for a qualified failure in a fresh, positively verified eligible 
 | CoreGuarded PDF UNKNOWN | Preserve acknowledged business SUCCESS and stop before SMTP and later members under CPC-01 Variant A. |
 | CoreGuarded SMTP UNKNOWN | Continue only when the [ADR-08A isolated standard SMTP contract](docs/adr/ADR-0001-core-first-transaction-profiles.md#adr-08a--isolated-post-commit-smtp-failure-2026-11-25) is satisfied. Unqualified uncertainty stops. |
 | EnhancedMySQL or MariaDBSnapshot | Preserve the existing [post-COMMIT contracts](docs/adr/ADR-0001-risk-register.md#profile-specific-observation-and-continuation), including applicable checkpoint and exception handling. |
+| PostgreSQLGuarded PDF or mail uncertainty | Preserve acknowledged business outcomes and stop according to the existing PostgreSQLGuarded effect contract. |
 | Already-decided STOP | Under CPC-02, keep previous and current results and genuine SKIPPED outcomes. Mark untouched followers NOT_PROCESSED and persist the batch STOP flag even on the last member. |
 
 Generate PDFs and send mail only after suitable acknowledged nonterminal business completion. Verify invoice, recipient and attachment identity. When invoice and mail are selected, send only with the verified invoice PDF.
