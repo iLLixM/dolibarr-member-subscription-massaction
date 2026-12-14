@@ -10,6 +10,8 @@
 
 - Separate shared test fixtures, add consent and checkpoint regressions, and initialize Core price precision for the retained-result tests ([#131](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/131)).
 
+- Document shared booking state and evidence contracts and consolidate the three booking placeholder row constructors ([#133](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/133)).
+
 ### Fixes
 
 - Clarify mail, attachment, invoice check and run capacity messages in German, English and French.

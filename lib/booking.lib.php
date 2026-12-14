@@ -50,6 +50,12 @@ function msmEditConfirmation(array $state, array $post)
 	if (isset($state['profile'])) { $state['profile']['confirmation_revision'] = $state['revision']; }
 	return $state;
 }
+/** Result slot without member business or effect evidence. Callers decide the outcome. */
+function msmBookingPlaceholderResult(string $status, string $message, string $mail): array
+{
+	return array('status' => $status, 'message' => $message, 'id' => 0, 'amount' => 0, 'mail' => $mail, 'stop' => false);
+}
+
 /** Consume before any business write. The controller must durably save the session first. */
 function msmConsumeConfirmation(array $state, array $post)
 {
@@ -58,7 +64,7 @@ function msmConsumeConfirmation(array $state, array $post)
 	msmRequireBatchSize($state['ids']);
 	$state['phase'] = 'processing'; $state['revision']++; $state['overlap'] = $overlap;
 	$state['results'] = array();
-	foreach ($state['ids'] as $id) { $state['results'][$id] = array('status' => 'unknown', 'message' => 'MSMInterrupted', 'id' => 0, 'amount' => 0, 'mail' => 'unknown', 'stop' => false); }
+	foreach ($state['ids'] as $id) { $state['results'][$id] = msmBookingPlaceholderResult('unknown', 'MSMInterrupted', 'unknown'); }
 	return $state;
 }
 /** Pure batch orchestration with a persistence checkpoint before/after each side effect. */
@@ -74,7 +80,7 @@ function msmProcessBooking(array $state, $service, $mailer, $user, callable $sav
 	foreach ($state['ids'] as $id) {
 		$row = $state['rows'][$id];
 		if ($row['errors'] || ($row['overlaps'] && empty($state['overlap'][$id]))) {
-			$state['results'][$id] = array('status' => 'skipped', 'message' => 'MSMNotConfirmed', 'id' => 0, 'amount' => 0, 'mail' => 'not_selected', 'stop' => false);
+			$state['results'][$id] = msmBookingPlaceholderResult('skipped', 'MSMNotConfirmed', 'not_selected');
 			$save($state); continue;
 		}
 		$row['_profile'] = $state['profile'] ?? null;
@@ -300,7 +306,7 @@ function msmStopUnprocessed(array &$state, $current)
 {
 	$after = false;
 	foreach ($state['ids'] as $id) {
-		if ($after) { $state['results'][$id] = array('status' => 'not_processed', 'message' => 'MSMBatchStopped', 'id' => 0, 'amount' => 0, 'mail' => 'not_selected', 'stop' => false); }
+		if ($after) { $state['results'][$id] = msmBookingPlaceholderResult('not_processed', 'MSMBatchStopped', 'not_selected'); }
 		if ($id === $current) { $after = true; }
 	}
 	$state['batch_stop'] = true;

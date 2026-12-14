@@ -35,6 +35,10 @@ Run from the repository root. The table gives entry points by change area. Choos
 
 The `coreguarded-session.php` runner requires an actual unprivileged effective user and a filesystem that enforces directory permissions. It verifies that directory listing is denied while known session files remain accessible. Do not weaken the permission assertions or broaden permissions to make the test pass.
 
+For booking placeholder changes, run `request.php` on pinned Core. Its retention
+composition checks complete original-session result rows through the actual
+controller. Use `postcommit.php` for terminal and effect-order regressions.
+
 The former Composer test aliases are retired. Run the existing commands
 directly from the source-checkout root with the prerequisites in the table
 above. The installation ZIP omits the test files.
