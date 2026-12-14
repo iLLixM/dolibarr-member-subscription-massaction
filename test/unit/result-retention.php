@@ -61,6 +61,10 @@ try {
 	}
 	$row = $before['stored']['rows'][1];
 	$rows = array(1=>$row, 2=>$row, 3=>array_replace($row,array('errors'=>array('MSMNotConfirmed'))));
+	// Exact persisted array contracts, including field order and absence of effect evidence.
+	$interruptedRow = array('status' => 'unknown', 'message' => 'MSMInterrupted', 'id' => 0, 'amount' => 0, 'mail' => 'unknown', 'stop' => false);
+	$skippedRow = array('status' => 'skipped', 'message' => 'MSMNotConfirmed', 'id' => 0, 'amount' => 0, 'mail' => 'not_selected', 'stop' => false);
+	$untouchedRow = array('status' => 'not_processed', 'message' => 'MSMBatchStopped', 'id' => 0, 'amount' => 0, 'mail' => 'not_selected', 'stop' => false);
 	$unavailable = 'This booking page is unavailable or expired.';
 	foreach (array('MariaDBSnapshot','EnhancedMySQL','CoreGuarded','PostgreSQLGuarded') as $profile) {
 		$params = array('profile'=>$profile);
@@ -73,6 +77,10 @@ try {
 			&& $run['stored']['results'][2]['status'] === 'success' && $run['stored']['results'][3]['status'] === 'skipped',
 			'Admitted batch finishes despite elapsed result access, retaining genuine skip '.$profile);
 		list($consumed, $again, $progress, $progressExpired) = $run['reads'];
+		verify($consumed['stored']['results'] === array_fill_keys(array(1, 2, 3), $interruptedRow),
+			'M04 exact interrupted rows durably precede booking '.$profile);
+		verify($run['stored']['results'][3] === $skippedRow && $run['returned']['results'][3] === $skippedRow,
+			'M04 exact genuine skip in returned and persisted results '.$profile);
 		verify($consumed['stored']['phase'] === 'processing' && $consumed['stored']['result_expires'] === 8195
 			&& $consumed['stored']['results'][1]['status'] === 'unknown' && $consumed['denial'] === null
 			&& $again['stored'] === $consumed['stored'] && $again['book_calls'] === 0,
@@ -230,6 +238,9 @@ try {
 		$stopped = $request($outcome, 4595, array('profile'=>'CoreGuarded','method'=>'POST','outcome'=>$outcome,
 			'seed'=>array('expires'=>4600,'rows'=>$rows,'ids'=>array(1,2,3)),'book_times'=>array(1=>4605)));
 		$view = $request($outcome, 4606, array('unavailable_context'=>true));
+		verify(array_slice($stopped['stored']['results'], 1, null, true) === array(2 => $untouchedRow, 3 => $untouchedRow)
+			&& $stopped['returned']['results'] === $stopped['stored']['results'],
+			'M04 exact STOP followers in returned and persisted results '.$outcome);
 		verify($stopped['book_calls'] === 1 && $stopped['stored']['batch_stop']
 			&& $stopped['stored']['results'][1]['status'] === ($outcome === 'terminal' ? 'success' : 'unknown')
 			&& $stopped['stored']['results'][2]['status'] === 'not_processed'
