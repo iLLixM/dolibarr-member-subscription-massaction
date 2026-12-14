@@ -1,25 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 ### Changes
 
-- Adopt Dolibarr module ID 230900 and align package validation and derived release metadata.
-- Document verified ZIP installation, coherent updates, restoration and result reconciliation.
-- Pin development CI actions to reviewed upstream commits and update the four-profile documentation and evidence links.
-
-- Separate shared test fixtures, add consent and checkpoint regressions, and initialize Core price precision for the retained-result tests ([#131](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/131)).
-
-- Document shared booking state and evidence contracts and consolidate the three booking placeholder row constructors ([#133](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/133)).
+- Adopt Dolibarr-reserved module ID `230900` in place of `584620`. The module directory, activation and configuration keys stay the same. Check for an ID collision, verify the ZIP checksum and replace the complete module directory during a maintenance window. Follow the [update and restore procedure](README.md#update-or-restore-the-module-files) for configuration checks, fresh previews and recovery while preserving completed business records. ([#129](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/129))
+- Clarify mail, attachment, invoice check and run capacity messages in German, English and French. The installation guide covers verified ZIPs, coherent replacement and result reconciliation. ([#129](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/129))
+- Separate shared test fixtures and strengthen checks for expiring confirmations, interrupted checkpoints and correct amount formatting on older supported runtimes. ([#131](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/131))
+- Document shared booking, result and evidence contracts and consolidate the construction of interrupted, skipped and unprocessed result rows. ([#133](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/133))
 
 ### Fixes
 
-- Clarify mail, attachment, invoice check and run capacity messages in German, English and French.
-
-- Keep database errors during invoice checks distinct from a missing product, an unsupported payment term or changed booking details ([#126](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/126)).
-
-- Keep accepted booking results readable in the original session for one hour after the last saved progress or final result, even if the original preview has expired ([#125](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/125)).
-- Require valid file size, modification time and SHA-256 evidence before marking invoice PDFs as verified. Reject incomplete evidence during attachment re-verification ([#122](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/122)).
+- Verify an invoice PDF's size, modification time and SHA-256 before marking it verified or accepting it as a mail attachment. ([#122](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/122))
+- Keep accepted booking results readable in the original session for one hour after the last successfully saved progress or final result, even if the original preview has expired. ([#125](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/125))
+- Keep technical database errors during invoice checks distinct from a missing product, an unsupported payment term or changed booking details. ([#126](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/126))
 
 ## 0.2.1
 

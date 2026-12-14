@@ -11,10 +11,12 @@
 | Assess PostgreSQLGuarded operating limits and evidence | [Current operating contract](../README.md#transaction-safety), [source-bound PostgreSQL qualification](test-coverage.md#postgresqlguarded-real-qualification-and-release-scope) and [release 0.2.0 qualification](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/105) |
 | Select tests and trace evidence | [Test strategy](test-strategy.md), [requirements CSV](requirements.csv), [coverage guide](test-coverage.md) and [historical 0.1.0 release-closure interpretation](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation) |
 | Prepare an authorized environment case | [Environment matrix](dolienv-environments.md), [CF03 prerequisites](cf03-qualification-plan.md), [operator runbook](cf03-operator-runbook.md) and [privacy rules](privacy-sanitization.md) |
-| Prepare or audit a release | [Active risk-based release procedure](../CONTRIBUTING.md#release-procedure), [current baseline](current-development-baseline.md), [release 0.2.1 tracker](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112), [changelog](../CHANGELOG.md) and [published releases](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases) |
+| Prepare or audit a release | [Active risk-based release procedure](../CONTRIBUTING.md#release-procedure), [current baseline](current-development-baseline.md), [active release tracker #123](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/123), [changelog](../CHANGELOG.md) and [published releases](https://github.com/iLLixM/dolibarr-member-subscription-massaction/releases) |
 | Find active release and integration tools | [Tooling index](../tools/README.md) |
 
 ## Historical index
+
+- The [0.2.1 release tracker #112](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/112) records the historical 0.2.1 cycle.
 
 - The [experiment archive](../experiments/README.md) links to the pre-cleanup AP3 and D-01 snapshots. The [tooling index](../tools/README.md#retained-legacy-cf02-contribution-witness) identifies the retained legacy CF02 witness and retired phase-specific tools.
 
