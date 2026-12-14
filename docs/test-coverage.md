@@ -2,6 +2,10 @@
 
 The [requirements CSV](requirements.csv) is authoritative for requirement-level traceability. Read its historical release classifications through the [v0.1.0 release-closure interpretation](release-qualification-v0.1.0.md#requirements-matrix-release-closure-interpretation). This guide records tests and evidence at their actual source. Dated pending or open statements below belong to their original checkpoints. The [current baseline](current-development-baseline.md) and completed release record govern current status.
 
+## Issue #133 shared booking contracts
+
+The [shared booking contract reference](shared-booking-contracts.md) maps state and evidence to the producers, consumers and profile boundaries. The request runner's retained-result composition exercises the real controller and original native files session. Strict comparisons cover the complete interrupted rows in the first consumed checkpoint, returned and persisted genuine skips across all four profiles, and returned and persisted STOP followers after terminal or unknown outcomes. Key order, scalar types and absence of effect evidence are part of the comparisons. The earlier retention, replay, post-reopen failure and ADR-08A checks remain in the same suite.
+
 ## Issue #126 invoice preflight read failures
 
 C05-06 and C05-11 distinguish native invoice dictionary and product read
