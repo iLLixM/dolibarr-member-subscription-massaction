@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 if (PHP_SAPI !== 'cli' || !getenv('MSM_WIRE_SOCKET')) { exit(77); }
-require __DIR__.'/../unit/preview.php';
+require_once __DIR__.'/preview.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/price.lib.php';
 require_once DOL_DOCUMENT_ROOT.'/core/db/mysqli.class.php';
 require_once DOL_DOCUMENT_ROOT.'/debugbar/class/TraceableDB.php';

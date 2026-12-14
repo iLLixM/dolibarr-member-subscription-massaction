@@ -93,6 +93,7 @@ jobs:
           DOLIBARR_TEST_VERSION: ${{ matrix.core }}
         run: |
           python3 test/fixtures/mysql-wire.py php test/unit/traceable-db.php
+          php test/unit/preview.php
           php test/unit/booking.php
           php test/unit/f29-book-flow.php
           php test/unit/maildelivery.php

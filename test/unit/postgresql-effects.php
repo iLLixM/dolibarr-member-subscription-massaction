@@ -4,6 +4,8 @@
  */
 // Production batch and original file-session checkpoints. Business, PDF and mail are spies.
 ob_start();
+// Explicit preview and booking prerequisites on the PostgreSQL CI lanes.
+require_once __DIR__.'/preview.php';
 require_once __DIR__.'/booking.php';
 require_once DOL_DOCUMENT_ROOT.'/core/modules/syslog/mod_syslog_file.php';
 $originalPath = session_save_path();

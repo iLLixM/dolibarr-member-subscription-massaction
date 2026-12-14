@@ -22,7 +22,9 @@ if ($spec['case'] === 'retention') {
 	require DOL_DOCUMENT_ROOT.'/core/lib/date.lib.php';
 	require DOL_DOCUMENT_ROOT.'/core/class/translate.class.php';
 	require DOL_DOCUMENT_ROOT.'/core/db/mysqli.class.php';
-	$conf = (object) array('entity'=>1,'global'=>new stdClass(),'modules'=>array('member'=>1),'cache'=>array(),
+	// Supply the numeric precision strings normally loaded from Core configuration.
+	$precision = (object) array('MAIN_MAX_DECIMALS_UNIT'=>'2','MAIN_MAX_DECIMALS_TOT'=>'2','MAIN_MAX_DECIMALS_SHOWN'=>'2');
+	$conf = (object) array('entity'=>1,'global'=>$precision,'modules'=>array('member'=>1),'cache'=>array(),
 		'currency'=>'EUR','format_date_short'=>'%m/%d/%Y');
 	class PreviewUser
 	{
@@ -38,10 +40,10 @@ if ($spec['case'] === 'retention') {
 		public function query($sql, $usesavepoint = 0, $type = 'auto', $result_mode = 0) { throw new RuntimeException('Unexpected fixture SQL'); }
 	}
 } else {
-	require $repo.'/test/unit/booking.php';
+	require __DIR__.'/booking.php';
 }
 ob_clean();
-$key = str_repeat('a', 32); $events = array(); $bookCalls = 0;
+$key = str_repeat('a', 32); $events = array(); $bookCalls = 0; $bookMembers = array(); $checkpointWrites = array();
 function f28Now() { return $GLOBALS['spec']['now'] ?? dol_now(); }
 ini_set('session.use_cookies', '0'); session_cache_limiter(''); session_save_path($spec['directory']);
 session_id('f28'.substr(hash('sha256',$spec['directory']),0,32));
@@ -80,7 +82,14 @@ class F28Service
 		if ($GLOBALS['spec']['case'] === 'retention') { return; }
 		throw new RuntimeException('MSMPostgreSQLDurability');
 	}
-	public function checkTables(...$args) { $GLOBALS['events'][] = 'tables_spy'; }
+	public function checkTables(...$args)
+	{
+		$GLOBALS['events'][] = 'tables_spy';
+		if (isset($GLOBALS['spec']['readiness_time'])) {
+			$GLOBALS['spec']['now'] = $GLOBALS['spec']['readiness_time'];
+		}
+	}
+	public function requireIsolatedMailContinuation() { $GLOBALS['events'][] = 'adr08a_context'; }
 	public function book(...$args) {
 		$GLOBALS['bookCalls']++; $GLOBALS['events'][] = 'book_possible_DML_spy';
 		if ($GLOBALS['spec']['case'] === 'after_dml') { throw new RuntimeException('Synthetic error after possible business DML'); }
@@ -135,8 +144,12 @@ function f28Close() {
 function f28RetentionBook($id, $row, $options, $actor, $overlap, $checkpoint = null)
 {
 	global $spec;
+	$GLOBALS['bookMembers'][] = $id;
 	if ($checkpoint !== null) {
 		$checkpoint->requireProcessing($id, $row['_profile'], $actor, $row, $options);
+		if (!empty($spec['adr08a'])) {
+			$checkpoint->bindMailRecipient($id, f28SyntheticMember($id), $row);
+		}
 	}
 	foreach ($spec['reads'][$id] ?? array() as $time) {
 		$request = array('method' => 'GET', 'now' => $time) + array_intersect_key($spec, array_flip(array('case','directory','profile','source')));
@@ -151,6 +164,10 @@ function f28RetentionBook($id, $row, $options, $actor, $overlap, $checkpoint = n
 	if (!empty($spec['failed_progress'])) { session_save_path($spec['directory'].'/absent'); }
 	$result = array('status'=>'success','message'=>'MSMBooked','id'=>7 + $id,'amount'=>12,'mail'=>'not_selected',
 		'stop'=>false,'completion'=>'nonterminal_acknowledged','_member'=>(object) array('id'=>$id));
+	if (!empty($spec['adr08a'])) {
+		$result['_member'] = f28SyntheticMember($id);
+		$result['invoice'] = array('id'=>30+$id,'entity'=>1,'member_id'=>$id,'pdf'=>'pending');
+	}
 	if (($spec['outcome'] ?? '') === 'terminal') { $result['completion'] = 'terminal_acknowledged'; }
 	if (($spec['outcome'] ?? '') === 'failed') {
 		$result = array_replace($result, array('status'=>'failed','message'=>'MSMBookingFailed','id'=>0,'rollback'=>'confirmed'));
@@ -159,6 +176,68 @@ function f28RetentionBook($id, $row, $options, $actor, $overlap, $checkpoint = n
 		$result = array_replace($result, array('status'=>'unknown','message'=>'MSMTransactionUnknown','id'=>0,'stop'=>true,'completion'=>'unknown'));
 	}
 	return $result;
+}
+function f28SyntheticMember($id)
+{
+	return (object) array('id'=>$id,'entity'=>1,'typeid'=>1,'email'=>'synthetic@example.invalid');
+}
+
+/** Called only at the two write sites copied from the original checkpoint.
+ * Native files, locks, successful writes and readback use the real PHP handler.
+ */
+function f28CheckpointWrite($stage)
+{
+	global $spec, $key, $originalId, $checkpointWrites;
+	$pending = $_SESSION['msm_previews'][$key];
+	$wanted = $spec['probe_checkpoint'] ?? null;
+	if ($stage !== $wanted || ($stage === 'progress' && ($pending['results'][2]['status'] ?? '') !== 'success')) {
+		return session_write_close();
+	}
+	$path = $spec['directory'].'/sess_'.$originalId;
+	$old = file_get_contents($path);
+	$checkpointWrites[] = array(
+		'stage'=>$stage, 'original_files_session'=>session_status() === PHP_SESSION_ACTIVE
+			&& session_module_name() === 'files' && session_id() === $originalId && session_save_path() === $spec['directory'],
+		'phase'=>$pending['phase'], 'revision'=>$pending['revision'], 'deadline'=>$pending['result_expires'],
+		'previous_bytes_sha256'=>hash('sha256', $old), 'pending_bytes_sha256'=>hash('sha256', session_encode()),
+		'fault'=>$spec['checkpoint_fault'] ?? 'none',
+	);
+	if (($spec['checkpoint_fault'] ?? null) === 'warning') {
+		// A native PHP warning reaches the checkpoint's real error handler
+		// after reopen and binding. No data are written by this injection.
+		fopen($spec['directory'].'/absent/checkpoint-fault', 'rb');
+		throw new LogicException('Checkpoint warning was not intercepted');
+	}
+	if (($spec['checkpoint_fault'] ?? null) === 'false') { return false; }
+	return session_write_close();
+}
+
+if (!empty($spec['adr08a'])) {
+	require_once $repo.'/class/mail.class.php';
+	class F28IsolatedMail extends MsmSubscriptionMail
+	{
+		protected function evidenceProfile() { return $GLOBALS['f28profiles']; }
+		protected function sendInternal($member, array $row, $user, $selected, $invoice, &$afterEffect, &$isolatedSmtpFailure = null)
+		{
+			$GLOBALS['events'][] = 'smtp_spy:'.$member->id;
+			$afterEffect = true;
+			if ($member->id === 1) {
+				$GLOBALS['spec']['now'] = $GLOBALS['spec']['after_smtp'];
+				$isolatedSmtpFailure = true;
+				return 'failed';
+			}
+			return 'transport';
+		}
+	}
+	class F28VerifiedPdf
+	{
+		public function generate(array $identity, $user)
+		{
+			$GLOBALS['events'][] = 'pdf_spy:'.$identity['member_id'];
+			return array('status'=>'verified','message'=>'MSMPdfVerified','name'=>'SYNTHETIC.pdf',
+				'size'=>32,'mtime'=>1791590400,'sha256'=>str_repeat('a',64));
+		}
+	}
 }
 $GLOBALS['f28profiles'] = new F28Profiles(); $GLOBALS['f28profiles']->name = $spec['profile'];
 $GLOBALS['f28observer'] = new F28Observer(); $GLOBALS['f28service'] = new F28Service();
@@ -208,6 +287,7 @@ if (!isset($_SESSION['msm_previews'])) {
 	$_SESSION=array('token'=>'synthetic-token','msm_previews'=>array($key=>$initial));
 }
 if ($spec['case'] === 'retention') {
+	$langs->load('main');
 	$user->id = $spec['actor'] ?? 1;
 	$conf->entity = $spec['entity'] ?? 1;
 	if (!empty($spec['deny_right'])) { $user->denied[] = 'adherent.lire'; }
@@ -251,6 +331,10 @@ $replacements=array(
  'new MsmDatabaseState($moduleDb, $databaseContext)'=>"\$GLOBALS['f28observer']",
  'new MsmBookingService($moduleDb, $databaseState)'=>"\$GLOBALS['f28service']",
  'new MsmTransactionProfile($moduleDb, $databaseState, (int) $conf->entity)'=>"\$GLOBALS['f28profiles']");
+if (!empty($spec['adr08a'])) {
+	$replacements['new MsmSubscriptionMail($moduleDb, $databaseContext)'] = 'new F28IsolatedMail($moduleDb)';
+	$replacements['new MsmInvoicePdfService($moduleDb, $databaseContext)'] = 'new F28VerifiedPdf()';
+}
 // Existing runtime cases use a synthetic, non-mysqli driver. Wrapper refusal
 // separately exercises context resolution without substituting the constructor.
 if (!in_array($spec['case'], array('debugbar','debugbar-result'), true)) {
@@ -281,6 +365,9 @@ register_shutdown_function(static function () use ($spec,$key,$originalId,$sourc
 	if ($spec['case'] === 'retention') {
 		echo json_encode(array('source_sha256'=>$sourceSha,'book_calls'=>$GLOBALS['bookCalls'],'events'=>$GLOBALS['events'],
 			'stored'=>$stored,'html'=>$html,'denial'=>$GLOBALS['denial'] ?? null,'location'=>$GLOBALS['location'] ?? null,
+			'book_members'=>$GLOBALS['bookMembers'],'checkpoint_writes'=>$GLOBALS['checkpointWrites'],
+			'returned'=>$GLOBALS['state'] ?? null,
+			'stored_bytes_sha256'=>hash_file('sha256',$spec['directory'].'/sess_'.$originalId),
 			'runs'=>$runs,'reads'=>$GLOBALS['retentionReads'] ?? array()));
 		return;
 	}

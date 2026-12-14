@@ -6,8 +6,8 @@
 // orchestration. Local invalid PDF temporary file, no Dolibarr DB, HTTP or SMTP.
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 ob_start();
-require __DIR__.'/coreguarded.php'; // Reuse the native-boundary DB fixture; invoice tests reset the assertion counter.
-require __DIR__.'/invoice.php';
+require_once __DIR__.'/../fixtures/coreguarded.php';
+require_once __DIR__.'/../fixtures/invoice.php';
 require_once __DIR__.'/../../class/invoicepdf.class.php';
 require_once DOL_DOCUMENT_ROOT.'/core/modules/syslog/mod_syslog_file.php';
 require_once DOL_DOCUMENT_ROOT.'/core/lib/security.lib.php';
@@ -499,7 +499,7 @@ $cf05OldSessionPath=session_save_path();
 $cf05OldCookies=ini_get('session.use_cookies');
 $cf05OldLimiter=session_cache_limiter();
 $cf05OriginalConf=clone $conf;
-$cf05OriginalHookManager=$hookmanager;
+$cf05OriginalHookManager=$hookmanager ?? null;
 if (session_status()===PHP_SESSION_ACTIVE) { session_write_close(); }
 ini_set('session.use_cookies','0');
 session_cache_limiter('');

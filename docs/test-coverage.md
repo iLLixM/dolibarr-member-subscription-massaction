@@ -1156,6 +1156,19 @@ protects processing runs and completed results within their window. The
 file-session runner also checks that failed ADR-08A exact readback does not
 advance the deadline.
 
+[#131](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/131)
+adds deterministic late-expiry coverage to this runner. The same confirmation
+enters before its deadline on each profile. Moving the clock to the deadline
+during readiness refuses it before durable consumption or business admission.
+On both concrete file-checkpoint profiles, an injected warning or false return
+after reopen and binding preserves the previous session bytes and deadline.
+The CoreGuarded ADR-08A case separately injects failure at the additional write
+after exact readback of mail UNKNOWN. It checks acknowledged business success,
+the verified synthetic PDF, truthful returned STOP, and no next-member or replay
+effect. Positive controls persist the same checkpoints through the native file
+handler. The request evidence uses synthetic service and effect boundaries. It
+does not extend the earlier real or independent qualification records.
+
 Drain active batches before updating the module and start fresh previews after
 the update. Existing unconsumed previews keep their original consent expiry and
 format compatibility rules. Existing consumed states without a result deadline

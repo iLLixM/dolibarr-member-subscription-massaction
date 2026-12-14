@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 ob_start(); // Later descriptor cases open real temporary file sessions.
-require __DIR__.'/booking.php';
+require __DIR__.'/../fixtures/booking.php';
 require __DIR__.'/../../class/invoicepdf.class.php';
 $pdfBaseline = $passed;
 

@@ -4,7 +4,7 @@
  */
 // Actual orchestrator + local PHP file sessions; services are spies, no Core/DB DML.
 ob_start();
-require_once __DIR__.'/booking.php';
+require_once __DIR__.'/../fixtures/booking.php';
 require_once DOL_DOCUMENT_ROOT.'/core/modules/syslog/mod_syslog_file.php';
 $terminalBaseline = $passed;
 class TerminalBookingSpy

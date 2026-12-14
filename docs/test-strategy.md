@@ -24,8 +24,8 @@ Run from the repository root. The table gives entry points by change area. Choos
 | Change area | Existing runners under `test/unit/` | Setup |
 | --- | --- | --- |
 | Module metadata, hook entry points, translations | `run.php` | Standalone PHP with mysqli and Python 3 for the private member-list test peer |
-| Preview, dates, submission and confirmation | `preview.php` for preview alone, `booking.php` for booking plus preview, `request.php` for request and instrumented controller paths | Pinned Core |
-| Profile, database admission and checkpoint | `database.php`, `coreguarded.php`, `coreguarded-session.php` for focused offline coverage. `profile.php` covers profile orchestration | First three standalone. `profile.php` loads booking and needs pinned Core. |
+| Preview, dates, submission and confirmation | `preview.php` for preview alone, `booking.php` for booking, `request.php` for request and instrumented controller paths | Pinned Core |
+| Profile, database admission and checkpoint | `database.php`, `coreguarded.php`, `coreguarded-session.php` for focused offline coverage. `profile.php` covers profile orchestration | First three standalone. `profile.php` loads booking fixtures and needs pinned Core. |
 | Standard DebugBar database wrapper | `traceable-db.php` through `python3 test/fixtures/mysql-wire.py php test/unit/traceable-db.php` | Pinned Core, native mysqli and a private Unix socket with a scripted SQL peer. Run `cf05-finance.php` through the same peer for the combined context-loss cases. |
 | Invoice configuration, customer and finance | `invoiceprofile.php` for invoice configuration, `invoice.php` for invoice workflow, `cf05-finance.php` for synthetic cross-service orchestration | Pinned Core |
 | Core-parity source checks | `cf05-core-parity.php` | Standalone module checks. Set both `DOLIBARR_TEST_ROOT` and `DOLIBARR_TEST_VERSION` to include the pinned Core API checks. |
@@ -46,11 +46,28 @@ DOLIBARR_TEST_ROOT=/path/to/pinned-core php test/unit/preview.php
 
 Use a pinned source checkout with `htdocs/`, following the
 [CI source pins](../.github/workflows/ci.yml). These checks load only the
-required source or use synthetic fixtures. For booking, run
-`DOLIBARR_TEST_ROOT=/path/to/pinned-core php test/unit/booking.php`, which
-already includes `preview.php`. Avoid repeating included checks without a
-reason. `request.php` exercises the controller fixture, `cf05-finance.php`
-includes `invoice.php`, and `postcommit.php` includes `terminal.php`.
+required source or use synthetic fixtures. Run `preview.php`, `booking.php`,
+`invoice.php` and `request.php` separately for their respective scenarios.
+The matching files under `test/fixtures/` supply the pinned Core bootstrap,
+synthetic objects and assertion helpers without executing those suites.
+`cf05-finance.php` uses CoreGuarded and invoice fixtures. Use the private SQL
+peer command in the table for its scripted-wire cases.
+
+The deliberate compositions remain explicit. `request.php` runs profile,
+isolated controller and original file-session retention cases. `postcommit.php`
+runs the terminal boundary suite. The native PostgreSQL effects runner runs
+preview and booking prerequisites once in the same process, then its distinct
+effect cases. The standalone booking runner also runs the five Core-version
+label cases in isolated PHP subprocesses. Controller fixtures preserve separate
+PHP processes and temporary native file sessions.
+
+The retention fixture tests expiry during readiness on all four profiles.
+CoreGuarded and PostgreSQLGuarded also use the concrete file checkpoint for
+post-reopen progress failure. The CoreGuarded ADR-08A case tests the additional
+write after exact readback. Faults are injected only at named write sites in a
+private source copy. Successful checkpoints use native PHP file persistence.
+The fixture supplies numeric Core amount-precision settings for retained-result
+rendering, including the supported PHP 7.4 and Core 22 lanes.
 
 ### Native Windows PDF filesystem witness
 

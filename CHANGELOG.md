@@ -8,6 +8,8 @@
 - Document verified ZIP installation, coherent updates, restoration and result reconciliation.
 - Pin development CI actions to reviewed upstream commits and update the four-profile documentation and evidence links.
 
+- Separate shared test fixtures, add consent and checkpoint regressions, and initialize Core price precision for the retained-result tests ([#131](https://github.com/iLLixM/dolibarr-member-subscription-massaction/issues/131)).
+
 ### Fixes
 
 - Clarify mail, attachment, invoice check and run capacity messages in German, English and French.

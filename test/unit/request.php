@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
-require __DIR__.'/preview.php';
+require_once __DIR__.'/../fixtures/preview.php';
 require_once __DIR__.'/../../class/databasestate.class.php';
 require_once __DIR__.'/../../lib/booking.lib.php';
 require_once __DIR__.'/../../lib/booking_renderer.lib.php';
